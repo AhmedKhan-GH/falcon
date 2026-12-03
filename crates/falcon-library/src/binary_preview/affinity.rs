@@ -15,10 +15,11 @@ const THMB_TAG: &[u8; 8] = b"\xff\xff\xff\xffThmb";
 const PNG_SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const THMB_HEADER: usize = 29;
 const TAIL: u64 = 2 << 20;
-/// How many `Thmb` tags the tail scan tries, from the end, before it gives up.
+/// How many `Thmb` tags the tail scan tries, from the end, before it gives up. A small cap
+/// bounds the decode work a malformed file can cause on the shared preview pool.
 /// The tag bytes can also occur inside PNG text data, so the last match is not
 /// always the block.
-const MAX_TAIL_CANDIDATES: usize = 8;
+const MAX_TAIL_CANDIDATES: usize = 3;
 
 /// Extracts the PNG preview inside an Affinity file. Checks the `Thmb` offset
 /// stated at byte 24 of the `nsrP#Inf` header first, then scans the last
