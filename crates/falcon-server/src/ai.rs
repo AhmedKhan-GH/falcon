@@ -48,12 +48,17 @@ pub trait AiSearch: Send + Sync {
     fn search(&self, query: AiQuery, limit: usize) -> Result<Vec<(String, f32)>, String>;
 }
 
-const NOT_INSTALLED: &str = "AI Search is not installed. Install its model in Preferences > AI Search.";
+const NOT_INSTALLED: &str =
+    "AI Search is not installed. Install its model in Preferences > AI Search.";
 const NOT_READY: &str = "AI Search is not ready";
 
 /// Answers one `aiSearch` route.
 pub(crate) fn route(lib: &Shared, state: &State, path: &str, args: &Map<String, Value>) -> Reply {
-    let engine: Option<Arc<dyn AiSearch>> = state.ai.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let engine: Option<Arc<dyn AiSearch>> = state
+        .ai
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     let status = engine.as_ref().map(|e| e.status()).unwrap_or_default();
     let name = path.rsplit('/').next().unwrap_or("");
     match name {
@@ -68,27 +73,45 @@ pub(crate) fn route(lib: &Shared, state: &State, path: &str, args: &Map<String, 
             "pending": status.total.saturating_sub(status.done),
         })),
         "checkServiceHealth" => {
-            let word = match (&status.error, status.installed, status.starting, status.syncing) {
+            let word = match (
+                &status.error,
+                status.installed,
+                status.starting,
+                status.syncing,
+            ) {
                 (Some(_), ..) => "error",
                 (None, false, ..) => "notInstalled",
                 (None, true, true, _) => "starting",
                 (None, true, false, true) => "syncing",
                 (None, true, false, false) => "ready",
             };
-            Reply::Data(json!({"healthy": status.ready && status.error.is_none(), "status": word, "error": status.error}))
+            Reply::Data(
+                json!({"healthy": status.ready && status.error.is_none(), "status": word, "error": status.error}),
+            )
         }
         "searchByText" | "searchByBase64" | "searchByItemId" => {
             let query = match name {
-                "searchByText" => s(args, "query").or_else(|| s(args, "text")).map(|t| AiQuery::Text(t.to_string())),
-                "searchByItemId" => s(args, "itemId").or_else(|| s(args, "id")).map(|i| AiQuery::Item(i.to_string())),
-                _ => match s(args, "base64").or_else(|| s(args, "image")).map(decode_base64) {
+                "searchByText" => s(args, "query")
+                    .or_else(|| s(args, "text"))
+                    .map(|t| AiQuery::Text(t.to_string())),
+                "searchByItemId" => s(args, "itemId")
+                    .or_else(|| s(args, "id"))
+                    .map(|i| AiQuery::Item(i.to_string())),
+                _ => match s(args, "base64")
+                    .or_else(|| s(args, "image"))
+                    .map(decode_base64)
+                {
                     Some(Ok(bytes)) => Some(AiQuery::Image(bytes)),
                     Some(Err(message)) => return Reply::Error(message),
                     None => None,
                 },
             };
-            let Some(query) = query else { return Reply::Error(format!("{name}: missing what to search by")) };
-            let Some(engine) = engine.filter(|_| status.installed) else { return Reply::Error(NOT_INSTALLED.to_string()) };
+            let Some(query) = query else {
+                return Reply::Error(format!("{name}: missing what to search by"));
+            };
+            let Some(engine) = engine.filter(|_| status.installed) else {
+                return Reply::Error(NOT_INSTALLED.to_string());
+            };
             if !status.ready {
                 return Reply::Error(NOT_READY.to_string());
             }
@@ -114,8 +137,14 @@ pub(crate) fn route(lib: &Shared, state: &State, path: &str, args: &Map<String, 
 
 /// The bytes of a picture sent as Base64, with or without a `data:` prefix.
 fn decode_base64(text: &str) -> Result<Vec<u8>, String> {
-    let body = if text.starts_with("data:") { text.split_once(',').map_or("", |(_, b)| b) } else { text };
-    base64::engine::general_purpose::STANDARD.decode(body.trim()).map_err(|e| format!("base64: {e}"))
+    let body = if text.starts_with("data:") {
+        text.split_once(',').map_or("", |(_, b)| b)
+    } else {
+        text
+    };
+    base64::engine::general_purpose::STANDARD
+        .decode(body.trim())
+        .map_err(|e| format!("base64: {e}"))
 }
 
 #[cfg(test)]

@@ -89,12 +89,19 @@ fn elst(e: &[u8], movie_scale: u32, media_scale: u32) -> Option<Edit> {
     let size = if v1 { 20 } else { 12 };
     for i in 0..count {
         let o = 8 + i * size;
-        let (duration, time) = if v1 { (be64(e, o)?, be64(e, o + 8)? as i64) } else { (u64::from(be32(e, o)?), i64::from(be32(e, o + 4)? as i32)) };
+        let (duration, time) = if v1 {
+            (be64(e, o)?, be64(e, o + 8)? as i64)
+        } else {
+            (u64::from(be32(e, o)?), i64::from(be32(e, o + 4)? as i32))
+        };
         if time < 0 {
             continue;
         }
         let length = (duration > 0).then(|| duration as f64 / f64::from(movie_scale));
-        return Some(Edit { lead: time as f64 / f64::from(media_scale), length });
+        return Some(Edit {
+            lead: time as f64 / f64::from(media_scale),
+            length,
+        });
     }
     None
 }
@@ -108,10 +115,16 @@ fn smpb(tags: &[u8], media_scale: u32) -> Option<Edit> {
     let data = rest.windows(4).position(|w| w == b"data")?;
     let size = be32(rest, data.checked_sub(4)?)? as usize;
     let text = std::str::from_utf8(rest.get(data + 12..data - 4 + size)?).ok()?;
-    let fields: Vec<u64> = text.split_whitespace().filter_map(|f| u64::from_str_radix(f, 16).ok()).collect();
+    let fields: Vec<u64> = text
+        .split_whitespace()
+        .filter_map(|f| u64::from_str_radix(f, 16).ok())
+        .collect();
     let (priming, frames) = (*fields.get(1)?, *fields.get(3)?);
     let scale = f64::from(media_scale);
-    (priming > 0 || frames > 0).then(|| Edit { lead: priming as f64 / scale, length: (frames > 0).then(|| frames as f64 / scale) })
+    (priming > 0 || frames > 0).then(|| Edit {
+        lead: priming as f64 / scale,
+        length: (frames > 0).then(|| frames as f64 / scale),
+    })
 }
 
 fn mp4<R: Read + Seek>(r: &mut R) -> Option<Edit> {
@@ -120,22 +133,31 @@ fn mp4<R: Read + Seek>(r: &mut R) -> Option<Edit> {
     let top = boxes(r, moov, moov + moov_len);
     let (_, at, len) = *top.iter().find(|b| &b.0 == b"mvhd")?;
     let movie_scale = timescale(&payload(r, at, len)?)?;
-    let tags = top.iter().find(|b| &b.0 == b"udta").and_then(|&(_, at, len)| payload(r, at, len));
+    let tags = top
+        .iter()
+        .find(|b| &b.0 == b"udta")
+        .and_then(|&(_, at, len)| payload(r, at, len));
     for &(kind, at, len) in &top {
         if &kind != b"trak" {
             continue;
         }
         let trak = boxes(r, at, at + len);
-        let Some(&(_, mdia, mdia_len)) = trak.iter().find(|b| &b.0 == b"mdia") else { continue };
+        let Some(&(_, mdia, mdia_len)) = trak.iter().find(|b| &b.0 == b"mdia") else {
+            continue;
+        };
         let media = boxes(r, mdia, mdia + mdia_len);
-        let Some(&(_, at, len)) = media.iter().find(|b| &b.0 == b"hdlr") else { continue };
+        let Some(&(_, at, len)) = media.iter().find(|b| &b.0 == b"hdlr") else {
+            continue;
+        };
         if payload(r, at, len).and_then(|h| h.get(8..12).map(|t| t == b"soun")) != Some(true) {
             continue;
         }
         let &(_, at, len) = media.iter().find(|b| &b.0 == b"mdhd")?;
         let media_scale = timescale(&payload(r, at, len)?)?;
         if let Some(&(_, edts, edts_len)) = trak.iter().find(|b| &b.0 == b"edts")
-            && let Some((_, at, len)) = boxes(r, edts, edts + edts_len).into_iter().find(|b| &b.0 == b"elst")
+            && let Some((_, at, len)) = boxes(r, edts, edts + edts_len)
+                .into_iter()
+                .find(|b| &b.0 == b"elst")
             && let Some(e) = payload(r, at, len).and_then(|e| elst(&e, movie_scale, media_scale))
         {
             return Some(e);
@@ -176,19 +198,41 @@ mod tests {
             elst.extend_from_slice(&t.to_be_bytes());
             elst.extend_from_slice(&[0, 1, 0, 0]);
         }
-        let mdia = bx(b"mdia", &[bx(b"mdhd", &header(16000)), bx(b"hdlr", &hdlr)].concat());
+        let mdia = bx(
+            b"mdia",
+            &[bx(b"mdhd", &header(16000)), bx(b"hdlr", &hdlr)].concat(),
+        );
         let trak = bx(b"trak", &[bx(b"edts", &bx(b"elst", &elst)), mdia].concat());
-        let file = [bx(b"ftyp", b"M4A \0\0\0\0"), bx(b"moov", &[bx(b"mvhd", &header(600)), trak].concat())].concat();
+        let file = [
+            bx(b"ftyp", b"M4A \0\0\0\0"),
+            bx(b"moov", &[bx(b"mvhd", &header(600)), trak].concat()),
+        ]
+        .concat();
         let e = mp4(&mut Cursor::new(file)).unwrap();
-        assert_eq!(e, Edit { lead: 2112.0 / 16000.0, length: Some(1.0) });
+        assert_eq!(
+            e,
+            Edit {
+                lead: 2112.0 / 16000.0,
+                length: Some(1.0)
+            }
+        );
     }
 
     #[test]
     fn reads_an_itunes_gapless_tag() {
         let text = b" 00000000 00000840 00000140 0000000000003E80 00000000";
-        let data = bx(b"data", &[&[0, 0, 0, 1, 0, 0, 0, 0], text.as_slice()].concat());
+        let data = bx(
+            b"data",
+            &[&[0, 0, 0, 1, 0, 0, 0, 0], text.as_slice()].concat(),
+        );
         let moov = [bx(b"name", b"\0\0\0\0iTunSMPB"), data].concat();
-        assert_eq!(smpb(&moov, 16000), Some(Edit { lead: 0.132, length: Some(1.0) }));
+        assert_eq!(
+            smpb(&moov, 16000),
+            Some(Edit {
+                lead: 0.132,
+                length: Some(1.0)
+            })
+        );
         assert_eq!(smpb(b"nothing", 16000), None);
     }
 }

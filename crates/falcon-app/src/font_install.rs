@@ -26,7 +26,11 @@ use falcon_library::search;
 /// name could reach outside the folder.
 pub fn file_name(item: &Item) -> Option<String> {
     let ps = search::font_name(item, "postScriptName")?;
-    if ps.is_empty() || ps.starts_with('.') || ps.contains(['/', '\\', '\0', ':']) || (cfg!(windows) && ps.contains(['<', '>', '"', '|', '?', '*'])) {
+    if ps.is_empty()
+        || ps.starts_with('.')
+        || ps.contains(['/', '\\', '\0', ':'])
+        || (cfg!(windows) && ps.contains(['<', '>', '"', '|', '?', '*']))
+    {
         return None;
     }
     Some(format!("{ps}.{}", item.ext))
@@ -64,7 +68,10 @@ pub fn activation(falcon_dir: &Path, eagle_dir: Option<&Path>, item: &Item) -> A
 /// were passed by mistake.
 fn guard(dir: &Path) -> io::Result<()> {
     if dir.file_name().is_some_and(|n| n == "EagleApp") {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "falcon doesn't change Eagle's font folder"));
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "falcon doesn't change Eagle's font folder",
+        ));
     }
     Ok(())
 }
@@ -74,12 +81,20 @@ fn guard(dir: &Path) -> io::Result<()> {
 /// Eagle. Returns the path.
 pub fn activate(dir: &Path, item: &Item, src: &Path) -> io::Result<PathBuf> {
     guard(dir)?;
-    let name = file_name(item).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the font has no usable PostScript name"))?;
+    let name = file_name(item).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the font has no usable PostScript name",
+        )
+    })?;
     std::fs::create_dir_all(dir)?;
     let dest = dir.join(name);
     if !dest.exists() {
         // Copy beside the target, then move it in, so macOS never sees half a font.
-        let tmp = dir.join(format!(".{}.falcon-tmp", dest.file_name().unwrap_or_default().to_string_lossy()));
+        let tmp = dir.join(format!(
+            ".{}.falcon-tmp",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
         std::fs::copy(src, &tmp)?;
         std::fs::rename(&tmp, &dest)?;
     }
@@ -109,13 +124,20 @@ mod windows {
     use std::ptr;
 
     use windows_sys::Win32::Graphics::Gdi::{AddFontResourceW, RemoveFontResourceW};
-    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_FONTCHANGE};
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_FONTCHANGE,
+    };
 
     const USER_FONTS: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Fonts";
 
     fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
-        text.as_ref().encode_wide().chain(std::iter::once(0)).collect()
+        text.as_ref()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
     }
 
     /// The font's value name in the registry list.
@@ -128,7 +150,17 @@ mod windows {
     /// Other apps refresh their font lists on this. Doesn't wait on a hung one.
     fn broadcast() {
         // SAFETY: the message carries no pointers.
-        unsafe { SendMessageTimeoutW(HWND_BROADCAST, WM_FONTCHANGE, 0, 0, SMTO_ABORTIFHUNG, 200, ptr::null_mut()) };
+        unsafe {
+            SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_FONTCHANGE,
+                0,
+                0,
+                SMTO_ABORTIFHUNG,
+                200,
+                ptr::null_mut(),
+            )
+        };
     }
 
     pub fn announce(font: &Path) {
@@ -137,7 +169,14 @@ mod windows {
         // the data's length in bytes includes the terminator.
         unsafe {
             AddFontResourceW(path.as_ptr());
-            RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), REG_SZ, path.as_ptr().cast(), (path.len() * 2) as u32);
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                value.as_ptr(),
+                REG_SZ,
+                path.as_ptr().cast(),
+                (path.len() * 2) as u32,
+            );
         }
         broadcast();
     }
@@ -156,7 +195,9 @@ mod windows {
 /// Removes the font's copy from `dir` (falcon's folder), if there is one.
 pub fn deactivate(dir: &Path, item: &Item) -> io::Result<()> {
     guard(dir)?;
-    let Some(name) = file_name(item) else { return Ok(()) };
+    let Some(name) = file_name(item) else {
+        return Ok(());
+    };
     match std::fs::remove_file(dir.join(name)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -174,7 +215,10 @@ mod tests {
             "palettes": [],
         }))
         .unwrap();
-        item.extra.insert("fontMetas".into(), serde_json::json!({ "postScriptName": { "en": ps } }));
+        item.extra.insert(
+            "fontMetas".into(),
+            serde_json::json!({ "postScriptName": { "en": ps } }),
+        );
         item
     }
 
@@ -187,9 +231,23 @@ mod tests {
         let windows = std::env::var_os("SystemRoot").unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let font = tmp.path().join("FalconTestFont.ttf");
-        std::fs::copy(std::path::Path::new(&windows).join("Fonts").join("arial.ttf"), &font).unwrap();
+        std::fs::copy(
+            std::path::Path::new(&windows)
+                .join("Fonts")
+                .join("arial.ttf"),
+            &font,
+        )
+        .unwrap();
         let listed = || {
-            let out = std::process::Command::new("reg").args(["query", r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts", "/v", "FalconTestFont (Falcon)"]).output().unwrap();
+            let out = std::process::Command::new("reg")
+                .args([
+                    "query",
+                    r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts",
+                    "/v",
+                    "FalconTestFont (Falcon)",
+                ])
+                .output()
+                .unwrap();
             out.status.success()
         };
         announce(&font);
@@ -201,7 +259,10 @@ mod tests {
 
     #[test]
     fn names_follow_eagle() {
-        assert_eq!(file_name(&font("Inter-Bold", "otf")).as_deref(), Some("Inter-Bold.otf"));
+        assert_eq!(
+            file_name(&font("Inter-Bold", "otf")).as_deref(),
+            Some("Inter-Bold.otf")
+        );
         assert_eq!(file_name(&font("../evil", "ttf")), None);
         assert_eq!(file_name(&font(".hidden", "ttf")), None);
         assert_eq!(file_name(&font("", "ttf")), None);
@@ -214,12 +275,18 @@ mod tests {
         let src = tmp.path().join("My Font.otf");
         std::fs::write(&src, b"font bytes").unwrap();
         let item = font("Inter-Bold", "otf");
-        assert!(!is_active(&dir, &item), "a missing folder means nothing is active");
+        assert!(
+            !is_active(&dir, &item),
+            "a missing folder means nothing is active"
+        );
         let dest = activate(&dir, &item, &src).unwrap();
         assert_eq!(dest, dir.join("Inter-Bold.otf"));
         assert_eq!(std::fs::read(&dest).unwrap(), b"font bytes");
         assert!(is_active(&dir, &item));
-        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(names.len(), 1, "no temp file left behind");
         // Activating again keeps the copy that is there.
         std::fs::write(&src, b"changed").unwrap();
@@ -233,7 +300,10 @@ mod tests {
     #[test]
     fn eagles_folder_counts_but_is_never_changed() {
         let tmp = tempfile::tempdir().unwrap();
-        let (falcon, eagle) = (tmp.path().join("Fonts/Falcon"), tmp.path().join("Fonts/EagleApp"));
+        let (falcon, eagle) = (
+            tmp.path().join("Fonts/Falcon"),
+            tmp.path().join("Fonts/EagleApp"),
+        );
         std::fs::create_dir_all(&eagle).unwrap();
         let src = tmp.path().join("My Font.otf");
         std::fs::write(&src, b"font bytes").unwrap();
@@ -242,17 +312,37 @@ mod tests {
         // Activated by Eagle only: counts, but falcon leaves it alone.
         std::fs::write(eagle.join("Inter-Bold.otf"), b"eagle's copy").unwrap();
         assert_eq!(activation(&falcon, Some(&eagle), &item), Activation::Eagle);
-        assert_eq!(activation(&falcon, None, &item), Activation::Off, "no Eagle folder on this system");
+        assert_eq!(
+            activation(&falcon, None, &item),
+            Activation::Off,
+            "no Eagle folder on this system"
+        );
         deactivate(&falcon, &item).unwrap();
-        assert_eq!(std::fs::read(eagle.join("Inter-Bold.otf")).unwrap(), b"eagle's copy");
-        assert_eq!(deactivate(&eagle, &item).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(activate(&eagle, &item, &src).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            std::fs::read(eagle.join("Inter-Bold.otf")).unwrap(),
+            b"eagle's copy"
+        );
+        assert_eq!(
+            deactivate(&eagle, &item).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            activate(&eagle, &item, &src).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
         assert!(eagle.join("Inter-Bold.otf").exists());
         // Activating from falcon writes only falcon's folder.
         activate(&falcon, &item, &src).unwrap();
         assert_eq!(activation(&falcon, Some(&eagle), &item), Activation::Falcon);
-        assert_eq!(std::fs::read_dir(&eagle).unwrap().count(), 1, "nothing added to Eagle's folder");
-        assert_eq!(std::fs::read(eagle.join("Inter-Bold.otf")).unwrap(), b"eagle's copy");
+        assert_eq!(
+            std::fs::read_dir(&eagle).unwrap().count(),
+            1,
+            "nothing added to Eagle's folder"
+        );
+        assert_eq!(
+            std::fs::read(eagle.join("Inter-Bold.otf")).unwrap(),
+            b"eagle's copy"
+        );
         // Deactivating removes falcon's copy; Eagle's still counts.
         deactivate(&falcon, &item).unwrap();
         assert!(!falcon.join("Inter-Bold.otf").exists());

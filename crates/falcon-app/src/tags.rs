@@ -18,7 +18,11 @@ pub const MAX_ADDED: usize = 200;
 /// and ideographic ones), semicolons and line breaks, as Eagle does. Parts
 /// are trimmed; empty ones are dropped.
 pub fn parse_tags(text: &str) -> Vec<String> {
-    text.split(['，', ',', ';', '、', '\n', '\r']).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect()
+    text.split(['，', ',', ';', '、', '\n', '\r'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// One tag the picker can list.
@@ -45,13 +49,27 @@ impl Entry {
 
 /// The tags the picker lists: every tag in use, tags on the picked items,
 /// starred tags no item has, and recommended tags, each once.
-pub fn entries(counts: &[(String, usize)], groups: &[TagGroup], history: &[String], starred: &[String], suggestions: &[String], selected: &[String]) -> Vec<Entry> {
+pub fn entries(
+    counts: &[(String, usize)],
+    groups: &[TagGroup],
+    history: &[String],
+    starred: &[String],
+    suggestions: &[String],
+    selected: &[String],
+) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut add = |name: &str, count: usize, out: &mut Vec<Entry>| {
         if !index.contains_key(name) {
             index.insert(name.to_string(), out.len());
-            out.push(Entry { name: name.to_string(), count, groups: Vec::new(), starred: false, recent: None, suggested: false });
+            out.push(Entry {
+                name: name.to_string(),
+                count,
+                groups: Vec::new(),
+                starred: false,
+                recent: None,
+                suggested: false,
+            });
         }
     };
     for (t, n) in counts {
@@ -107,7 +125,11 @@ pub struct Show {
 
 impl Default for Show {
     fn default() -> Self {
-        Show { starred: true, recent: true, suggested: true }
+        Show {
+            starred: true,
+            recent: true,
+            suggested: true,
+        }
     }
 }
 
@@ -127,21 +149,41 @@ pub struct PickerPrefs {
 }
 
 /// The column widths the picker offers.
-pub const COLUMNS: [(u16, &str); 4] = [(100, tr_key("Extra Small")), (120, tr_key("Small")), (140, tr_key("Medium")), (160, tr_key("Large"))];
+pub const COLUMNS: [(u16, &str); 4] = [
+    (100, tr_key("Extra Small")),
+    (120, tr_key("Small")),
+    (140, tr_key("Medium")),
+    (160, tr_key("Large")),
+];
 
 impl Default for PickerPrefs {
     fn default() -> Self {
-        PickerPrefs { show: Show::default(), counts: true, column: 140, list: false, sidebar: false, size: None }
+        PickerPrefs {
+            show: Show::default(),
+            counts: true,
+            column: 140,
+            list: false,
+            sidebar: false,
+            size: None,
+        }
     }
 }
 
 /// The panel's size: the saved one or `default`, kept to Eagle's limits and
 /// the window. `min_width` is wider with the sidebar.
-pub fn picker_size(saved: Option<[u16; 2]>, default: [f32; 2], min_width: f32, screen: [f32; 2]) -> [f32; 2] {
+pub fn picker_size(
+    saved: Option<[u16; 2]>,
+    default: [f32; 2],
+    min_width: f32,
+    screen: [f32; 2],
+) -> [f32; 2] {
     let [w, h] = saved.map_or(default, |[w, h]| [f32::from(w), f32::from(h)]);
     let room_w = (screen[0] - 20.0).max(1.0);
     let room_h = (screen[1] - 60.0).max(1.0);
-    [w.max(min_width).min(room_w), h.clamp(160.0, 920.0).min(room_h)]
+    [
+        w.max(min_width).min(room_w),
+        h.clamp(160.0, 920.0).min(room_h),
+    ]
 }
 
 /// How many columns of `column` px fit in `width` (2 px gaps), at least one.
@@ -172,7 +214,10 @@ impl Side {
 
     /// Tab moves through All, each group, then Ungrouped (⇧Tab back).
     pub fn cycle(self, groups: usize, back: bool) -> Side {
-        let order: Vec<Side> = std::iter::once(Side::All).chain((0..groups).map(Side::Group)).chain(std::iter::once(Side::Ungrouped)).collect();
+        let order: Vec<Side> = std::iter::once(Side::All)
+            .chain((0..groups).map(Side::Group))
+            .chain(std::iter::once(Side::Ungrouped))
+            .collect();
         let at = order.iter().position(|s| *s == self).unwrap_or(0);
         let n = order.len();
         order[if back { (at + n - 1) % n } else { (at + 1) % n }]
@@ -213,7 +258,13 @@ pub struct Section {
 /// ranked (see [`rank`]), led by a Create cell unless the text names an
 /// existing tag exactly. Also returns each sidebar entry's count of tags
 /// left by the keyword, keyed by [`Side`].
-pub fn sections(entries: &[Entry], groups: &[TagGroup], keyword: &str, side: Side, show: Show) -> (Vec<Section>, HashMap<Side, usize>) {
+pub fn sections(
+    entries: &[Entry],
+    groups: &[TagGroup],
+    keyword: &str,
+    side: Side,
+    show: Show,
+) -> (Vec<Section>, HashMap<Side, usize>) {
     let keyword_t = keyword.trim();
     // The order Eagle sorts the list in before splitting it up.
     let mut order: Vec<usize> = (0..entries.len()).collect();
@@ -221,21 +272,30 @@ pub fn sections(entries: &[Entry], groups: &[TagGroup], keyword: &str, side: Sid
         let e = &entries[i];
         (
             !(show.starred && e.starred),
-            if show.recent { e.recent.unwrap_or(usize::MAX) } else { usize::MAX },
+            if show.recent {
+                e.recent.unwrap_or(usize::MAX)
+            } else {
+                usize::MAX
+            },
             !(show.suggested && e.suggested),
             e.group().unwrap_or(usize::MAX),
             e.name.clone(),
         )
     });
     // Recommended tags only show while that section is on.
-    order.retain(|&i| show.suggested || !entries[i].suggested || entries[i].count > 0 || entries[i].starred);
+    order.retain(|&i| {
+        show.suggested || !entries[i].suggested || entries[i].count > 0 || entries[i].starred
+    });
     if !keyword_t.is_empty() {
         let wanted = fold(keyword_t).replace(' ', "");
         let lower = keyword_t.to_lowercase();
         order.retain(|&i| {
             let e = &entries[i];
             subsequence(&wanted, &fold(&e.name))
-                || (lower.chars().count() >= 2 && e.group().and_then(|g| groups.get(g)).is_some_and(|g| g.name.to_lowercase().contains(&lower)))
+                || (lower.chars().count() >= 2
+                    && e.group()
+                        .and_then(|g| groups.get(g))
+                        .is_some_and(|g| g.name.to_lowercase().contains(&lower)))
         });
     }
     let mut counts: HashMap<Side, usize> = HashMap::new();
@@ -271,7 +331,11 @@ pub fn sections(entries: &[Entry], groups: &[TagGroup], keyword: &str, side: Sid
     kinds.push(Kind::Others);
     let mut out: Vec<Section> = Vec::new();
     for k in kinds {
-        let picks: Vec<Pick> = order.iter().filter(|&&i| kind_of(&entries[i]) == k).map(|&i| Pick::Tag(i)).collect();
+        let picks: Vec<Pick> = order
+            .iter()
+            .filter(|&&i| kind_of(&entries[i]) == k)
+            .map(|&i| Pick::Tag(i))
+            .collect();
         if !picks.is_empty() {
             out.push(Section { kind: k, picks });
         }
@@ -281,10 +345,19 @@ pub fn sections(entries: &[Entry], groups: &[TagGroup], keyword: &str, side: Sid
     }
     let mut picks: Vec<Pick> = out.into_iter().flat_map(|s| s.picks).collect();
     picks = rank(entries, picks, keyword_t);
-    if !entries.iter().any(|e| e.name == keyword_t && (e.count > 0 || e.starred)) {
+    if !entries
+        .iter()
+        .any(|e| e.name == keyword_t && (e.count > 0 || e.starred))
+    {
         picks.insert(0, Pick::Create(keyword_t.to_string()));
     }
-    (vec![Section { kind: Kind::Results, picks }], counts)
+    (
+        vec![Section {
+            kind: Kind::Results,
+            picks,
+        }],
+        counts,
+    )
 }
 
 /// Eagle's ranking of matches for typed text: the exact name first, then
@@ -325,7 +398,11 @@ pub fn distance(a: &str, b: &str) -> usize {
     for i in 1..=a.len() {
         let mut cur = vec![i; b.len() + 1];
         for j in 1..=b.len() {
-            cur[j] = if a[i - 1] == b[j - 1] { prev[j - 1] } else { 1 + prev[j - 1].min(prev[j]).min(cur[j - 1]) };
+            cur[j] = if a[i - 1] == b[j - 1] {
+                prev[j - 1]
+            } else {
+                1 + prev[j - 1].min(prev[j]).min(cur[j - 1])
+            };
         }
         prev = cur;
     }
@@ -362,7 +439,11 @@ pub fn subsequence(needle: &str, hay: &str) -> bool {
 
 /// The cell highlighted after the list changes: with typed text, the first
 /// tag whose name starts with it, else the first cell; with none, nothing.
-pub fn default_highlight(entries: &[Entry], sections: &[Section], keyword: &str) -> Option<(usize, usize)> {
+pub fn default_highlight(
+    entries: &[Entry],
+    sections: &[Section],
+    keyword: &str,
+) -> Option<(usize, usize)> {
     let keyword = keyword.trim().to_lowercase();
     if keyword.is_empty() {
         return None;
@@ -392,7 +473,12 @@ pub enum Dir {
 /// collapsed one, which is skipped). Up and Down keep the column and cross
 /// into the neighbouring section; Left and Right step through the cells.
 /// With nothing highlighted, Down, Right and Left take the first cell.
-pub fn step(lens: &[usize], cols: usize, cur: Option<(usize, usize)>, dir: Dir) -> Option<(usize, usize)> {
+pub fn step(
+    lens: &[usize],
+    cols: usize,
+    cur: Option<(usize, usize)>,
+    dir: Dir,
+) -> Option<(usize, usize)> {
     let cols = cols.max(1);
     let first = lens.iter().position(|&n| n > 0);
     let Some((s, i)) = cur.filter(|(s, i)| lens.get(*s).is_some_and(|n| i < n)) else {
@@ -431,8 +517,9 @@ pub fn step(lens: &[usize], cols: usize, cur: Option<(usize, usize)>, dir: Dir) 
 
 /// Words Eagle won't recommend.
 const STOPWORDS: &[&str] = &[
-    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from", "has", "have", "in", "into", "is", "it", "its", "of", "on", "or", "that", "the",
-    "this", "to", "was", "were", "will", "with", "copy", "new", "untitled",
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from", "has", "have", "in",
+    "into", "is", "it", "its", "of", "on", "or", "that", "the", "this", "to", "was", "were",
+    "will", "with", "copy", "new", "untitled",
 ];
 
 /// Recommended tags for the picked items, after Eagle: words from the one
@@ -440,7 +527,12 @@ const STOPWORDS: &[&str] = &[
 /// their parents), at least two characters long with at most one digit,
 /// capitalised, without stop words or tags the items all have already.
 /// Existing tags come first. Nothing for more than 500 items.
-pub fn suggestions(items: &[&Item], folders: &[falcon_library::model::Folder], known: &HashSet<&str>, common: &[String]) -> Vec<String> {
+pub fn suggestions(
+    items: &[&Item],
+    folders: &[falcon_library::model::Folder],
+    known: &HashSet<&str>,
+    common: &[String],
+) -> Vec<String> {
     if items.is_empty() || items.len() > 500 {
         return Vec::new();
     }
@@ -460,7 +552,10 @@ pub fn suggestions(items: &[&Item], folders: &[falcon_library::model::Folder], k
     let mut seen = HashSet::new();
     let mut out: Vec<String> = Vec::new();
     for word in text.split(|c: char| !c.is_alphanumeric()) {
-        if word.chars().count() < 2 || word.split(|c: char| c.is_ascii_digit()).count() >= 3 || word.chars().all(|c| c.is_ascii_digit()) {
+        if word.chars().count() < 2
+            || word.split(|c: char| c.is_ascii_digit()).count() >= 3
+            || word.chars().all(|c| c.is_ascii_digit())
+        {
             continue;
         }
         let lower = word.to_lowercase();
@@ -468,7 +563,10 @@ pub fn suggestions(items: &[&Item], folders: &[falcon_library::model::Folder], k
             continue;
         }
         let mut c = word.chars();
-        let cap: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+        let cap: String = c
+            .next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or_default();
         out.push(cap);
     }
     // Existing tags first, the rest in the order found.
@@ -478,7 +576,11 @@ pub fn suggestions(items: &[&Item], folders: &[falcon_library::model::Folder], k
 
 /// The names of a folder's parents, from the top, then its own.
 fn folder_chain<'a>(roots: &'a [falcon_library::model::Folder], id: &str) -> Vec<&'a str> {
-    fn walk<'a>(fs: &'a [falcon_library::model::Folder], id: &str, path: &mut Vec<&'a str>) -> bool {
+    fn walk<'a>(
+        fs: &'a [falcon_library::model::Folder],
+        id: &str,
+        path: &mut Vec<&'a str>,
+    ) -> bool {
         for f in fs {
             path.push(&f.name);
             if f.id == id || walk(&f.children, id, path) {
@@ -496,8 +598,15 @@ fn folder_chain<'a>(roots: &'a [falcon_library::model::Folder], id: &str) -> Vec
 /// The tags every one of `items` has, in the first item's order (Eagle's
 /// multi-selection inspector shows these).
 pub fn common_tags(items: &[&Item]) -> Vec<String> {
-    let Some(first) = items.first() else { return Vec::new() };
-    first.tags.iter().filter(|t| items.iter().all(|i| i.tags.contains(t))).cloned().collect()
+    let Some(first) = items.first() else {
+        return Vec::new();
+    };
+    first
+        .tags
+        .iter()
+        .filter(|t| items.iter().all(|i| i.tags.contains(t)))
+        .cloned()
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -507,9 +616,21 @@ pub fn common_tags(items: &[&Item]) -> Vec<String> {
 /// plain click picks only that tag, ⌘ adds or drops it, ⇧ adds the run
 /// from the last clicked tag to it in page order (keeping the rest).
 /// Returns the picked tags and the new anchor.
-pub fn select_click(picked: &[String], anchor: Option<&str>, order: &[String], tag: &str, shift: bool, cmd: bool) -> (Vec<String>, Option<String>) {
+pub fn select_click(
+    picked: &[String],
+    anchor: Option<&str>,
+    order: &[String],
+    tag: &str,
+    shift: bool,
+    cmd: bool,
+) -> (Vec<String>, Option<String>) {
     let mut out = picked.to_vec();
-    if shift && let (Some(a), Some(b)) = (anchor.and_then(|a| order.iter().position(|t| t == a)), order.iter().position(|t| t == tag)) {
+    if shift
+        && let (Some(a), Some(b)) = (
+            anchor.and_then(|a| order.iter().position(|t| t == a)),
+            order.iter().position(|t| t == tag),
+        )
+    {
         for t in &order[a.min(b)..=a.max(b)] {
             if !out.contains(t) {
                 out.push(t.clone());
@@ -554,7 +675,12 @@ pub enum TagSort {
 }
 
 impl TagSort {
-    pub const ALL: [TagSort; 4] = [TagSort::NameUp, TagSort::NameDown, TagSort::CountDown, TagSort::CountUp];
+    pub const ALL: [TagSort; 4] = [
+        TagSort::NameUp,
+        TagSort::NameDown,
+        TagSort::CountDown,
+        TagSort::CountUp,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -568,7 +694,11 @@ impl TagSort {
     /// Sorts `(tag, count)` pairs; names compare without case, then as
     /// written, and break ties between equal counts.
     pub fn apply(self, tags: &mut [(String, usize)]) {
-        let name = |a: &(String, usize), b: &(String, usize)| a.0.to_lowercase().cmp(&b.0.to_lowercase()).then_with(|| a.0.cmp(&b.0));
+        let name = |a: &(String, usize), b: &(String, usize)| {
+            a.0.to_lowercase()
+                .cmp(&b.0.to_lowercase())
+                .then_with(|| a.0.cmp(&b.0))
+        };
         match self {
             TagSort::NameUp => tags.sort_by(name),
             TagSort::NameDown => tags.sort_by(|a, b| name(b, a)),
@@ -585,11 +715,26 @@ mod tests {
     #[test]
     fn the_panel_keeps_to_its_limits_and_the_window() {
         let big = [2000.0, 1200.0];
-        assert_eq!(picker_size(None, [360.0, 480.0], 200.0, big), [360.0, 480.0]);
-        assert_eq!(picker_size(Some([700, 600]), [360.0, 480.0], 200.0, big), [700.0, 600.0]);
-        assert_eq!(picker_size(Some([50, 50]), [360.0, 480.0], 400.0, big), [400.0, 160.0]);
-        assert_eq!(picker_size(Some([900, 2000]), [360.0, 480.0], 200.0, big), [900.0, 920.0]);
-        assert_eq!(picker_size(Some([3000, 900]), [360.0, 480.0], 200.0, [800.0, 500.0]), [780.0, 440.0]);
+        assert_eq!(
+            picker_size(None, [360.0, 480.0], 200.0, big),
+            [360.0, 480.0]
+        );
+        assert_eq!(
+            picker_size(Some([700, 600]), [360.0, 480.0], 200.0, big),
+            [700.0, 600.0]
+        );
+        assert_eq!(
+            picker_size(Some([50, 50]), [360.0, 480.0], 400.0, big),
+            [400.0, 160.0]
+        );
+        assert_eq!(
+            picker_size(Some([900, 2000]), [360.0, 480.0], 200.0, big),
+            [900.0, 920.0]
+        );
+        assert_eq!(
+            picker_size(Some([3000, 900]), [360.0, 480.0], 200.0, [800.0, 500.0]),
+            [780.0, 440.0]
+        );
     }
 
     fn s(v: &[&str]) -> Vec<String> {
@@ -597,7 +742,14 @@ mod tests {
     }
 
     fn group(name: &str, tags: &[&str]) -> TagGroup {
-        TagGroup { id: name.to_uppercase(), name: name.into(), tags: s(tags), color: None, description: None, extra: Default::default() }
+        TagGroup {
+            id: name.to_uppercase(),
+            name: name.into(),
+            tags: s(tags),
+            color: None,
+            description: None,
+            extra: Default::default(),
+        }
     }
 
     fn counts(v: &[(&str, usize)]) -> Vec<(String, usize)> {
@@ -616,17 +768,38 @@ mod tests {
 
     #[test]
     fn parses_like_eagle() {
-        assert_eq!(parse_tags("a, b，c;d、e\nf,, ,g"), s(&["a", "b", "c", "d", "e", "f", "g"]));
+        assert_eq!(
+            parse_tags("a, b，c;d、e\nf,, ,g"),
+            s(&["a", "b", "c", "d", "e", "f", "g"])
+        );
         assert!(parse_tags(" , ").is_empty());
     }
 
     #[test]
     fn sections_without_a_keyword() {
-        let groups = [group("Mood", &["calm", "loud"]), group("Style", &["flat", "calm"])];
-        let c = counts(&[("apple", 2), ("calm", 1), ("flat", 3), ("loud", 1), ("zebra", 1), ("unused", 0)]);
-        let e = entries(&c, &groups, &s(&["zebra", "gone", "loud"]), &s(&["flat", "ghost"]), &s(&["Sky"]), &[]);
+        let groups = [
+            group("Mood", &["calm", "loud"]),
+            group("Style", &["flat", "calm"]),
+        ];
+        let c = counts(&[
+            ("apple", 2),
+            ("calm", 1),
+            ("flat", 3),
+            ("loud", 1),
+            ("zebra", 1),
+            ("unused", 0),
+        ]);
+        let e = entries(
+            &c,
+            &groups,
+            &s(&["zebra", "gone", "loud"]),
+            &s(&["flat", "ghost"]),
+            &s(&["Sky"]),
+            &[],
+        );
         let (secs, counts) = sections(&e, &groups, "", Side::All, Show::default());
-        let got: Vec<(Kind, Vec<String>)> = secs.iter().map(|x| (x.kind, names(&e, &x.picks))).collect();
+        let got: Vec<(Kind, Vec<String>)> =
+            secs.iter().map(|x| (x.kind, names(&e, &x.picks))).collect();
         assert_eq!(
             got,
             [
@@ -643,10 +816,22 @@ mod tests {
         assert_eq!(counts[&Side::Ungrouped], 5);
 
         // Hidden sections fall back to the groups.
-        let off = Show { starred: false, recent: false, suggested: false };
+        let off = Show {
+            starred: false,
+            recent: false,
+            suggested: false,
+        };
         let (secs, _) = sections(&e, &groups, "", Side::All, off);
-        let got: Vec<(Kind, Vec<String>)> = secs.iter().map(|x| (x.kind, names(&e, &x.picks))).collect();
-        assert_eq!(got, [(Kind::Group(0), s(&["calm", "loud"])), (Kind::Group(1), s(&["flat"])), (Kind::Others, s(&["apple", "ghost", "unused", "zebra"]))]);
+        let got: Vec<(Kind, Vec<String>)> =
+            secs.iter().map(|x| (x.kind, names(&e, &x.picks))).collect();
+        assert_eq!(
+            got,
+            [
+                (Kind::Group(0), s(&["calm", "loud"])),
+                (Kind::Group(1), s(&["flat"])),
+                (Kind::Others, s(&["apple", "ghost", "unused", "zebra"]))
+            ]
+        );
 
         // The sidebar narrows to one group.
         let (secs, _) = sections(&e, &groups, "", Side::Group(1), off);
@@ -670,18 +855,32 @@ mod tests {
 
     #[test]
     fn typing_ranks_exact_then_contains_then_fuzzy() {
-        let c = counts(&[("cartoon", 1), ("Cat", 1), ("scatter", 1), ("concat", 1), ("act", 1), ("dog", 1), ("c-a-t", 1)]);
+        let c = counts(&[
+            ("cartoon", 1),
+            ("Cat", 1),
+            ("scatter", 1),
+            ("concat", 1),
+            ("act", 1),
+            ("dog", 1),
+            ("c-a-t", 1),
+        ]);
         let e = entries(&c, &[], &[], &[], &[], &[]);
         let (secs, _) = sections(&e, &[], "cat", Side::All, Show::default());
         // "cartoon" holds c,a,t in order but not "cat"; "act" doesn't.
         // Names are matched exactly for Create, so "Cat" doesn't stop it.
-        assert_eq!(names(&e, &secs[0].picks), s(&["+cat", "Cat", "scatter", "concat", "c-a-t", "cartoon"]));
+        assert_eq!(
+            names(&e, &secs[0].picks),
+            s(&["+cat", "Cat", "scatter", "concat", "c-a-t", "cartoon"])
+        );
         assert_eq!(default_highlight(&e, &secs, "cat"), Some((0, 1)));
 
         // A new word gets a Create cell first; the highlight skips it to a
         // tag starting with the text.
         let (secs, _) = sections(&e, &[], "ca", Side::All, Show::default());
-        assert_eq!(names(&e, &secs[0].picks)[..3], s(&["+ca", "Cat", "cartoon"]));
+        assert_eq!(
+            names(&e, &secs[0].picks)[..3],
+            s(&["+ca", "Cat", "cartoon"])
+        );
         assert_eq!(default_highlight(&e, &secs, "ca"), Some((0, 1)));
         let (secs, _) = sections(&e, &[], "zz", Side::All, Show::default());
         assert_eq!(names(&e, &secs[0].picks), s(&["+zz"]));
@@ -694,10 +893,18 @@ mod tests {
         let groups = [group("Colours", &["teal"])];
         let c = counts(&[("Café", 1), ("machine learning", 1), ("teal", 1)]);
         let e = entries(&c, &groups, &[], &[], &[], &[]);
-        let find = |k: &str| names(&e, &sections(&e, &groups, k, Side::All, Show::default()).0[0].picks);
+        let find = |k: &str| {
+            names(
+                &e,
+                &sections(&e, &groups, k, Side::All, Show::default()).0[0].picks,
+            )
+        };
         assert!(find("cafe").contains(&"Café".to_string()));
         assert!(find("mach learn").contains(&"machine learning".to_string()));
-        assert!(find("colo").contains(&"teal".to_string()), "a group's name finds its tags");
+        assert!(
+            find("colo").contains(&"teal".to_string()),
+            "a group's name finds its tags"
+        );
     }
 
     #[test]
@@ -762,7 +969,11 @@ mod tests {
         let got = suggestions(&[&one], &folders, &known, &one.tags);
         assert_eq!(got, s(&["Japan", "Kyoto", "V2", "Travel", "Photos"]));
         let two = item("other", &[], &[]);
-        assert_eq!(suggestions(&[&one, &two], &folders, &known, &[]), s(&["Japan", "Travel", "Photos"]), "names only for one item");
+        assert_eq!(
+            suggestions(&[&one, &two], &folders, &known, &[]),
+            s(&["Japan", "Travel", "Photos"]),
+            "names only for one item"
+        );
     }
 
     #[test]
@@ -780,7 +991,10 @@ mod tests {
         let (p, _) = select_click(&p, a.as_deref(), &order, "e", true, false);
         assert_eq!(p, s(&["b", "d", "a", "c", "e"]));
         // With no anchor ⇧ toggles just the tag.
-        assert_eq!(select_click(&[], None, &order, "c", true, false).0, s(&["c"]));
+        assert_eq!(
+            select_click(&[], None, &order, "c", true, false).0,
+            s(&["c"])
+        );
         let (p, _) = select_click(&order, Some("a"), &order, "c", false, false);
         assert_eq!(p, s(&["c"]));
     }

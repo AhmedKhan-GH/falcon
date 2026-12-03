@@ -65,7 +65,12 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { max_triangles: 20_000_000, circle_segments: 12, timeout: Duration::from_secs(120), max_memory: 16 << 30 }
+        Limits {
+            max_triangles: 20_000_000,
+            circle_segments: 12,
+            timeout: Duration::from_secs(120),
+            max_memory: 16 << 30,
+        }
     }
 }
 

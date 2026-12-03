@@ -69,7 +69,9 @@ fn literal(s: &str) -> Option<(String, &str)> {
                     }
                 }
                 'x' => {
-                    let hex: String = (0..2).filter_map(|_| chars.next().map(|(_, c)| c)).collect();
+                    let hex: String = (0..2)
+                        .filter_map(|_| chars.next().map(|(_, c)| c))
+                        .collect();
                     out.push(char::from(u8::from_str_radix(&hex, 16).ok()?));
                 }
                 other => {
@@ -160,13 +162,20 @@ fn keys_in(src: &str, file: &str, out: &mut BTreeMap<String, Found>) {
             }
         }
         if !ident_before && prev != b'.' && (c.is_ascii_alphabetic() || c == b'_') {
-            let end = rest.find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')).unwrap_or(rest.len());
+            let end = rest
+                .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+                .unwrap_or(rest.len());
             let word = &rest[..end];
             let after = skip_space(&rest[end..]);
-            if let ("tr" | "trf" | "tr_key" | "tr_n" | "tr_nf", Some(args), false) = (word, after.strip_prefix('('), last_word == "fn") {
+            if let ("tr" | "trf" | "tr_key" | "tr_n" | "tr_nf", Some(args), false) =
+                (word, after.strip_prefix('('), last_word == "fn")
+            {
                 let line = src[..i].lines().count();
                 if word.starts_with("tr_n") {
-                    let forms = skip_arg(args).and_then(literal).and_then(|(one, r)| Some((one, skip_space(r).strip_prefix(',')?))).and_then(|(one, r)| Some((one, literal(r)?.0)));
+                    let forms = skip_arg(args)
+                        .and_then(literal)
+                        .and_then(|(one, r)| Some((one, skip_space(r).strip_prefix(',')?)))
+                        .and_then(|(one, r)| Some((one, literal(r)?.0)));
                     match forms {
                         Some((one, other)) => add(out, other, Found::Plural { one }, file, line),
                         // The module's own wrappers pass their arguments on.
@@ -193,7 +202,9 @@ fn keys_in(src: &str, file: &str, out: &mut BTreeMap<String, Found>) {
 fn add(out: &mut BTreeMap<String, Found>, key: String, found: Found, file: &str, line: usize) {
     assert!(!key.trim().is_empty(), "{file}:{line}: an empty key");
     match out.get(&key) {
-        Some(old) if *old != found => panic!("{file}:{line}: {key:?} is used both as a text and as a count, or with two singulars"),
+        Some(old) if *old != found => panic!(
+            "{file}:{line}: {key:?} is used both as a text and as a count, or with two singulars"
+        ),
         _ => {
             out.insert(key, found);
         }
@@ -201,7 +212,11 @@ fn add(out: &mut BTreeMap<String, Found>, key: String, found: Found, file: &str,
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
@@ -287,7 +302,10 @@ fn english() -> BTreeMap<String, Entry> {
         .map(|(k, f)| {
             let e = match f {
                 Found::Text => Entry::Text(super::english(&k).to_string()),
-                Found::Plural { one } => Entry::Plural(BTreeMap::from([("one".to_string(), super::english(&one).to_string()), ("other".to_string(), super::english(&k).to_string())])),
+                Found::Plural { one } => Entry::Plural(BTreeMap::from([
+                    ("one".to_string(), super::english(&one).to_string()),
+                    ("other".to_string(), super::english(&k).to_string()),
+                ])),
             };
             (k, e)
         })
@@ -310,7 +328,10 @@ fn english_catalogue_lists_the_codes_keys() {
         std::fs::write(&path, &text).unwrap();
     }
     let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(on_disk == text, "locales/en.json is out of date with the code; run FALCON_UPDATE_LOCALES=1 cargo test -p falcon-app locale");
+    assert!(
+        on_disk == text,
+        "locales/en.json is out of date with the code; run FALCON_UPDATE_LOCALES=1 cargo test -p falcon-app locale"
+    );
 }
 
 #[test]
@@ -319,16 +340,27 @@ fn translations_cover_every_key() {
     let mut problems = Vec::new();
     for lang in Lang::ALL.into_iter().filter(|l| *l != Lang::En) {
         let (text, mut map) = read(lang);
-        let stale: Vec<String> = map.keys().filter(|k| !en.contains_key(*k)).cloned().collect();
+        let stale: Vec<String> = map
+            .keys()
+            .filter(|k| !en.contains_key(*k))
+            .cloned()
+            .collect();
         if updating() {
             map.retain(|k, _| en.contains_key(k));
-            std::fs::write(locales_dir().join(format!("{}.json", lang.code())), canonical(&map)).unwrap();
+            std::fs::write(
+                locales_dir().join(format!("{}.json", lang.code())),
+                canonical(&map),
+            )
+            .unwrap();
         } else {
             if text != canonical(&map) {
                 problems.push(format!("{}.json is not sorted and laid out as the tests write it (FALCON_UPDATE_LOCALES=1 rewrites it)", lang.code()));
             }
             for k in &stale {
-                problems.push(format!("{}.json: {k:?} is not used by the code", lang.code()));
+                problems.push(format!(
+                    "{}.json: {k:?} is not used by the code",
+                    lang.code()
+                ));
             }
         }
         let mut missing = BTreeMap::new();
@@ -342,12 +374,16 @@ fn translations_cover_every_key() {
                 let mut got = placeholders(t);
                 // A form used for exactly one may say "one" in words.
                 let exactly_one = form == "one" && matches!(lang, Lang::De | Lang::Es);
-                if exactly_one && !got.contains(&"n".to_string()) && want.contains(&"n".to_string()) {
+                if exactly_one && !got.contains(&"n".to_string()) && want.contains(&"n".to_string())
+                {
                     got.push("n".into());
                     got.sort();
                 }
                 if got != want {
-                    problems.push(format!("{}.json: {key:?} ({form}) has placeholders {got:?}, the English {want:?}", lang.code()));
+                    problems.push(format!(
+                        "{}.json: {key:?} ({form}) has placeholders {got:?}, the English {want:?}",
+                        lang.code()
+                    ));
                 }
                 if t.trim().is_empty() {
                     problems.push(format!("{}.json: {key:?} is empty", lang.code()));
@@ -359,19 +395,43 @@ fn translations_cover_every_key() {
                     for f in lang.plural_forms() {
                         match forms.get(*f) {
                             Some(t) => check(f, t, &mut problems),
-                            None => problems.push(format!("{}.json: {key:?} lacks the {f:?} form", lang.code())),
+                            None => problems.push(format!(
+                                "{}.json: {key:?} lacks the {f:?} form",
+                                lang.code()
+                            )),
                         }
                     }
-                    for f in forms.keys().filter(|f| !lang.plural_forms().contains(&f.as_str())) {
-                        problems.push(format!("{}.json: {key:?} has a {f:?} form the language doesn't use", lang.code()));
+                    for f in forms
+                        .keys()
+                        .filter(|f| !lang.plural_forms().contains(&f.as_str()))
+                    {
+                        problems.push(format!(
+                            "{}.json: {key:?} has a {f:?} form the language doesn't use",
+                            lang.code()
+                        ));
                     }
                 }
-                (Entry::Plural(_), Entry::Text(t)) if lang.plural_forms() == ["other"] => check("other", t, &mut problems),
-                _ => problems.push(format!("{}.json: {key:?} should be {}", lang.code(), if matches!(english, Entry::Plural(_)) { "an object of plural forms" } else { "a text" })),
+                (Entry::Plural(_), Entry::Text(t)) if lang.plural_forms() == ["other"] => {
+                    check("other", t, &mut problems)
+                }
+                _ => problems.push(format!(
+                    "{}.json: {key:?} should be {}",
+                    lang.code(),
+                    if matches!(english, Entry::Plural(_)) {
+                        "an object of plural forms"
+                    } else {
+                        "a text"
+                    }
+                )),
             }
         }
         if !missing.is_empty() {
-            problems.push(format!("{}.json lacks {} keys:\n{}", lang.code(), missing.len(), canonical(&missing)));
+            problems.push(format!(
+                "{}.json lacks {} keys:\n{}",
+                lang.code(),
+                missing.len(),
+                canonical(&missing)
+            ));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -404,18 +464,46 @@ fn keys_are_found_in_code() {
     let mut out = BTreeMap::new();
     keys_in(src, "t.rs", &mut out);
     let keys: Vec<&str> = out.keys().map(|k| k.as_str()).collect();
-    assert_eq!(keys, ["After a quote char", "Lifetime", "Moved to {folder}", "Plain", "Tabled", "{n} items", "{n} {kind}s"]);
-    assert_eq!(out["{n} items"], Found::Plural { one: "{n} item".into() });
+    assert_eq!(
+        keys,
+        [
+            "After a quote char",
+            "Lifetime",
+            "Moved to {folder}",
+            "Plain",
+            "Tabled",
+            "{n} items",
+            "{n} {kind}s"
+        ]
+    );
+    assert_eq!(
+        out["{n} items"],
+        Found::Plural {
+            one: "{n} item".into()
+        }
+    );
 }
 
 #[test]
 fn fill_replaces_named_placeholders() {
-    assert_eq!(fill("Moved {n} items to {folder}", &[("n", &3), ("folder", &"Art")]), "Moved 3 items to Art");
-    assert_eq!(fill("{unknown} and {{braces}}", &[]), "{unknown} and {braces}");
+    assert_eq!(
+        fill(
+            "Moved {n} items to {folder}",
+            &[("n", &3), ("folder", &"Art")]
+        ),
+        "Moved 3 items to Art"
+    );
+    assert_eq!(
+        fill("{unknown} and {{braces}}", &[]),
+        "{unknown} and {braces}"
+    );
     assert_eq!(fill("{a}{a}", &[("a", &"x")]), "xx");
     assert_eq!(fill("no placeholders", &[("a", &1)]), "no placeholders");
     assert_eq!(fill("trailing {", &[]), "trailing {");
-    assert_eq!(placeholders("{n} of {total}, {n} again {{not}}"), ["n", "total"]);
+    assert_eq!(
+        placeholders("{n} of {total}, {n} again {{not}}"),
+        ["n", "total"]
+    );
 }
 
 #[test]
@@ -423,12 +511,23 @@ fn plural_rules() {
     assert_eq!(Lang::En.plural(1), "one");
     assert_eq!(Lang::En.plural(0), "other");
     assert_eq!(Lang::De.plural(2), "other");
-    let ru: Vec<&str> = [1, 2, 5, 11, 12, 21, 22, 25, 101, 111].into_iter().map(|n| Lang::Ru.plural(n)).collect();
-    assert_eq!(ru, ["one", "few", "many", "many", "many", "one", "few", "many", "one", "many"]);
+    let ru: Vec<&str> = [1, 2, 5, 11, 12, 21, 22, 25, 101, 111]
+        .into_iter()
+        .map(|n| Lang::Ru.plural(n))
+        .collect();
+    assert_eq!(
+        ru,
+        [
+            "one", "few", "many", "many", "many", "one", "few", "many", "one", "many"
+        ]
+    );
     assert_eq!(Lang::Ja.plural(1), "other");
     for lang in Lang::ALL {
         for n in 0..200 {
-            assert!(lang.plural_forms().contains(&lang.plural(n)), "{lang:?} {n}");
+            assert!(
+                lang.plural_forms().contains(&lang.plural(n)),
+                "{lang:?} {n}"
+            );
         }
     }
 }
@@ -462,7 +561,11 @@ fn contexts_are_dropped_in_english() {
     assert_eq!(super::english("tags::Uncategorized"), "Uncategorized");
     assert_eq!(super::english("Uncategorized"), "Uncategorized");
     assert_eq!(super::english("Viewer: zoom to fit"), "Viewer: zoom to fit");
-    assert_eq!(super::english("A::B"), "A::B", "only a lower-case context counts");
+    assert_eq!(
+        super::english("A::B"),
+        "A::B",
+        "only a lower-case context counts"
+    );
     assert_eq!(super::english("::x"), "::x");
 }
 

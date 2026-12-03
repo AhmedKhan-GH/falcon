@@ -6,18 +6,18 @@
 use std::path::PathBuf;
 
 use eframe::egui::{self, RichText, Ui};
-use falcon_library::model::Item;
 use falcon_library::Library;
+use falcon_library::model::Item;
 
 use crate::app::App;
 use crate::icons as ic;
 use crate::locale::{tr, tr_key, tr_n, tr_nf, trf};
 use crate::logic::{self, Scope};
 use crate::theme as t;
+use crate::ui::dialogs::progress::Outcome;
 use crate::ui::widgets::wide_button;
 use falcon_library::export::{self, Collision, Convert, Format, Plan};
 use falcon_library::pack::{self, PackSource};
-use crate::ui::dialogs::progress::Outcome;
 
 /// An export asked for from a menu or a key, handled once the frame has
 /// the library (`App::export_dialogs`).
@@ -98,7 +98,12 @@ struct FormatDraft {
 
 impl Default for FormatDraft {
     fn default() -> Self {
-        FormatDraft { format: Format::Jpeg, quality: 90, longest: None, custom: false }
+        FormatDraft {
+            format: Format::Jpeg,
+            quality: 90,
+            longest: None,
+            custom: false,
+        }
     }
 }
 
@@ -122,7 +127,12 @@ impl ExportState {
 
 /// Several folder exports into `dest` as one, revealing `dest` when done.
 fn merge_plans(dest: &std::path::Path, plans: impl Iterator<Item = Plan>, how: Collision) -> Plan {
-    let mut all = Plan { dirs: Vec::new(), steps: Vec::new(), top: dest.to_path_buf(), overwrite: how == Collision::Replace };
+    let mut all = Plan {
+        dirs: Vec::new(),
+        steps: Vec::new(),
+        top: dest.to_path_buf(),
+        overwrite: how == Collision::Replace,
+    };
     for p in plans {
         all.dirs.extend(p.dirs);
         all.steps.extend(p.steps);
@@ -132,13 +142,23 @@ fn merge_plans(dest: &std::path::Path, plans: impl Iterator<Item = Plan>, how: C
 
 /// What a stopped export says: how far it got.
 fn stopped(done: usize, total: usize) -> String {
-    tr_nf(total, "Stopped after exporting {done} of {n} item", "Stopped after exporting {done} of {n} items", &[("done", &done)])
+    tr_nf(
+        total,
+        "Stopped after exporting {done} of {n} item",
+        "Stopped after exporting {done} of {n} items",
+        &[("done", &done)],
+    )
 }
 
 /// What an export says when done: "Exported 3 items" (and failures).
 fn exported(done: usize, failed: usize) -> String {
     if failed > 0 {
-        tr_nf(done, "Exported {n} item, {failed} failed", "Exported {n} items, {failed} failed", &[("failed", &failed)])
+        tr_nf(
+            done,
+            "Exported {n} item, {failed} failed",
+            "Exported {n} items, {failed} failed",
+            &[("failed", &failed)],
+        )
     } else {
         tr_n(done, "Exported {n} item", "Exported {n} items")
     }
@@ -148,12 +168,23 @@ fn exported(done: usize, failed: usize) -> String {
 /// a leading dot from the name and falls back to "Untitled").
 fn pick_pack(name: &str) -> Option<PathBuf> {
     let name = name.trim_start_matches('.').replace('/', " ");
-    let name = if name.trim().is_empty() { "Untitled".to_string() } else { name };
-    crate::dialog_owner::file_dialog().set_title(tr("Export as .eaglepack")).add_filter("Eagle Package", &["eaglepack"]).set_file_name(format!("{name}.eaglepack")).save_file()
+    let name = if name.trim().is_empty() {
+        "Untitled".to_string()
+    } else {
+        name
+    };
+    crate::dialog_owner::file_dialog()
+        .set_title(tr("Export as .eaglepack"))
+        .add_filter("Eagle Package", &["eaglepack"])
+        .set_file_name(format!("{name}.eaglepack"))
+        .save_file()
 }
 
 fn pick_folder() -> Option<PathBuf> {
-    crate::dialog_owner::file_dialog().set_title(tr("Export to Computer")).set_can_create_directories(true).pick_folder()
+    crate::dialog_owner::file_dialog()
+        .set_title(tr("Export to Computer"))
+        .set_can_create_directories(true)
+        .pick_folder()
 }
 
 impl App {
@@ -168,8 +199,14 @@ impl App {
 
     /// Export in Format: format, quality and longest side, then a folder.
     fn format_dialog(&mut self, ctx: &egui::Context, lib: &Library) {
-        let Some(ids) = self.ws.export.format_for.clone() else { return };
-        let n = ids.iter().filter_map(|id| lib.item(id)).filter(|i| export::convertible(i)).count();
+        let Some(ids) = self.ws.export.format_for.clone() else {
+            return;
+        };
+        let n = ids
+            .iter()
+            .filter_map(|id| lib.item(id))
+            .filter(|i| export::convertible(i))
+            .count();
         let mut d = self.ws.export.format.clone();
         let mut go = None;
         let modal = egui::Modal::new(egui::Id::unique("export-format")).show(ctx, |ui| {
@@ -177,57 +214,93 @@ impl App {
             ui.label(RichText::new(tr("Export in Format")).size(15.0));
             ui.add_space(4.0);
             let skipped = ids.len() - n;
-            let mut note = tr_n(n, "{n} image will be converted.", "{n} images will be converted.");
+            let mut note = tr_n(
+                n,
+                "{n} image will be converted.",
+                "{n} images will be converted.",
+            );
             if skipped > 0 {
                 note.push(' ');
-                note.push_str(&tr_n(skipped, "{n} item that is not an image will be skipped.", "{n} items that are not images will be skipped."));
+                note.push_str(&tr_n(
+                    skipped,
+                    "{n} item that is not an image will be skipped.",
+                    "{n} items that are not images will be skipped.",
+                ));
             }
             ui.label(RichText::new(note).color(t::p().text_muted));
             ui.add_space(8.0);
-            egui::Grid::new("export-format-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                ui.label(tr("Format"));
-                ui.horizontal(|ui| {
-                    for f in Format::ALL {
-                        ui.selectable_value(&mut d.format, f, f.label());
-                    }
-                });
-                ui.end_row();
-                ui.label(tr("Quality"));
-                ui.add_enabled(d.format.lossy(), egui::Slider::new(&mut d.quality, 1..=100));
-                ui.end_row();
-                ui.label(tr("Longest side"));
-                ui.horizontal(|ui| {
-                    let text = match (d.custom, d.longest) {
-                        (true, _) => tr("size::Custom").to_string(),
-                        (false, Some(px)) => format!("{px} px"),
-                        (false, None) => tr("Original size").to_string(),
-                    };
-                    egui::ComboBox::from_id_salt("export-format-size").selected_text(text).show_ui(ui, |ui| {
-                        if ui.selectable_label(!d.custom && d.longest.is_none(), tr("Original size")).clicked() {
-                            (d.custom, d.longest) = (false, None);
-                        }
-                        for px in SIZES {
-                            if ui.selectable_label(!d.custom && d.longest == Some(px), format!("{px} px")).clicked() {
-                                (d.custom, d.longest) = (false, Some(px));
-                            }
-                        }
-                        if ui.selectable_label(d.custom, tr("size::Custom")).clicked() {
-                            d.custom = true;
-                            d.longest.get_or_insert(1600);
+            egui::Grid::new("export-format-grid")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
+                    ui.label(tr("Format"));
+                    ui.horizontal(|ui| {
+                        for f in Format::ALL {
+                            ui.selectable_value(&mut d.format, f, f.label());
                         }
                     });
-                    if d.custom {
-                        let mut px = d.longest.unwrap_or(1600);
-                        ui.add(egui::DragValue::new(&mut px).range(16..=16384).suffix(" px"));
-                        d.longest = Some(px);
-                    }
+                    ui.end_row();
+                    ui.label(tr("Quality"));
+                    ui.add_enabled(d.format.lossy(), egui::Slider::new(&mut d.quality, 1..=100));
+                    ui.end_row();
+                    ui.label(tr("Longest side"));
+                    ui.horizontal(|ui| {
+                        let text = match (d.custom, d.longest) {
+                            (true, _) => tr("size::Custom").to_string(),
+                            (false, Some(px)) => format!("{px} px"),
+                            (false, None) => tr("Original size").to_string(),
+                        };
+                        egui::ComboBox::from_id_salt("export-format-size")
+                            .selected_text(text)
+                            .show_ui(ui, |ui| {
+                                if ui
+                                    .selectable_label(
+                                        !d.custom && d.longest.is_none(),
+                                        tr("Original size"),
+                                    )
+                                    .clicked()
+                                {
+                                    (d.custom, d.longest) = (false, None);
+                                }
+                                for px in SIZES {
+                                    if ui
+                                        .selectable_label(
+                                            !d.custom && d.longest == Some(px),
+                                            format!("{px} px"),
+                                        )
+                                        .clicked()
+                                    {
+                                        (d.custom, d.longest) = (false, Some(px));
+                                    }
+                                }
+                                if ui.selectable_label(d.custom, tr("size::Custom")).clicked() {
+                                    d.custom = true;
+                                    d.longest.get_or_insert(1600);
+                                }
+                            });
+                        if d.custom {
+                            let mut px = d.longest.unwrap_or(1600);
+                            ui.add(
+                                egui::DragValue::new(&mut px)
+                                    .range(16..=16384)
+                                    .suffix(" px"),
+                            );
+                            d.longest = Some(px);
+                        }
+                    });
+                    ui.end_row();
                 });
-                ui.end_row();
-            });
-            ui.label(RichText::new(tr("Images are only made smaller, never larger.")).color(t::p().text_muted).size(12.0));
+            ui.label(
+                RichText::new(tr("Images are only made smaller, never larger."))
+                    .color(t::p().text_muted)
+                    .size(12.0),
+            );
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(n > 0, egui::Button::new(tr("Export…"))).clicked() {
+                if ui
+                    .add_enabled(n > 0, egui::Button::new(tr("Export…")))
+                    .clicked()
+                {
                     go = Some(true);
                 }
                 if ui.button(tr("Cancel")).clicked() {
@@ -244,7 +317,11 @@ impl App {
         if !go {
             return;
         }
-        let convert = Convert { format: d.format, quality: d.quality, longest: d.longest };
+        let convert = Convert {
+            format: d.format,
+            quality: d.quality,
+            longest: d.longest,
+        };
         let Some(dest) = pick_folder() else { return };
         let replace = export::plan_converted(lib, &ids, &dest, d.format, Collision::Replace);
         let clashes = replace.clashes();
@@ -259,7 +336,14 @@ impl App {
             "{n} files in “{path}” have the same name as an exported image.",
             &[("path", &dest.display())],
         );
-        self.ws.export.clash = Some(Clash { replace, keep, title: tr("Some files already exist").into(), detail, files: true, convert: Some(convert) });
+        self.ws.export.clash = Some(Clash {
+            replace,
+            keep,
+            title: tr("Some files already exist").into(),
+            detail,
+            files: true,
+            convert: Some(convert),
+        });
     }
 
     fn handle_export(&mut self, lib: &Library, req: Request) {
@@ -282,32 +366,63 @@ impl App {
                     "{n} files in “{path}” have the same name as an exported item.",
                     &[("path", &dest.display())],
                 );
-                self.ws.export.clash = Some(Clash { replace, keep, title: tr("Some files already exist").into(), detail, files: true, convert: None });
+                self.ws.export.clash = Some(Clash {
+                    replace,
+                    keep,
+                    title: tr("Some files already exist").into(),
+                    detail,
+                    files: true,
+                    convert: None,
+                });
             }
             Request::Tree(target) => {
-                let hidden = crate::organize::hidden_folders(&lib.metadata.folders, &self.ws.org.unlocked);
+                let hidden =
+                    crate::organize::hidden_folders(&lib.metadata.folders, &self.ws.org.unlocked);
                 let plan = |dest: &std::path::Path, how| match &target {
                     Target::Folder(id) => export::plan_folder(lib, id, dest, how, &hidden),
                     Target::Smart(id) => export::plan_smart(lib, id, dest, how, &hidden),
                 };
                 let Some(dest) = pick_folder() else { return };
-                let Some(replace) = plan(&dest, Collision::Replace) else { return };
+                let Some(replace) = plan(&dest, Collision::Replace) else {
+                    return;
+                };
                 // Eagle asks when the folder's directory is already there.
                 if !replace.top.exists() {
                     self.start_copy(replace, false, None);
                     return;
                 }
-                let Some(keep) = plan(&dest, Collision::KeepBoth) else { return };
-                let name = replace.top.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let Some(keep) = plan(&dest, Collision::KeepBoth) else {
+                    return;
+                };
+                let name = replace
+                    .top
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 let detail = trf(
                     "“{path}” already has a folder named “{name}”. Replace overwrites files of the same names inside it; Keep Both numbers the new copies.",
                     &[("path", &dest.display()), ("name", &name)],
                 );
-                self.ws.export.clash = Some(Clash { replace, keep, title: tr("The folder already exists").into(), detail, files: false, convert: None });
+                self.ws.export.clash = Some(Clash {
+                    replace,
+                    keep,
+                    title: tr("The folder already exists").into(),
+                    detail,
+                    files: false,
+                    convert: None,
+                });
             }
             Request::Trees(ids) => {
-                let hidden = crate::organize::hidden_folders(&lib.metadata.folders, &self.ws.org.unlocked);
-                let plan = |dest: &std::path::Path, how| merge_plans(dest, ids.iter().filter_map(|id| export::plan_folder(lib, id, dest, how, &hidden)), how);
+                let hidden =
+                    crate::organize::hidden_folders(&lib.metadata.folders, &self.ws.org.unlocked);
+                let plan = |dest: &std::path::Path, how| {
+                    merge_plans(
+                        dest,
+                        ids.iter()
+                            .filter_map(|id| export::plan_folder(lib, id, dest, how, &hidden)),
+                        how,
+                    )
+                };
                 let Some(dest) = pick_folder() else { return };
                 let replace = plan(&dest, Collision::Replace);
                 let present: Vec<String> = replace
@@ -321,24 +436,43 @@ impl App {
                     return;
                 }
                 let keep = plan(&dest, Collision::KeepBoth);
-                let names = present.iter().map(|n| format!("“{n}”")).collect::<Vec<_>>().join(", ");
+                let names = present
+                    .iter()
+                    .map(|n| format!("“{n}”"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let detail = tr_nf(
                     present.len(),
                     "“{path}” already has a folder named {names}. Replace overwrites files of the same names inside; Keep Both numbers the new copies.",
                     "“{path}” already has folders named {names}. Replace overwrites files of the same names inside; Keep Both numbers the new copies.",
                     &[("path", &dest.display()), ("names", &names)],
                 );
-                self.ws.export.clash = Some(Clash { replace, keep, title: tr("Some folders already exist").into(), detail, files: false, convert: None });
+                self.ws.export.clash = Some(Clash {
+                    replace,
+                    keep,
+                    title: tr("Some folders already exist").into(),
+                    detail,
+                    files: false,
+                    convert: None,
+                });
             }
             Request::Csv(ids) => {
                 if ids.is_empty() {
                     return;
                 }
-                let picked = crate::dialog_owner::file_dialog().set_title(tr("Export to CSV")).add_filter("CSV", &["csv"]).set_file_name("falcon-export.csv").save_file();
+                let picked = crate::dialog_owner::file_dialog()
+                    .set_title(tr("Export to CSV"))
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name("falcon-export.csv")
+                    .save_file();
                 let Some(dest) = picked else { return };
                 match export::write_csv(lib, &ids, &dest) {
                     Ok(n) => {
-                        self.flash(tr_n(n, "Exported {n} item to CSV", "Exported {n} items to CSV"));
+                        self.flash(tr_n(
+                            n,
+                            "Exported {n} item to CSV",
+                            "Exported {n} items to CSV",
+                        ));
                         crate::open_with::reveal(&[dest]);
                     }
                     Err(e) => self.flash_error(trf("Export failed: {error}", &[("error", &e)])),
@@ -346,7 +480,11 @@ impl App {
             }
             Request::Copy(kind, ids) => self.copy_variant(lib, kind, &ids),
             Request::Format(ids) => {
-                if ids.iter().filter_map(|id| lib.item(id)).any(export::convertible) {
+                if ids
+                    .iter()
+                    .filter_map(|id| lib.item(id))
+                    .any(export::convertible)
+                {
                     self.ws.export.format_for = Some(ids);
                 } else {
                     self.flash(tr("Only images can be exported in another format"));
@@ -358,11 +496,15 @@ impl App {
                 }
             }
             Request::PackTree(Target::Folder(id)) => {
-                let name = logic::find_folder(&lib.metadata.folders, &id).map(|f| f.name.clone()).unwrap_or_default();
+                let name = logic::find_folder(&lib.metadata.folders, &id)
+                    .map(|f| f.name.clone())
+                    .unwrap_or_default();
                 self.start_pack(lib, PackSource::Folder(&id), &name);
             }
             Request::PackTree(Target::Smart(id)) => {
-                let name = crate::organize::find(&lib.smart_folders(), &id).map(|f| f.name.clone()).unwrap_or_default();
+                let name = crate::organize::find(&lib.smart_folders(), &id)
+                    .map(|f| f.name.clone())
+                    .unwrap_or_default();
                 self.start_pack(lib, PackSource::Smart(&id), &name);
             }
         }
@@ -371,7 +513,11 @@ impl App {
     /// The port Copy Link names: the running API's, else the first one
     /// Preferences sets (the link works once the API is on).
     pub(crate) fn api_link_port(&self) -> u16 {
-        self.server.as_ref().map(|h| h.port).or_else(|| self.prefs.api_ports().map(|r| *r.start())).unwrap_or(falcon_server::DEFAULT_PORT)
+        self.server
+            .as_ref()
+            .map(|h| h.port)
+            .or_else(|| self.prefs.api_ports().map(|r| *r.start()))
+            .unwrap_or(falcon_server::DEFAULT_PORT)
     }
 
     fn copy_variant(&mut self, lib: &Library, kind: CopyKind, ids: &[String]) {
@@ -384,25 +530,58 @@ impl App {
             let mut files = vec![first.original_path(lib.root())];
             files.extend(first.thumbnail_path(lib.root()));
             if files.iter().any(|f| crate::icloud::is_dataless(f)) {
-                self.flash(tr("This item is still in iCloud; open it once to download it, then copy again"));
+                self.flash(tr(
+                    "This item is still in iCloud; open it once to download it, then copy again",
+                ));
                 return;
             }
         }
         let text = match kind {
-            CopyKind::Path => Some((export::paths_text(lib, &items), tr_n(n, "Copied {n} path", "Copied {n} paths"))),
-            CopyKind::FolderPath => Some((export::folder_paths_text(lib, &items), tr_n(n, "Copied {n} folder path", "Copied {n} folder paths"))),
-            CopyKind::Name => Some((items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join("\n"), tr_n(n, "Copied {n} name", "Copied {n} names"))),
+            CopyKind::Path => Some((
+                export::paths_text(lib, &items),
+                tr_n(n, "Copied {n} path", "Copied {n} paths"),
+            )),
+            CopyKind::FolderPath => Some((
+                export::folder_paths_text(lib, &items),
+                tr_n(n, "Copied {n} folder path", "Copied {n} folder paths"),
+            )),
+            CopyKind::Name => Some((
+                items
+                    .iter()
+                    .map(|i| i.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                tr_n(n, "Copied {n} name", "Copied {n} names"),
+            )),
             CopyKind::EagleLink => {
                 let port = self.api_link_port();
-                Some((items.iter().map(|i| crate::links::api_item_link(port, &i.id)).collect::<Vec<_>>().join("\n"), tr_n(n, "Copied {n} Eagle link", "Copied {n} Eagle links")))
+                Some((
+                    items
+                        .iter()
+                        .map(|i| crate::links::api_item_link(port, &i.id))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    tr_n(n, "Copied {n} Eagle link", "Copied {n} Eagle links"),
+                ))
             }
             CopyKind::SourceUrl => {
-                let links: Vec<&str> = items.iter().map(|i| i.url.trim()).filter(|u| !u.is_empty()).collect();
+                let links: Vec<&str> = items
+                    .iter()
+                    .map(|i| i.url.trim())
+                    .filter(|u| !u.is_empty())
+                    .collect();
                 if links.is_empty() {
-                    self.flash(if n == 1 { tr("This item has no source URL") } else { tr("These items have no source URL") });
+                    self.flash(if n == 1 {
+                        tr("This item has no source URL")
+                    } else {
+                        tr("These items have no source URL")
+                    });
                     return;
                 }
-                Some((links.join("\n"), tr_n(links.len(), "Copied {n} link", "Copied {n} links")))
+                Some((
+                    links.join("\n"),
+                    tr_n(links.len(), "Copied {n} link", "Copied {n} links"),
+                ))
             }
             CopyKind::Base64 => match export::data_url(lib, first) {
                 Some(url) => Some((url, tr("Copied Base64").to_string())),
@@ -419,14 +598,27 @@ impl App {
             return;
         }
         // Copy Thumbnail.
-        let Ok(mut clip) = arboard::Clipboard::new() else { return };
+        let Ok(mut clip) = arboard::Clipboard::new() else {
+            return;
+        };
         let ok = if n == 1 {
             export::thumbnail_image(lib, first).is_some_and(|img| {
                 let (w, h) = img.dimensions();
-                clip.set_image(arboard::ImageData { width: w as usize, height: h as usize, bytes: img.into_raw().into() }).is_ok()
+                clip.set_image(arboard::ImageData {
+                    width: w as usize,
+                    height: h as usize,
+                    bytes: img.into_raw().into(),
+                })
+                .is_ok()
             })
         } else {
-            let files: Vec<PathBuf> = items.iter().map(|i| i.thumbnail_path(lib.root()).unwrap_or_else(|| i.original_path(lib.root()))).collect();
+            let files: Vec<PathBuf> = items
+                .iter()
+                .map(|i| {
+                    i.thumbnail_path(lib.root())
+                        .unwrap_or_else(|| i.original_path(lib.root()))
+                })
+                .collect();
             clip.set().file_list(&files).is_ok()
         };
         self.flash_brief(if !ok {
@@ -442,7 +634,10 @@ impl App {
     /// item menu, which the viewer's right-click menu shares.
     pub(crate) fn item_copy_menu(&mut self, ui: &mut Ui, targets: &[String]) {
         let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::Copy);
-        if ui.add(egui::Button::new(tr("Copy")).shortcut_text(keys)).clicked() {
+        if ui
+            .add(egui::Button::new(tr("Copy")).shortcut_text(keys))
+            .clicked()
+        {
             self.copy_items(targets);
         }
         let mut ask = |kind| self.ws.export.request = Some(Request::Copy(kind, targets.to_vec()));
@@ -462,7 +657,10 @@ impl App {
                 }
             }
             // One item only, as in Eagle.
-            if ui.add_enabled(targets.len() == 1, egui::Button::new("Base64")).clicked() {
+            if ui
+                .add_enabled(targets.len() == 1, egui::Button::new("Base64"))
+                .clicked()
+            {
                 ask(CopyKind::Base64);
             }
             if ui.button(tr("Name")).clicked() {
@@ -490,26 +688,52 @@ impl App {
             return;
         }
         let Some(dest) = pick_pack(name) else { return };
-        let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let h = self.ws.op.start(&self.ctx, tr("Exporting Eagle Package"), plan.len().max(1), true);
+        let name = dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let h = self.ws.op.start(
+            &self.ctx,
+            tr("Exporting Eagle Package"),
+            plan.len().max(1),
+            true,
+        );
         h.step(0, name);
         std::thread::spawn(move || {
             // Stopping leaves nothing behind: the archive is built in a
             // temporary file beside `dest` and only moved into place when whole.
             let result = pack::write_pack_until(&plan, &dest, |n| {
-                h.step(n, dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                h.step(
+                    n,
+                    dest.file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                );
                 !h.cancelled()
             });
             h.finish(match result {
-                Ok(Some(n)) => Outcome { message: exported(n, 0), reveal: vec![dest], exported: true, ..Default::default() },
-                Ok(None) => Outcome { message: tr("Export cancelled").into(), ..Default::default() },
-                Err(e) => Outcome { error: Some(trf("Export failed: {error}", &[("error", &e)])), ..Default::default() },
+                Ok(Some(n)) => Outcome {
+                    message: exported(n, 0),
+                    reveal: vec![dest],
+                    exported: true,
+                    ..Default::default()
+                },
+                Ok(None) => Outcome {
+                    message: tr("Export cancelled").into(),
+                    ..Default::default()
+                },
+                Err(e) => Outcome {
+                    error: Some(trf("Export failed: {error}", &[("error", &e)])),
+                    ..Default::default()
+                },
             });
         });
     }
 
     fn clash_dialog(&mut self, ctx: &egui::Context) {
-        let Some(c) = &self.ws.export.clash else { return };
+        let Some(c) = &self.ws.export.clash else {
+            return;
+        };
         let (title, detail) = (c.title.clone(), c.detail.clone());
         let mut choice: Option<Option<Collision>> = None;
         let modal = egui::Modal::new(egui::Id::unique("export-clash")).show(ctx, |ui| {
@@ -519,7 +743,10 @@ impl App {
             ui.label(RichText::new(detail).color(t::p().text_muted));
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(RichText::new(tr("Replace")).color(t::p().icon_red)).clicked() {
+                if ui
+                    .button(RichText::new(tr("Replace")).color(t::p().icon_red))
+                    .clicked()
+                {
                     choice = Some(Some(Collision::Replace));
                 }
                 if ui.button(tr("Keep Both")).clicked() {
@@ -534,7 +761,9 @@ impl App {
             choice = Some(None);
         }
         let Some(choice) = choice else { return };
-        let Some(c) = self.ws.export.clash.take() else { return };
+        let Some(c) = self.ws.export.clash.take() else {
+            return;
+        };
         match choice {
             Some(Collision::Replace) => self.start_copy(c.replace, c.files, c.convert),
             Some(Collision::KeepBoth) => self.start_copy(c.keep, c.files, c.convert),
@@ -556,15 +785,32 @@ impl App {
             return;
         }
         let total = plan.steps.len();
-        let title = if convert.is_some() { tr("Export in Format") } else { tr("Export to Computer") };
+        let title = if convert.is_some() {
+            tr("Export in Format")
+        } else {
+            tr("Export to Computer")
+        };
         let h = self.ws.op.start(&self.ctx, title, total, true);
-        h.step(0, plan.steps[0].to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        h.step(
+            0,
+            plan.steps[0]
+                .to
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        );
         std::thread::spawn(move || {
             let (mut done, mut failed) = (0, 0);
             let on_step = |step: &export::Step, ok: bool| {
                 done += 1;
                 failed += usize::from(!ok);
-                h.step(done, step.to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                h.step(
+                    done,
+                    step.to
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                );
             };
             let result = match &convert {
                 Some(c) => export::run_converted(&plan, c, h.cancel_flag(), on_step),
@@ -581,10 +827,22 @@ impl App {
                     } else {
                         written.clone()
                     };
-                    let message = if h.cancelled() && done < total { stopped(done, total) } else { exported(written.len(), failed) };
-                    Outcome { message, exported: !reveal.is_empty(), reveal, ..Default::default() }
+                    let message = if h.cancelled() && done < total {
+                        stopped(done, total)
+                    } else {
+                        exported(written.len(), failed)
+                    };
+                    Outcome {
+                        message,
+                        exported: !reveal.is_empty(),
+                        reveal,
+                        ..Default::default()
+                    }
                 }
-                Err(e) => Outcome { error: Some(trf("Export failed: {error}", &[("error", &e)])), ..Default::default() },
+                Err(e) => Outcome {
+                    error: Some(trf("Export failed: {error}", &[("error", &e)])),
+                    ..Default::default()
+                },
             });
         });
     }
@@ -616,7 +874,11 @@ impl App {
         }
         // The selection, or else every item shown.
         if on(C::ExportCsv) {
-            let ids = if self.ws.selected.is_empty() { self.ws.order.clone() } else { self.ws.selected.clone() };
+            let ids = if self.ws.selected.is_empty() {
+                self.ws.order.clone()
+            } else {
+                self.ws.selected.clone()
+            };
             self.ws.export.request = Some(Request::Csv(ids));
         }
     }
@@ -625,7 +887,9 @@ impl App {
     /// the folder is locked).
     pub(crate) fn tree_export_menu(&mut self, ui: &mut Ui, target: Target, enabled: bool) {
         ui.add_enabled_ui(enabled, |ui| {
-            crate::ui::menus::search::submenu(ui, tr("Export"), |ui| self.tree_export_entries(ui, &target));
+            crate::ui::menus::search::submenu(ui, tr("Export"), |ui| {
+                self.tree_export_entries(ui, &target)
+            });
         });
     }
 
@@ -653,7 +917,13 @@ impl App {
         egui::Popup::menu(&resp).show(|ui| {
             self.tree_export_entries(ui, &target);
             // The items shown, as filtered and sorted.
-            if ui.add_enabled(!self.ws.order.is_empty(), egui::Button::new(tr("Export to CSV…"))).clicked() {
+            if ui
+                .add_enabled(
+                    !self.ws.order.is_empty(),
+                    egui::Button::new(tr("Export to CSV…")),
+                )
+                .clicked()
+            {
                 self.ws.export.request = Some(Request::Csv(self.ws.order.clone()));
             }
         });

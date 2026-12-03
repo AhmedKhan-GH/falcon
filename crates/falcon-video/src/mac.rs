@@ -20,16 +20,20 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, MainThreadMarker};
 use objc2_av_foundation::{
-    AVAsset, AVAssetImageGenerator, AVMediaTypeAudio, AVMediaTypeVideo, AVPlayer, AVPlayerActionAtItemEnd, AVPlayerItem, AVPlayerItemStatus,
-    AVPlayerItemVideoOutput, AVURLAsset,
+    AVAsset, AVAssetImageGenerator, AVMediaTypeAudio, AVMediaTypeVideo, AVPlayer,
+    AVPlayerActionAtItemEnd, AVPlayerItem, AVPlayerItemStatus, AVPlayerItemVideoOutput, AVURLAsset,
 };
 use objc2_core_foundation::{CFString, CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo};
+use objc2_core_graphics::{
+    CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
+};
 use objc2_core_media::{CMClock, CMTime};
 use objc2_core_video::{
-    CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType,
-    CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey,
-    kCVPixelBufferWidthKey, kCVPixelFormatType_32BGRA, kCVReturnSuccess,
+    CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
+    CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
+    CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
+    kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
+    kCVPixelFormatType_32BGRA, kCVReturnSuccess,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 
@@ -71,7 +75,9 @@ fn asset(path: &Path) -> Result<Retained<AVURLAsset>> {
     if !path.is_file() {
         return Err(err(format!("no file at {}", path.display())));
     }
-    let path = path.to_str().ok_or_else(|| err("the path is not valid UTF-8"))?;
+    let path = path
+        .to_str()
+        .ok_or_else(|| err("the path is not valid UTF-8"))?;
     let url = NSURL::fileURLWithPath(&NSString::from_str(path));
     // SAFETY: owned; `None` is the documented "no options".
     Ok(unsafe { AVURLAsset::URLAssetWithURL_options(&url, None) })
@@ -90,24 +96,43 @@ fn info(asset: &AVAsset) -> Result<Info> {
     // SAFETY: owned. The getters load the asset's header synchronously,
     // which is safe off and on the main thread for a local file.
     unsafe {
-        let track = asset.tracksWithMediaType(video).firstObject().ok_or_else(|| err("no video track this system can read"))?;
+        let track = asset
+            .tracksWithMediaType(video)
+            .firstObject()
+            .ok_or_else(|| err("no video track this system can read"))?;
         if !asset.isPlayable() || !track.isPlayable() {
             return Err(err("this system can't play the video"));
         }
         let size = track.naturalSize();
         let transform = track.preferredTransform();
         let turns = quarter_turns(transform.a, transform.b);
-        let (w, h) = (size.width.abs().round() as u32, size.height.abs().round() as u32);
+        let (w, h) = (
+            size.width.abs().round() as u32,
+            size.height.abs().round() as u32,
+        );
         let (width, height) = if turns % 2 == 1 { (h, w) } else { (w, h) };
         let duration = seconds(asset.duration());
         let has_audio = asset.tracksWithMediaType(audio).count() > 0;
-        Ok(Info { duration, width, height, fps: track.nominalFrameRate(), has_audio, turns })
+        Ok(Info {
+            duration,
+            width,
+            height,
+            fps: track.nominalFrameRate(),
+            has_audio,
+            turns,
+        })
     }
 }
 
 fn media_type(video: bool) -> Result<&'static NSString> {
     // SAFETY: reading framework constants that are set at load time.
-    let t = unsafe { if video { AVMediaTypeVideo } else { AVMediaTypeAudio } };
+    let t = unsafe {
+        if video {
+            AVMediaTypeVideo
+        } else {
+            AVMediaTypeAudio
+        }
+    };
     t.ok_or_else(|| err("AVFoundation is not available"))
 }
 
@@ -128,7 +153,9 @@ fn frame_of(asset: &AVAsset, secs: f64) -> Result<Frame> {
         generator.setAppliesPreferredTrackTransform(true);
         generator.setRequestedTimeToleranceBefore(zero());
         generator.setRequestedTimeToleranceAfter(zero());
-        generator.copyCGImageAtTime_actualTime_error(time(secs), ptr::null_mut()).map_err(|e| err(e.localizedDescription().to_string()))?
+        generator
+            .copyCGImageAtTime_actualTime_error(time(secs), ptr::null_mut())
+            .map_err(|e| err(e.localizedDescription().to_string()))?
     };
     cg_to_frame(&image)
 }
@@ -164,7 +191,11 @@ impl Grabber {
     #[allow(deprecated)] // The synchronous image call blocks, which is what callers want.
     pub fn grab(&self, secs: f64) -> Result<Frame> {
         // SAFETY: owned, plain.
-        let image = unsafe { self.generator.copyCGImageAtTime_actualTime_error(time(secs), ptr::null_mut()) }.map_err(|e| err(e.localizedDescription().to_string()))?;
+        let image = unsafe {
+            self.generator
+                .copyCGImageAtTime_actualTime_error(time(secs), ptr::null_mut())
+        }
+        .map_err(|e| err(e.localizedDescription().to_string()))?;
         cg_to_frame(&image)
     }
 }
@@ -181,7 +212,10 @@ fn cg_to_frame(image: &CGImage) -> Result<Frame> {
     // SAFETY: `rgba` is `w * h * 4` bytes and outlives the context, which
     // is dropped at the end of this function; 8 bits per component with
     // `w * 4` bytes per row matches that buffer exactly.
-    let ctx = unsafe { CGBitmapContextCreate(rgba.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info) }.ok_or_else(|| err("no bitmap context"))?;
+    let ctx = unsafe {
+        CGBitmapContextCreate(rgba.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info)
+    }
+    .ok_or_else(|| err("no bitmap context"))?;
     let rect = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64));
     CGContext::draw_image(Some(&ctx), rect, Some(image));
     drop(ctx);
@@ -189,7 +223,11 @@ fn cg_to_frame(image: &CGImage) -> Result<Frame> {
     for px in rgba.as_chunks_mut::<4>().0 {
         px[3] = 255;
     }
-    Ok(Frame { width: w, height: h, rgba })
+    Ok(Frame {
+        width: w,
+        height: h,
+        rgba,
+    })
 }
 
 /// Copies a BGRA pixel buffer out as RGBA, turned `turns` quarter turns.
@@ -201,12 +239,26 @@ fn buffer_to_frame(buffer: &CVPixelBuffer, turns: u8) -> Option<Frame> {
     // base address is read only between lock and unlock, over `stride *
     // height` bytes, which is the buffer's size for a packed format.
     unsafe {
-        if CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags::ReadOnly) != kCVReturnSuccess {
+        if CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags::ReadOnly)
+            != kCVReturnSuccess
+        {
             return None;
         }
-        let (w, h, stride) = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer), CVPixelBufferGetBytesPerRow(buffer));
+        let (w, h, stride) = (
+            CVPixelBufferGetWidth(buffer),
+            CVPixelBufferGetHeight(buffer),
+            CVPixelBufferGetBytesPerRow(buffer),
+        );
         let base = CVPixelBufferGetBaseAddress(buffer) as *const u8;
-        let frame = (!base.is_null()).then(|| pixels::from_bgra(std::slice::from_raw_parts(base, stride * h), w, h, stride, turns));
+        let frame = (!base.is_null()).then(|| {
+            pixels::from_bgra(
+                std::slice::from_raw_parts(base, stride * h),
+                w,
+                h,
+                stride,
+                turns,
+            )
+        });
         CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags::ReadOnly);
         frame
     }
@@ -262,34 +314,61 @@ impl Video {
     /// side: AVFoundation scales them off the main thread, before the copy
     /// that [`Video::frame`] makes.
     pub fn start(prepared: Prepared, max_side: Option<u32>) -> Result<Video> {
-        let mtm = MainThreadMarker::new().ok_or_else(|| err("video playback runs on the main thread"))?;
+        let mtm =
+            MainThreadMarker::new().ok_or_else(|| err("video playback runs on the main thread"))?;
         let Prepared { asset, info } = prepared;
         // The pixel buffer keys are CFStrings, toll-free bridged to NSString.
         // SAFETY: CFString and NSString share one object layout (toll-free
         // bridging), and the keys are constants that live for the program.
-        let key = |k: &'static CFString| -> &'static NSString { unsafe { &*(k as *const CFString as *const NSString) } };
+        let key = |k: &'static CFString| -> &'static NSString {
+            unsafe { &*(k as *const CFString as *const NSString) }
+        };
         let format = NSNumber::new_u32(kCVPixelFormatType_32BGRA);
         let settings = match max_side {
-            None => NSDictionary::<NSString, AnyObject>::from_slices(&[key(unsafe { kCVPixelBufferPixelFormatTypeKey })], &[format.as_ref()]),
+            None => NSDictionary::<NSString, AnyObject>::from_slices(
+                &[key(unsafe { kCVPixelBufferPixelFormatTypeKey })],
+                &[format.as_ref()],
+            ),
             Some(side) => {
                 let (w, h) = pixels::output_size(info.width, info.height, info.turns, side);
                 let (w, h) = (NSNumber::new_u32(w), NSNumber::new_u32(h));
                 // SAFETY: reading framework constants that are set at load time.
-                let keys = unsafe { [key(kCVPixelBufferPixelFormatTypeKey), key(kCVPixelBufferWidthKey), key(kCVPixelBufferHeightKey)] };
-                NSDictionary::<NSString, AnyObject>::from_slices(&keys, &[format.as_ref(), w.as_ref(), h.as_ref()])
+                let keys = unsafe {
+                    [
+                        key(kCVPixelBufferPixelFormatTypeKey),
+                        key(kCVPixelBufferWidthKey),
+                        key(kCVPixelBufferHeightKey),
+                    ]
+                };
+                NSDictionary::<NSString, AnyObject>::from_slices(
+                    &keys,
+                    &[format.as_ref(), w.as_ref(), h.as_ref()],
+                )
             }
         };
         // SAFETY: owned, main (`mtm`); the dictionary holds the
         // NSString -> NSNumber pair the attributes initialiser documents.
         let (player, item, output) = unsafe {
-            let output = AVPlayerItemVideoOutput::initWithPixelBufferAttributes(AVPlayerItemVideoOutput::alloc(), Some(&settings));
+            let output = AVPlayerItemVideoOutput::initWithPixelBufferAttributes(
+                AVPlayerItemVideoOutput::alloc(),
+                Some(&settings),
+            );
             let item = AVPlayerItem::playerItemWithAsset(&asset, mtm);
             item.addOutput(&output);
             let player = AVPlayer::playerWithPlayerItem(Some(&item), mtm);
             player.setActionAtItemEnd(AVPlayerActionAtItemEnd::Pause);
             (player, item, output)
         };
-        Ok(Video { asset, player, item, output, info, playing: false, looping: false, rate: 1.0 })
+        Ok(Video {
+            asset,
+            player,
+            item,
+            output,
+            info,
+            playing: false,
+            looping: false,
+            rate: 1.0,
+        })
     }
 
     pub fn info(&self) -> &Info {
@@ -309,7 +388,10 @@ impl Video {
             if self.item.status() != AVPlayerItemStatus::Failed {
                 return None;
             }
-            Some(self.item.error().map_or_else(|| "playback failed".to_string(), |e| e.localizedDescription().to_string()))
+            Some(self.item.error().map_or_else(
+                || "playback failed".to_string(),
+                |e| e.localizedDescription().to_string(),
+            ))
         }
     }
 
@@ -330,7 +412,11 @@ impl Video {
     }
 
     pub fn toggle(&mut self) {
-        if self.playing { self.pause() } else { self.play() }
+        if self.playing {
+            self.pause()
+        } else {
+            self.play()
+        }
     }
 
     pub fn is_playing(&self) -> bool {
@@ -341,7 +427,10 @@ impl Video {
     pub fn seek(&mut self, secs: f64) {
         let secs = secs.clamp(0.0, self.info.duration.max(0.0));
         // SAFETY: owned, main, plain.
-        unsafe { self.player.seekToTime_toleranceBefore_toleranceAfter(time(secs), zero(), zero()) };
+        unsafe {
+            self.player
+                .seekToTime_toleranceBefore_toleranceAfter(time(secs), zero(), zero())
+        };
     }
 
     /// Moves `frames` frames forwards (or backwards when negative) and
@@ -391,7 +480,11 @@ impl Video {
     }
 
     fn at_end(&self) -> bool {
-        let frame = if self.info.fps > 0.0 { 1.0 / self.info.fps as f64 } else { 0.05 };
+        let frame = if self.info.fps > 0.0 {
+            1.0 / self.info.fps as f64
+        } else {
+            0.05
+        };
         self.info.duration > 0.0 && self.current_time() >= self.info.duration - frame
     }
 
@@ -429,7 +522,9 @@ impl Video {
             if !self.output.hasNewPixelBufferForItemTime(t) {
                 return None;
             }
-            let buffer = self.output.copyPixelBufferForItemTime_itemTimeForDisplay(t, ptr::null_mut())?;
+            let buffer = self
+                .output
+                .copyPixelBufferForItemTime_itemTimeForDisplay(t, ptr::null_mut())?;
             buffer_to_frame(&buffer, self.info.turns)
         }
     }

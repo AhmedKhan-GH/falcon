@@ -24,8 +24,8 @@ pub mod raster;
 pub mod step;
 pub mod stl;
 pub mod texture;
-pub mod threemf;
 pub mod threeds;
+pub mod threemf;
 
 use std::path::Path;
 
@@ -33,7 +33,9 @@ use math::V3;
 
 /// Extensions read here, lower case: Eagle's model formats. A `.gltf` is a
 /// plain item with a QuickLook thumbnail, as in Eagle.
-pub const EXTENSIONS: &[&str] = &["obj", "stl", "ply", "glb", "3mf", "fbx", "dae", "3ds", "ifc"];
+pub const EXTENSIONS: &[&str] = &[
+    "obj", "stl", "ply", "glb", "3mf", "fbx", "dae", "3ds", "ifc",
+];
 
 /// Whether files with extension `ext` (any case) are read here.
 pub fn is_supported(ext: &str) -> bool {
@@ -123,7 +125,15 @@ impl Mesh {
         let whole = self.indices.len() / 3 * 3;
         self.indices.truncate(whole);
         if self.indices.iter().any(|&i| i as usize >= n) {
-            self.indices = self.indices.as_chunks::<3>().0.iter().filter(|t| t.iter().all(|&i| (i as usize) < n)).flatten().copied().collect();
+            self.indices = self
+                .indices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|t| t.iter().all(|&i| (i as usize) < n))
+                .flatten()
+                .copied()
+                .collect();
         }
         if self.normals.as_ref().is_some_and(|v| v.len() != n) {
             self.normals = None;
@@ -151,14 +161,23 @@ impl Mesh {
     /// The alpha the material gives every pixel: its opacity when it is
     /// drawn see-through, otherwise 1.
     pub fn opacity(&self) -> f32 {
-        if self.surface.blend { self.material.as_ref().map_or(1.0, |m| m.opacity.clamp(0.0, 1.0)) } else { 1.0 }
+        if self.surface.blend {
+            self.material
+                .as_ref()
+                .map_or(1.0, |m| m.opacity.clamp(0.0, 1.0))
+        } else {
+            1.0
+        }
     }
 
     /// Whether the plain colour pipeline can't draw it: it has a picture,
     /// a map, its own light or transparency.
     pub fn has_look(&self) -> bool {
         let s = &self.surface;
-        self.textured().is_some() || s.blend || s.emissive != [0.0; 3] || (self.uvs.is_some() && (s.normal_map.is_some() || s.bump_map.is_some()))
+        self.textured().is_some()
+            || s.blend
+            || s.emissive != [0.0; 3]
+            || (self.uvs.is_some() && (s.normal_map.is_some() || s.bump_map.is_some()))
     }
 }
 
@@ -226,7 +245,11 @@ pub fn load(path: &Path, ext: &str) -> Result<Model> {
     let side = move |name: &str| -> Option<Vec<u8>> {
         // Only plain names next to the model: no climbing out of its folder.
         let rel = Path::new(name);
-        if rel.is_absolute() || rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        if rel.is_absolute()
+            || rel
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
             return None;
         }
         std::fs::read(dir.join(rel)).ok()
@@ -267,14 +290,26 @@ mod tests {
         std::fs::write(sub.join("Cube.OBJ"), obj).unwrap();
         let m = load(&sub.join("Cube.OBJ"), "OBJ").unwrap();
         assert_eq!(m.meshes.len(), 2);
-        assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [1.0, 0.0, 0.0]);
-        assert_eq!(m.meshes[1].material.as_ref().unwrap().color, DEFAULT_COLOR, "../ is refused");
+        assert_eq!(
+            m.meshes[0].material.as_ref().unwrap().color,
+            [1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            m.meshes[1].material.as_ref().unwrap().color,
+            DEFAULT_COLOR,
+            "../ is refused"
+        );
         // ASCII STL through the same door.
         std::fs::write(sub.join("t.stl"), "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n").unwrap();
         assert_eq!(load(&sub.join("t.stl"), "stl").unwrap().triangle_count(), 1);
         assert!(load(&sub.join("missing.ply"), "ply").is_err());
         assert!(parse(b"", "fbx", &|_| None).is_err());
         assert!(parse(b"", "dae", &|_| None).is_err());
-        assert!(is_supported("GLB") && is_supported("FBX") && is_supported("Dae") && is_supported("3DS"));
+        assert!(
+            is_supported("GLB")
+                && is_supported("FBX")
+                && is_supported("Dae")
+                && is_supported("3DS")
+        );
     }
 }

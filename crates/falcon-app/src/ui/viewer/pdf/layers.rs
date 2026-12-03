@@ -22,7 +22,12 @@ pub(super) struct LayerSwitches {
 impl LayerSwitches {
     pub fn new(layers: &[falcon_pdf::Layer]) -> LayerSwitches {
         let defaults: Vec<bool> = layers.iter().map(|l| l.visible).collect();
-        LayerSwitches { on: defaults.clone(), defaults, generation: 0, stuck: false }
+        LayerSwitches {
+            on: defaults.clone(),
+            defaults,
+            generation: 0,
+            stuck: false,
+        }
     }
 
     pub fn is_on(&self, i: usize) -> bool {
@@ -92,15 +97,24 @@ fn rows(tree: &[falcon_pdf::LayerNode]) -> Vec<Row> {
         for node in nodes {
             match node {
                 falcon_pdf::LayerNode::Layer { index, children } => {
-                    out.push(Row { depth, kind: RowKind::Switch(*index) });
+                    out.push(Row {
+                        depth,
+                        kind: RowKind::Switch(*index),
+                    });
                     walk(children, depth + 1, out);
                 }
                 falcon_pdf::LayerNode::Label { text, children } => {
-                    out.push(Row { depth, kind: RowKind::Label(text.clone()) });
+                    out.push(Row {
+                        depth,
+                        kind: RowKind::Label(text.clone()),
+                    });
                     walk(children, depth + 1, out);
                 }
                 falcon_pdf::LayerNode::Additional(children) => {
-                    out.push(Row { depth, kind: RowKind::Additional });
+                    out.push(Row {
+                        depth,
+                        kind: RowKind::Additional,
+                    });
                     walk(children, depth + 1, out);
                 }
             }
@@ -132,13 +146,22 @@ impl Open {
     pub(super) fn draw_layers(&mut self, ui: &mut Ui) {
         if self.info.layers.is_empty() {
             ui.add_space(8.0);
-            ui.label(egui::RichText::new(tr("No layers")).font(font(12.0)).color(t::p().text_muted));
+            ui.label(
+                egui::RichText::new(tr("No layers"))
+                    .font(font(12.0))
+                    .color(t::p().text_muted),
+            );
             return;
         }
         let mut switched = None;
         let rows = match &self.info.layer_tree {
             Some(tree) => rows(tree),
-            None => (0..self.info.layers.len()).map(|index| Row { depth: 0, kind: RowKind::Switch(index) }).collect(),
+            None => (0..self.info.layers.len())
+                .map(|index| Row {
+                    depth: 0,
+                    kind: RowKind::Switch(index),
+                })
+                .collect(),
         };
         for (n, row) in rows.iter().enumerate() {
             ui.horizontal(|ui| {
@@ -146,16 +169,42 @@ impl Open {
                 match &row.kind {
                     RowKind::Switch(i) => {
                         let mut on = self.layers.is_on(*i);
-                        let text = egui::RichText::new(&self.info.layers[*i].name).font(font(12.0)).color(if on { t::p().text } else { t::p().text_muted });
-                        if ui.push_id(n, |ui| ui.add_enabled(!self.layers.stuck, egui::Checkbox::new(&mut on, text))).inner.changed() {
+                        let text = egui::RichText::new(&self.info.layers[*i].name)
+                            .font(font(12.0))
+                            .color(if on { t::p().text } else { t::p().text_muted });
+                        if ui
+                            .push_id(n, |ui| {
+                                ui.add_enabled(
+                                    !self.layers.stuck,
+                                    egui::Checkbox::new(&mut on, text),
+                                )
+                            })
+                            .inner
+                            .changed()
+                        {
                             switched = Some((*i, on));
                         }
                     }
                     RowKind::Label(text) => {
-                        ui.add(egui::Label::new(egui::RichText::new(text).font(font(12.0)).color(t::p().text_muted)).truncate());
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text)
+                                    .font(font(12.0))
+                                    .color(t::p().text_muted),
+                            )
+                            .truncate(),
+                        );
                     }
                     RowKind::Additional => {
-                        ui.add(egui::Label::new(egui::RichText::new(tr("Additional layers")).font(font(12.0)).italics().color(t::p().text_muted)).truncate());
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(tr("Additional layers"))
+                                    .font(font(12.0))
+                                    .italics()
+                                    .color(t::p().text_muted),
+                            )
+                            .truncate(),
+                        );
                     }
                 }
             });
@@ -167,8 +216,20 @@ impl Open {
         ui.horizontal(|ui| {
             ui.add_space(8.0);
             if self.layers.stuck {
-                ui.add(egui::Label::new(egui::RichText::new(tr("This document's layers can't be switched.")).font(font(11.0)).color(t::p().text_muted)).wrap());
-            } else if ui.add_enabled(self.layers.changed(), egui::Button::new(egui::RichText::new(tr("Reset Layers")).font(font(11.0)))).clicked()
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(tr("This document's layers can't be switched."))
+                            .font(font(11.0))
+                            .color(t::p().text_muted),
+                    )
+                    .wrap(),
+                );
+            } else if ui
+                .add_enabled(
+                    self.layers.changed(),
+                    egui::Button::new(egui::RichText::new(tr("Reset Layers")).font(font(11.0))),
+                )
+                .clicked()
                 && let Some(state) = self.layers.reset()
             {
                 self.apply_layers(state);
@@ -183,7 +244,10 @@ mod tests {
     use super::*;
 
     fn layer(visible: bool) -> falcon_pdf::Layer {
-        falcon_pdf::Layer { name: "x".into(), visible }
+        falcon_pdf::Layer {
+            name: "x".into(),
+            visible,
+        }
     }
 
     #[test]
@@ -214,9 +278,24 @@ mod tests {
     fn the_tree_becomes_indented_lines() {
         use falcon_pdf::LayerNode::*;
         let tree = vec![
-            Layer { index: 1, children: vec![Layer { index: 0, children: vec![] }] },
-            Label { text: "Notes".into(), children: vec![Layer { index: 2, children: vec![] }] },
-            Additional(vec![Layer { index: 3, children: vec![] }]),
+            Layer {
+                index: 1,
+                children: vec![Layer {
+                    index: 0,
+                    children: vec![],
+                }],
+            },
+            Label {
+                text: "Notes".into(),
+                children: vec![Layer {
+                    index: 2,
+                    children: vec![],
+                }],
+            },
+            Additional(vec![Layer {
+                index: 3,
+                children: vec![],
+            }]),
         ];
         let row = |depth, kind| Row { depth, kind };
         assert_eq!(
@@ -266,7 +345,9 @@ mod tests {
         for o in offsets {
             out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
         }
-        out.extend_from_slice(format!("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+        out.extend_from_slice(
+            format!("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        );
         out
     }
 
@@ -279,7 +360,13 @@ mod tests {
         let path = dir.path().join("two.pdf");
         std::fs::write(&path, two_layers()).unwrap();
         let (tx, rx) = spawn(path, egui::Context::default(), 4096);
-        let job = |layers| Job { page: 0, key: 100, turns: 0, gray: false, layers };
+        let job = |layers| Job {
+            page: 0,
+            key: 100,
+            turns: 0,
+            gray: false,
+            layers,
+        };
         let page = |want: u32| loop {
             match rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap() {
                 Reply::Page(j, Some(b)) if j.layers == want => break b,
@@ -313,6 +400,9 @@ mod tests {
         std::fs::write(&path, two_layers()).unwrap();
         let (tx, rx) = spawn(path, egui::Context::default(), 4096);
         tx.send(Req::Layers(vec![false])).unwrap();
-        while !matches!(rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap(), Reply::LayersFailed) {}
+        while !matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap(),
+            Reply::LayersFailed
+        ) {}
     }
 }

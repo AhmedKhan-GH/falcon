@@ -35,7 +35,11 @@ pub(crate) enum Target {
     Create,
     /// The API's `library/switch` to the library at `root`: `library` is its
     /// copy, `None` when a workspace has it open already.
-    Api { root: PathBuf, library: Option<Box<Library>>, note: Option<String> },
+    Api {
+        root: PathBuf,
+        library: Option<Box<Library>>,
+        note: Option<String>,
+    },
 }
 
 /// What to do with a request to switch.
@@ -50,23 +54,37 @@ pub(crate) enum Step {
 /// The rule: asking needs tasks running in the shown library and a switch
 /// that really leaves it (not showing the library already shown).
 pub(crate) fn step(leaves: bool, running: bool) -> Step {
-    if leaves && running { Step::Ask } else { Step::Switch }
+    if leaves && running {
+        Step::Ask
+    } else {
+        Step::Switch
+    }
 }
 
 /// The dialog's text.
 pub(crate) fn body(library: &str) -> String {
-    trf("Tasks are running in {library}. They keep running in the background after you switch.", &[("library", &library)])
+    trf(
+        "Tasks are running in {library}. They keep running in the background after you switch.",
+        &[("library", &library)],
+    )
 }
 
 fn stem(root: &Path) -> String {
-    root.file_stem().map_or_else(|| root.display().to_string(), |s| s.to_string_lossy().into_owned())
+    root.file_stem().map_or_else(
+        || root.display().to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }
 
 impl App {
     /// The switcher's rows and the next and previous library commands: shows
     /// the open library at switcher position `i`, or asks first.
     pub(crate) fn request_focus(&mut self, i: usize) {
-        let root = self.others.iter(&self.ws).nth(i).and_then(|w| w.root.clone());
+        let root = self
+            .others
+            .iter(&self.ws)
+            .nth(i)
+            .and_then(|w| w.root.clone());
         match root {
             Some(root) => self.request_switch(Target::Focus(root)),
             None => self.focus(i),
@@ -76,7 +94,9 @@ impl App {
     /// Switches to `target`, or asks first when tasks run in the shown library.
     pub(crate) fn request_switch(&mut self, target: Target) {
         let leaves = match &target {
-            Target::Focus(p) | Target::Open(p) | Target::Api { root: p, .. } => self.position_of(p) != Some(self.others.slot()),
+            Target::Focus(p) | Target::Open(p) | Target::Api { root: p, .. } => {
+                self.position_of(p) != Some(self.others.slot())
+            }
             Target::Create => true,
         };
         match step(leaves, tasks_running(&self.ws)) {
@@ -94,7 +114,11 @@ impl App {
             }
             Target::Open(path) => self.queue_open(path),
             Target::Create => self.dialogs.start_create(),
-            Target::Api { root, library, note } => {
+            Target::Api {
+                root,
+                library,
+                note,
+            } => {
                 match (library, self.position_of(&root)) {
                     (Some(library), _) => self.add_workspace(Arc::new(Mutex::new(*library))),
                     (None, Some(i)) => self.focus(i),
@@ -139,7 +163,9 @@ impl App {
         }
         match (answer, self.switch_warning.take()) {
             (Some(true), Some(target)) => self.run_switch(target),
-            (Some(false), Some(Target::Api { .. })) => self.flash(tr("Library switch over the API canceled")),
+            (Some(false), Some(Target::Api { .. })) => {
+                self.flash(tr("Library switch over the API canceled"))
+            }
             (Some(false), _) => {}
             (None, target) => {
                 self.switch_warning = target;
@@ -158,7 +184,11 @@ mod tests {
     fn a_switch_asks_only_when_it_leaves_a_library_with_tasks_running() {
         assert_eq!(step(true, true), Step::Ask);
         assert_eq!(step(true, false), Step::Switch);
-        assert_eq!(step(false, true), Step::Switch, "showing the library already shown");
+        assert_eq!(
+            step(false, true),
+            Step::Switch,
+            "showing the library already shown"
+        );
         assert_eq!(step(false, false), Step::Switch);
     }
 

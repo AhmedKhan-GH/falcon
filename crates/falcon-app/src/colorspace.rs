@@ -14,7 +14,9 @@
 //! when it differs.
 
 /// What the Color Space menu offers.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[derive(
+    serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
 pub enum ColorSpace {
     Srgb,
     DisplayP3,
@@ -41,8 +43,12 @@ impl ColorSpace {
 pub fn sync(frame: &eframe::Frame, cs: ColorSpace) -> bool {
     use objc2::runtime::AnyObject;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let Ok(handle) = frame.window_handle() else { return false };
-    let RawWindowHandle::AppKit(h) = handle.as_raw() else { return false };
+    let Ok(handle) = frame.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::AppKit(h) = handle.as_raw() else {
+        return false;
+    };
     let view = h.ns_view.as_ptr().cast::<AnyObject>();
     // SAFETY: `ns_view` is winit's live content view, and this runs on the
     // main thread inside `update`.
@@ -120,7 +126,9 @@ pub(crate) mod imp {
     /// `layer` must be a live CALayer or null.
     pub unsafe fn metal_layer_in(layer: *mut AnyObject) -> *mut AnyObject {
         let none = std::ptr::null_mut();
-        let Some(metal) = AnyClass::get(c"CAMetalLayer") else { return none };
+        let Some(metal) = AnyClass::get(c"CAMetalLayer") else {
+            return none;
+        };
         if layer.is_null() {
             return none;
         }
@@ -154,7 +162,9 @@ pub(crate) mod imp {
     /// # Safety
     /// `layer` must be a live object or null.
     pub unsafe fn apply_to_layer(layer: *mut AnyObject, cs: ColorSpace) -> bool {
-        let Some(metal) = AnyClass::get(c"CAMetalLayer") else { return false };
+        let Some(metal) = AnyClass::get(c"CAMetalLayer") else {
+            return false;
+        };
         if layer.is_null() {
             return false;
         }
@@ -170,9 +180,15 @@ pub(crate) mod imp {
             // The constants' values are their own names, and a CFString is an
             // NSString (toll-free bridged).
             let name = cs.cg_name().map(objc2_foundation::NSString::from_str);
-            let wanted: CFStringRef = name.as_ref().map_or(std::ptr::null(), |n| std::ptr::from_ref::<objc2_foundation::NSString>(n).cast());
+            let wanted: CFStringRef = name.as_ref().map_or(std::ptr::null(), |n| {
+                std::ptr::from_ref::<objc2_foundation::NSString>(n).cast()
+            });
             let current: *mut CGColorSpace = msg_send![layer, colorspace];
-            let current_name = if current.is_null() { std::ptr::null() } else { CGColorSpaceCopyName(current) };
+            let current_name = if current.is_null() {
+                std::ptr::null()
+            } else {
+                CGColorSpaceCopyName(current)
+            };
             let same = match (current_name.is_null(), wanted.is_null()) {
                 (true, true) => true,
                 (false, false) => CFEqual(current_name, wanted) != 0,
@@ -184,7 +200,11 @@ pub(crate) mod imp {
             if same {
                 return true;
             }
-            let space = if wanted.is_null() { std::ptr::null_mut() } else { CGColorSpaceCreateWithName(wanted) };
+            let space = if wanted.is_null() {
+                std::ptr::null_mut()
+            } else {
+                CGColorSpaceCreateWithName(wanted)
+            };
             let _: () = msg_send![layer, setColorspace: space];
             if !space.is_null() {
                 CGColorSpaceRelease(space);
@@ -291,7 +311,10 @@ mod tests {
     #[test]
     fn each_choice_maps_to_its_core_graphics_name() {
         assert_eq!(ColorSpace::Srgb.cg_name(), Some("kCGColorSpaceSRGB"));
-        assert_eq!(ColorSpace::DisplayP3.cg_name(), Some("kCGColorSpaceDisplayP3"));
+        assert_eq!(
+            ColorSpace::DisplayP3.cg_name(),
+            Some("kCGColorSpaceDisplayP3")
+        );
         assert_eq!(ColorSpace::Unmanaged.cg_name(), None);
     }
 

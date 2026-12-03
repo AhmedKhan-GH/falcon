@@ -42,11 +42,17 @@ pub fn is_skipped(name: &str) -> bool {
 }
 
 fn is_package(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| PACKAGES.iter().any(|p| p.eq_ignore_ascii_case(e)))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| PACKAGES.iter().any(|p| p.eq_ignore_ascii_case(e)))
 }
 
 fn by_name(a: &Path, b: &Path) -> Ordering {
-    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = |p: &Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
     natural_cmp(&name(a), &name(b)).then_with(|| a.cmp(b))
 }
 
@@ -55,8 +61,13 @@ fn by_name(a: &Path, b: &Path) -> Ordering {
 /// followed, so a link cycle can't make the walk endless. Unreadable
 /// subfolders come back empty.
 pub fn walk(dir: &Path) -> Tree {
-    let mut tree = Tree { dir: dir.to_path_buf(), ..Default::default() };
-    let Ok(entries) = fs::read_dir(dir) else { return tree };
+    let mut tree = Tree {
+        dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return tree;
+    };
     let mut subdirs = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name();
@@ -147,7 +158,9 @@ pub fn verdict(stats: Stats) -> Verdict {
 /// Pixave libraries, which folder import skips as Eagle's Import Folders
 /// does.
 pub fn is_pixave_library(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("pxvlibrary"))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("pxvlibrary"))
 }
 
 /// A folder to create for an imported tree.
@@ -181,16 +194,28 @@ impl Plan {
 /// the top folder placed in `parent` (or at the top level). `new_id` gives
 /// each folder its id.
 pub fn plan(tree: &Tree, parent: Option<&str>, mut new_id: impl FnMut() -> String) -> Plan {
-    let mut out = Plan { folders: Vec::new(), files: Vec::new() };
+    let mut out = Plan {
+        folders: Vec::new(),
+        files: Vec::new(),
+    };
     let mut stack = vec![(tree, parent.map(String::from))];
     // Breadth-first keeps parents before children and siblings together.
     let mut i = 0;
     while i < stack.len() {
         let (node, parent) = (stack[i].0, stack[i].1.clone());
         let id = new_id();
-        let name = node.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| node.dir.to_string_lossy().into_owned());
-        out.folders.push(NewFolder { id: id.clone(), name, parent });
-        out.files.extend(node.files.iter().map(|f| (f.clone(), id.clone())));
+        let name = node
+            .dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| node.dir.to_string_lossy().into_owned());
+        out.folders.push(NewFolder {
+            id: id.clone(),
+            name,
+            parent,
+        });
+        out.files
+            .extend(node.files.iter().map(|f| (f.clone(), id.clone())));
         stack.extend(node.folders.iter().map(|c| (c, Some(id.clone()))));
         i += 1;
     }
@@ -203,14 +228,18 @@ impl Library {
     /// Eagle, the new folders take no icon from their parent. Nothing is
     /// changed when a parent is missing.
     pub fn create_folders(&mut self, folders: &[NewFolder]) -> Result<()> {
-        let mut known: std::collections::HashSet<String> = self.folder_ids().into_iter().map(String::from).collect();
+        let mut known: std::collections::HashSet<String> =
+            self.folder_ids().into_iter().map(String::from).collect();
         if let Some(bad) = folders.iter().find(|f| {
             let ok = f.parent.as_ref().is_none_or(|p| known.contains(p));
             known.insert(f.id.clone());
             !ok
         }) {
             let parent = bad.parent.clone().unwrap_or_default();
-            return Err(Error::Import { path: self.root().to_path_buf(), reason: format!("no folder {parent}") });
+            return Err(Error::Import {
+                path: self.root().to_path_buf(),
+                reason: format!("no folder {parent}"),
+            });
         }
         let now = crate::edit::now_ms();
         for f in folders {
@@ -254,7 +283,16 @@ mod tests {
     /// `Trip 2/Day 1/z.jpg` and an empty `Empty/`.
     fn sample(root: &Path) -> PathBuf {
         let top = root.join("Photos");
-        for f in ["b.png", "a.png", ".hidden", "Thumbs.db", "deck.key/Index.zip", "Trip 10/x.jpg", "Trip 2/y.jpg", "Trip 2/Day 1/z.jpg"] {
+        for f in [
+            "b.png",
+            "a.png",
+            ".hidden",
+            "Thumbs.db",
+            "deck.key/Index.zip",
+            "Trip 10/x.jpg",
+            "Trip 2/y.jpg",
+            "Trip 2/Day 1/z.jpg",
+        ] {
             touch(&top.join(f));
         }
         fs::create_dir_all(top.join("Empty")).unwrap();
@@ -262,16 +300,31 @@ mod tests {
     }
 
     fn names(paths: &[PathBuf]) -> Vec<String> {
-        paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        paths
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
     }
 
     #[test]
     fn walk_keeps_structure_and_skips_junk() {
         let tmp = tempfile::tempdir().unwrap();
         let tree = walk(&sample(tmp.path()));
-        assert_eq!(names(&tree.files), ["a.png", "b.png", "deck.key"], "hidden files and junk are skipped; packages are files");
-        let subs: Vec<String> = tree.folders.iter().map(|t| t.dir.file_name().unwrap().to_string_lossy().into_owned()).collect();
-        assert_eq!(subs, ["Empty", "Trip 2", "Trip 10"], "numbers sort by value");
+        assert_eq!(
+            names(&tree.files),
+            ["a.png", "b.png", "deck.key"],
+            "hidden files and junk are skipped; packages are files"
+        );
+        let subs: Vec<String> = tree
+            .folders
+            .iter()
+            .map(|t| t.dir.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            subs,
+            ["Empty", "Trip 2", "Trip 10"],
+            "numbers sort by value"
+        );
         assert_eq!(names(&tree.folders[1].files), ["y.jpg"]);
         assert_eq!(names(&tree.folders[1].folders[0].files), ["z.jpg"]);
     }
@@ -294,9 +347,19 @@ mod tests {
     fn stats_count_levels_and_files() {
         let tmp = tempfile::tempdir().unwrap();
         let tree = walk(&sample(tmp.path()));
-        assert_eq!(tree.stats(), Stats { depth: 3, files: 6 }, "Photos / Trip 2 / Day 1; junk and hidden files don't count");
-        assert_eq!(names(&tree.all_files()), ["a.png", "b.png", "deck.key", "y.jpg", "z.jpg", "x.jpg"]);
-        assert_eq!(walk(&tmp.path().join("missing")).stats(), Stats { depth: 1, files: 0 });
+        assert_eq!(
+            tree.stats(),
+            Stats { depth: 3, files: 6 },
+            "Photos / Trip 2 / Day 1; junk and hidden files don't count"
+        );
+        assert_eq!(
+            names(&tree.all_files()),
+            ["a.png", "b.png", "deck.key", "y.jpg", "z.jpg", "x.jpg"]
+        );
+        assert_eq!(
+            walk(&tmp.path().join("missing")).stats(),
+            Stats { depth: 1, files: 0 }
+        );
     }
 
     #[test]
@@ -318,9 +381,19 @@ mod tests {
         }
         touch(&dir.join("deep.png"));
         let tree = walk(&tmp.path().join("L1"));
-        assert_eq!(tree.stats(), Stats { depth: 15, files: 1 });
+        assert_eq!(
+            tree.stats(),
+            Stats {
+                depth: 15,
+                files: 1
+            }
+        );
         assert_eq!(verdict(tree.stats()), Verdict::Refuse);
-        assert_eq!(verdict(walk(&tmp.path().join("L1/L2")).stats()), Verdict::Import, "14 levels are fine");
+        assert_eq!(
+            verdict(walk(&tmp.path().join("L1/L2")).stats()),
+            Verdict::Import,
+            "14 levels are fine"
+        );
     }
 
     #[test]
@@ -339,7 +412,11 @@ mod tests {
             n += 1;
             format!("F{n}")
         });
-        let folders: Vec<(&str, &str, Option<&str>)> = plan.folders.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.parent.as_deref())).collect();
+        let folders: Vec<(&str, &str, Option<&str>)> = plan
+            .folders
+            .iter()
+            .map(|f| (f.id.as_str(), f.name.as_str(), f.parent.as_deref()))
+            .collect();
         assert_eq!(
             folders,
             [
@@ -351,8 +428,24 @@ mod tests {
             ]
         );
         assert_eq!(plan.root(), Some("F1"));
-        let files: Vec<(String, &str)> = plan.files.iter().map(|(p, id)| (p.file_name().unwrap().to_string_lossy().into_owned(), id.as_str())).collect();
-        let expect = [("a.png", "F1"), ("b.png", "F1"), ("deck.key", "F1"), ("y.jpg", "F3"), ("x.jpg", "F4"), ("z.jpg", "F5")];
+        let files: Vec<(String, &str)> = plan
+            .files
+            .iter()
+            .map(|(p, id)| {
+                (
+                    p.file_name().unwrap().to_string_lossy().into_owned(),
+                    id.as_str(),
+                )
+            })
+            .collect();
+        let expect = [
+            ("a.png", "F1"),
+            ("b.png", "F1"),
+            ("deck.key", "F1"),
+            ("y.jpg", "F3"),
+            ("x.jpg", "F4"),
+            ("z.jpg", "F5"),
+        ];
         assert_eq!(files, expect.map(|(a, b)| (a.to_string(), b)));
     }
 
@@ -376,11 +469,19 @@ mod tests {
 
         // A plan at the top level; a missing parent changes nothing.
         let mut lib = Library::open(&root).unwrap();
-        let top = super::plan(&walk(&tmp.path().join("Photos/Trip 2")), None, crate::ids::new_id);
+        let top = super::plan(
+            &walk(&tmp.path().join("Photos/Trip 2")),
+            None,
+            crate::ids::new_id,
+        );
         lib.create_folders(&top.folders).unwrap();
         assert_eq!(lib.metadata.folders.last().unwrap().name, "Trip 2");
         let before = lib.metadata.folders.len();
-        let bad = super::plan(&walk(&tmp.path().join("Photos")), Some("NOPE"), crate::ids::new_id);
+        let bad = super::plan(
+            &walk(&tmp.path().join("Photos")),
+            Some("NOPE"),
+            crate::ids::new_id,
+        );
         assert!(lib.create_folders(&bad.folders).is_err());
         assert_eq!(Library::open(&root).unwrap().metadata.folders.len(), before);
     }

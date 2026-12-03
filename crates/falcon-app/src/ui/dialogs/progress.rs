@@ -123,7 +123,13 @@ impl ProgressModal {
     /// if the UI hasn't closed the modal yet (a library in the background
     /// never draws it).
     pub fn working(&self) -> bool {
-        self.run.as_ref().is_some_and(|r| r.state.lock().unwrap_or_else(|p| p.into_inner()).finished.is_none())
+        self.run.as_ref().is_some_and(|r| {
+            r.state
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .finished
+                .is_none()
+        })
     }
 
     /// Asks the worker to stop before its next item, as the Cancel button does.
@@ -135,12 +141,30 @@ impl ProgressModal {
 
     /// Opens the modal and returns the worker's handle. `total` is 0 when
     /// not yet known; `cancellable` shows the Cancel button.
-    pub fn start(&mut self, ctx: &egui::Context, title: impl Into<String>, total: usize, cancellable: bool) -> Handle {
-        let state = Arc::new(Mutex::new(ProgressState { title: title.into(), total, ..Default::default() }));
+    pub fn start(
+        &mut self,
+        ctx: &egui::Context,
+        title: impl Into<String>,
+        total: usize,
+        cancellable: bool,
+    ) -> Handle {
+        let state = Arc::new(Mutex::new(ProgressState {
+            title: title.into(),
+            total,
+            ..Default::default()
+        }));
         let cancel = Arc::new(AtomicBool::new(false));
-        self.run = Some(Run { state: state.clone(), cancel: cancel.clone(), cancellable });
+        self.run = Some(Run {
+            state: state.clone(),
+            cancel: cancel.clone(),
+            cancellable,
+        });
         ctx.request_repaint();
-        Handle { state, cancel, ctx: ctx.clone() }
+        Handle {
+            state,
+            cancel,
+            ctx: ctx.clone(),
+        }
     }
 }
 
@@ -153,7 +177,14 @@ pub(crate) fn fraction(done: usize, total: usize) -> Option<f32> {
 /// "3 of 10", or empty while the total isn't known. `done` never reads
 /// past `total`.
 pub(crate) fn count_text(done: usize, total: usize) -> String {
-    if total == 0 { String::new() } else { crate::locale::trf("{done} of {total}", &[("done", &done.min(total)), ("total", &total)]) }
+    if total == 0 {
+        String::new()
+    } else {
+        crate::locale::trf(
+            "{done} of {total}",
+            &[("done", &done.min(total)), ("total", &total)],
+        )
+    }
 }
 
 /// `name` cut to `max` characters with an ellipsis in the middle, keeping
@@ -165,7 +196,11 @@ pub(crate) fn shorten(name: &str, max: usize) -> String {
     }
     let tail = (max - 1) / 2;
     let head = max - 1 - tail;
-    format!("{}…{}", chars[..head].iter().collect::<String>(), chars[chars.len() - tail..].iter().collect::<String>())
+    format!(
+        "{}…{}",
+        chars[..head].iter().collect::<String>(),
+        chars[chars.len() - tail..].iter().collect::<String>()
+    )
 }
 
 impl App {
@@ -175,7 +210,13 @@ impl App {
         let Some(run) = &self.ws.op.run else { return };
         let (title, done, total, current, outcome) = {
             let mut s = run.state.lock().unwrap_or_else(|p| p.into_inner());
-            (s.title.clone(), s.done, s.total, s.current.clone(), s.finished.take())
+            (
+                s.title.clone(),
+                s.done,
+                s.total,
+                s.current.clone(),
+                s.finished.take(),
+            )
         };
         if let Some(o) = outcome {
             self.ws.op.run = None;
@@ -197,7 +238,11 @@ impl App {
             ui.add(bar);
             ui.add_space(4.0);
             ui.label(RichText::new(count_text(done, total)).color(t::p().text_muted));
-            ui.label(RichText::new(shorten(&current, 44)).size(12.0).color(t::p().text_muted));
+            ui.label(
+                RichText::new(shorten(&current, 44))
+                    .size(12.0)
+                    .color(t::p().text_muted),
+            );
             if cancellable {
                 ui.add_space(8.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -217,7 +262,9 @@ impl App {
     pub(crate) fn operation_running(&mut self) -> bool {
         let busy = self.ws.op.busy();
         if busy {
-            self.flash(crate::locale::tr("Wait for the current operation to finish"));
+            self.flash(crate::locale::tr(
+                "Wait for the current operation to finish",
+            ));
         }
         busy
     }

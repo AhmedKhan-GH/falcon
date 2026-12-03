@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{CODEC_TYPE_NULL, CODEC_TYPE_OPUS, CodecRegistry, Decoder, DecoderOptions};
+use symphonia::core::codecs::{
+    CODEC_TYPE_NULL, CODEC_TYPE_OPUS, CodecRegistry, Decoder, DecoderOptions,
+};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -44,10 +46,20 @@ pub(crate) fn open_format(path: &Path, ext: &str) -> Result<Box<dyn FormatReader
     let mut hint = Hint::new();
     hint.with_extension(ext);
     PROBE
-        .format(&hint, mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())
+        .format(
+            &hint,
+            mss,
+            &FormatOptions {
+                enable_gapless: true,
+                ..Default::default()
+            },
+            &MetadataOptions::default(),
+        )
         .map(|p| p.format)
         .map_err(|e| match e {
-            Error::IoError(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => AudioError::Io(e.to_string()),
+            Error::IoError(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => {
+                AudioError::Io(e.to_string())
+            }
             _ => AudioError::UnknownFormat,
         })
 }
@@ -92,11 +104,19 @@ pub struct SymphoniaSource {
 impl SymphoniaSource {
     pub fn open(path: &Path, ext: &str) -> Result<Self, AudioError> {
         let format = open_format(path, ext)?;
-        let track = format.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL).ok_or(AudioError::NoAudioTrack)?;
+        let track = format
+            .tracks()
+            .iter()
+            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+            .ok_or(AudioError::NoAudioTrack)?;
         let params = track.codec_params.clone();
         let id = track.id;
-        let decoder = CODECS.make(&params, &DecoderOptions::default()).map_err(|_| AudioError::UnsupportedCodec)?;
-        let header = params.n_frames.and_then(|n| secs(params.time_base, params.sample_rate, n));
+        let decoder = CODECS
+            .make(&params, &DecoderOptions::default())
+            .map_err(|_| AudioError::UnsupportedCodec)?;
+        let header = params
+            .n_frames
+            .and_then(|n| secs(params.time_base, params.sample_rate, n));
         let (lead, length) = match edit::read(path) {
             Some(e) => (e.lead, e.length),
             // An Ogg Opus stream's pre-skip, which symphonia 0.5 reports
@@ -117,7 +137,11 @@ impl SymphoniaSource {
             rate: params.sample_rate.unwrap_or(0),
             channels: params.channels.map_or(0, |c| c.count() as u16),
             lead,
-            preroll: if params.codec == CODEC_TYPE_OPUS { 0.08 } else { 0.0 },
+            preroll: if params.codec == CODEC_TYPE_OPUS {
+                0.08
+            } else {
+                0.0
+            },
             duration: length.or(header).filter(|d| *d > 0.0),
             buf: Vec::new(),
             start: 0,
@@ -145,7 +169,8 @@ impl SymphoniaSource {
     }
 
     fn end_frame(&self) -> Option<u64> {
-        self.duration.map(|d| self.lead_frames() + (d * f64::from(self.sample_rate())).round() as u64)
+        self.duration
+            .map(|d| self.lead_frames() + (d * f64::from(self.sample_rate())).round() as u64)
     }
 
     /// Drops `n` frames from the buffered block, and the rest from the
@@ -211,7 +236,8 @@ impl SymphoniaSource {
                     break;
                 }
             }
-            self.buf.extend_from_slice(&sb.samples()[drop * channels..(drop + keep) * channels]);
+            self.buf
+                .extend_from_slice(&sb.samples()[drop * channels..(drop + keep) * channels]);
             return true;
         }
         false
@@ -221,8 +247,14 @@ impl SymphoniaSource {
     /// where they are.
     fn reopen(&mut self) -> Result<(), AudioError> {
         let format = open_format(&self.path, &self.ext)?;
-        let track = format.tracks().iter().find(|t| t.id == self.track).ok_or(AudioError::NoAudioTrack)?;
-        self.decoder = CODECS.make(&track.codec_params, &DecoderOptions::default()).map_err(|_| AudioError::UnsupportedCodec)?;
+        let track = format
+            .tracks()
+            .iter()
+            .find(|t| t.id == self.track)
+            .ok_or(AudioError::NoAudioTrack)?;
+        self.decoder = CODECS
+            .make(&track.codec_params, &DecoderOptions::default())
+            .map_err(|_| AudioError::UnsupportedCodec)?;
         self.format = format;
         self.frame = 0;
         self.skip = 0;
@@ -253,7 +285,11 @@ impl AudioSource for SymphoniaSource {
         let from = self.start;
         self.start = self.buf.len();
         self.frame += ((self.buf.len() - from) / usize::from(self.channels())) as u64;
-        Some(Block { samples: &self.buf[from..], channels: self.channels(), rate: self.sample_rate() })
+        Some(Block {
+            samples: &self.buf[from..],
+            channels: self.channels(),
+            rate: self.sample_rate(),
+        })
     }
 
     fn seek(&mut self, to_secs: f64) -> Result<f64, AudioError> {
@@ -264,7 +300,10 @@ impl AudioSource for SymphoniaSource {
         let target = at + self.lead;
         let rate = f64::from(self.sample_rate());
         let from = (target - self.preroll).max(0.0);
-        let to = || SeekTo::Time { time: Time::new(from.trunc() as u64, from.fract()), track_id: Some(self.track) };
+        let to = || SeekTo::Time {
+            time: Time::new(from.trunc() as u64, from.fract()),
+            track_id: Some(self.track),
+        };
         let first = self.format.seek(SeekMode::Accurate, to());
         let seeked = match first {
             Ok(s) => Some(s),
@@ -282,7 +321,9 @@ impl AudioSource for SymphoniaSource {
             Some(to) => {
                 // The reader lands on a packet at or before the asked
                 // time; the frames in between are decoded and dropped.
-                let actual = secs(self.time_base, Some(self.rate), to.actual_ts).unwrap_or(0.0).min(target);
+                let actual = secs(self.time_base, Some(self.rate), to.actual_ts)
+                    .unwrap_or(0.0)
+                    .min(target);
                 self.frame = (actual * rate).round() as u64;
                 self.skip = ((target - actual) * rate).round() as u64;
             }

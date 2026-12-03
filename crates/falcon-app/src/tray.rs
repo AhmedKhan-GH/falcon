@@ -77,8 +77,27 @@ pub struct Tray {
 impl Tray {
     /// Shows or hides the icon, rebuilding its menu when the keys it shows
     /// or the language change. Call on the main thread.
-    pub fn sync(&mut self, ctx: &eframe::egui::Context, show: bool, keys: &Shortcuts, captures: bool) {
-        let want = show.then(|| (MENU.iter().map(|e| if let Entry::Item(c) = e { shown_key(*c, keys, captures) } else { None }).collect::<Vec<_>>(), crate::locale::current()));
+    pub fn sync(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        show: bool,
+        keys: &Shortcuts,
+        captures: bool,
+    ) {
+        let want = show.then(|| {
+            (
+                MENU.iter()
+                    .map(|e| {
+                        if let Entry::Item(c) = e {
+                            shown_key(*c, keys, captures)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+                crate::locale::current(),
+            )
+        });
         if want == self.built {
             return;
         }
@@ -104,7 +123,10 @@ mod platform {
     use objc2::rc::Retained;
     use objc2::runtime::{NSObject, NSObjectProtocol};
     use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-    use objc2_app_kit::{NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength};
+    use objc2_app_kit::{
+        NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem,
+        NSVariableStatusItemLength,
+    };
     use objc2_foundation::NSString;
 
     use super::{Choice, Entry, MENU};
@@ -148,16 +170,26 @@ mod platform {
     }
 
     pub fn show(ctx: &eframe::egui::Context, keys: &[Option<KeyboardShortcut>]) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let _ = REPAINT.set(ctx.clone());
-        let target = TARGET.with(|t| t.borrow_mut().get_or_insert_with(|| Target::new(mtm)).clone());
+        let target = TARGET.with(|t| {
+            t.borrow_mut()
+                .get_or_insert_with(|| Target::new(mtm))
+                .clone()
+        });
         let item = ITEM.with(|slot| {
             slot.borrow_mut()
                 .get_or_insert_with(|| {
-                    let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
+                    let item = NSStatusBar::systemStatusBar()
+                        .statusItemWithLength(NSVariableStatusItemLength);
                     if let Some(button) = item.button(mtm) {
                         // A template symbol follows the menu bar's colours.
-                        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str("bird"), Some(&NSString::from_str("Falcon")));
+                        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                            &NSString::from_str("bird"),
+                            Some(&NSString::from_str("Falcon")),
+                        );
                         match image {
                             Some(img) => {
                                 img.setTemplate(true);
@@ -179,10 +211,22 @@ mod platform {
                     let ke = key.as_ref().and_then(key_equivalent);
                     let k = NSString::from_str(ke.as_ref().map_or("", |k| k.key.as_str()));
                     // SAFETY: the action is a method of `target`, which takes the item.
-                    let it = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &NSString::from_str(crate::locale::tr(choice.label())), Some(sel!(falconTrayItem:)), &k) };
+                    let it = unsafe {
+                        NSMenuItem::initWithTitle_action_keyEquivalent(
+                            NSMenuItem::alloc(mtm),
+                            &NSString::from_str(crate::locale::tr(choice.label())),
+                            Some(sel!(falconTrayItem:)),
+                            &k,
+                        )
+                    };
                     if let Some(k) = ke {
                         let mut mask = NSEventModifierFlags::empty();
-                        for (on, flag) in [(k.command, NSEventModifierFlags::Command), (k.shift, NSEventModifierFlags::Shift), (k.alt, NSEventModifierFlags::Option), (k.ctrl, NSEventModifierFlags::Control)] {
+                        for (on, flag) in [
+                            (k.command, NSEventModifierFlags::Command),
+                            (k.shift, NSEventModifierFlags::Shift),
+                            (k.alt, NSEventModifierFlags::Option),
+                            (k.ctrl, NSEventModifierFlags::Control),
+                        ] {
                             if on {
                                 mask |= flag;
                             }
@@ -229,16 +273,43 @@ mod tests {
 
     #[test]
     fn menu_follows_eagle() {
-        let labels: Vec<_> = MENU.iter().filter_map(|e| if let Entry::Item(c) = e { Some(c.label()) } else { None }).collect();
-        assert_eq!(labels, ["Show Falcon", "Screenshot of an Area", "Screenshot of a Window", "Screenshot of the Screen", "Quit Falcon"]);
+        let labels: Vec<_> = MENU
+            .iter()
+            .filter_map(|e| {
+                if let Entry::Item(c) = e {
+                    Some(c.label())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "Show Falcon",
+                "Screenshot of an Area",
+                "Screenshot of a Window",
+                "Screenshot of the Screen",
+                "Quit Falcon"
+            ]
+        );
     }
 
     #[test]
     fn items_show_registered_keys_only() {
         let keys = Shortcuts::default();
         let area = Choice::Capture(Mode::Area);
-        assert_eq!(shown_key(area, &keys, true).map(|c| crate::shortcuts::format(&c)).as_deref(), Some("Command + Alt + E"));
-        assert_eq!(shown_key(area, &keys, false), None, "capture keys switched off");
+        assert_eq!(
+            shown_key(area, &keys, true)
+                .map(|c| crate::shortcuts::format(&c))
+                .as_deref(),
+            Some("Command + Alt + E")
+        );
+        assert_eq!(
+            shown_key(area, &keys, false),
+            None,
+            "capture keys switched off"
+        );
         assert_eq!(shown_key(Choice::Show, &keys, true), None, "no default");
         assert_eq!(shown_key(Choice::Quit, &keys, true), None);
     }
@@ -246,17 +317,36 @@ mod tests {
     #[test]
     fn choices_map_to_commands() {
         use crate::shortcuts::Command;
-        let cmds: Vec<_> = MENU.iter().filter_map(|e| if let Entry::Item(c) = e { Some(c.command()) } else { None }).collect();
+        let cmds: Vec<_> = MENU
+            .iter()
+            .filter_map(|e| {
+                if let Entry::Item(c) = e {
+                    Some(c.command())
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(
             cmds,
-            [Some(Command::ShowFalcon), Some(Command::Capture(Mode::Area)), Some(Command::Capture(Mode::Window)), Some(Command::Capture(Mode::Full)), None]
+            [
+                Some(Command::ShowFalcon),
+                Some(Command::Capture(Mode::Area)),
+                Some(Command::Capture(Mode::Window)),
+                Some(Command::Capture(Mode::Full)),
+                None
+            ]
         );
     }
 
     #[test]
     fn shown_key_follows_a_rebinding() {
         let mut keys = Shortcuts::default();
-        keys.set(Command::ShowFalcon, crate::shortcuts::parse("Ctrl + Alt + Space")).unwrap();
+        keys.set(
+            Command::ShowFalcon,
+            crate::shortcuts::parse("Ctrl + Alt + Space"),
+        )
+        .unwrap();
         let shown = shown_key(Choice::Show, &keys, false).map(|c| crate::shortcuts::format(&c));
         assert_eq!(shown.as_deref(), Some("Ctrl + Alt + Space"));
         keys.set(Command::ShowFalcon, None).unwrap();

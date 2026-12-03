@@ -49,7 +49,11 @@ impl Warning {
 /// Runs the checks for `root`.
 pub fn check(root: &Path) -> Vec<Warning> {
     let mut out = Vec::new();
-    if std::fs::OpenOptions::new().append(true).open(root.join("metadata.json")).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) {
+    if std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("metadata.json"))
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+    {
         out.push(Warning::ReadOnly);
     }
     let probe = probe_dir(root);
@@ -80,7 +84,9 @@ pub fn spawn_check(root: PathBuf, wake: impl Fn() + Send + 'static) -> Receiver<
 }
 
 fn probe_dir(root: &Path) -> PathBuf {
-    let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
     root.join(format!("{ms}.tmp"))
 }
 
@@ -122,7 +128,18 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let lib = falcon_library::Library::create(tmp.path().join("H.library")).unwrap();
         assert_eq!(check(lib.root()), Vec::<Warning>::new());
-        assert_eq!(std::fs::read_dir(lib.root()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".tmp")).count(), 0);
+        assert_eq!(
+            std::fs::read_dir(lib.root())
+                .unwrap()
+                .filter(|e| e
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(".tmp"))
+                .count(),
+            0
+        );
     }
 
     #[cfg(unix)]
@@ -139,7 +156,10 @@ mod tests {
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::set_permissions(&meta, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert!(got.contains(&Warning::ReadOnly), "{got:?}");
-        assert!(got.iter().any(|w| matches!(w, Warning::NoPermission(_))), "{got:?}");
+        assert!(
+            got.iter().any(|w| matches!(w, Warning::NoPermission(_))),
+            "{got:?}"
+        );
         assert!(got.iter().all(Warning::is_serious));
     }
 

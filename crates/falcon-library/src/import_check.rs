@@ -32,7 +32,10 @@ pub fn same_file(path: &Path, candidates: &[(String, PathBuf)]) -> Option<String
         return None;
     }
     let hash = content_hash(path).ok()?;
-    candidates.iter().find(|(_, p)| content_hash(p).is_ok_and(|h| h == hash)).map(|(id, _)| id.clone())
+    candidates
+        .iter()
+        .find(|(_, p)| content_hash(p).is_ok_and(|h| h == hash))
+        .map(|(id, _)| id.clone())
 }
 
 impl Library {
@@ -58,7 +61,10 @@ impl Library {
     /// carried over, as in Eagle.
     pub fn use_existing_for_import(&mut self, existing: &str, folders: &[String]) -> Result<()> {
         let Some(mut item) = self.item(existing).cloned() else {
-            return Err(Error::Import { path: self.root().to_path_buf(), reason: format!("no item {existing}") });
+            return Err(Error::Import {
+                path: self.root().to_path_buf(),
+                reason: format!("no item {existing}"),
+            });
         };
         let known = self.folder_ids();
         for f in folders.iter().filter(|f| known.contains(f.as_str())) {
@@ -90,15 +96,25 @@ mod tests {
         lib.set_folder_auto_tags(&folder, &["auto".into()]).unwrap();
         let png = |name: &str, shade: u8| {
             let p = tmp.path().join(name);
-            image::RgbImage::from_pixel(8, 8, image::Rgb([shade, 0, 0])).save(&p).unwrap();
+            image::RgbImage::from_pixel(8, 8, image::Rgb([shade, 0, 0]))
+                .save(&p)
+                .unwrap();
             p
         };
-        let opts = ImportOptions { palette: false, tags: vec!["mine".into()], ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            tags: vec!["mine".into()],
+            ..Default::default()
+        };
         let a = lib.import_file(png("a.png", 10), &opts).unwrap();
         let old_time = lib.item(&a).unwrap().modification_time;
 
         // Same bytes, other name: a duplicate of `a`.
-        let into = ImportOptions { folders: vec![folder.clone()], tags: vec!["new".into()], ..opts.clone() };
+        let into = ImportOptions {
+            folders: vec![folder.clone()],
+            tags: vec!["new".into()],
+            ..opts.clone()
+        };
         let copy = stage(png("copy.png", 10), &into).unwrap();
         let cands = lib.duplicate_candidates(copy.item().size, &copy.item().ext);
         assert_eq!(cands.len(), 1);
@@ -115,13 +131,20 @@ mod tests {
         lib.use_existing_for_import(&a, &into.folders).unwrap();
         let item = lib.item(&a).unwrap();
         assert_eq!(item.folders, std::slice::from_ref(&folder));
-        assert_eq!(item.tags, ["mine", "auto"], "the folder's auto-tags, not the import's tags");
+        assert_eq!(
+            item.tags,
+            ["mine", "auto"],
+            "the folder's auto-tags, not the import's tags"
+        );
         assert!(item.modification_time > old_time);
         assert_eq!(lib.items().len(), before);
         drop(copy);
 
         lib.set_trashed(std::slice::from_ref(&a), true).unwrap();
-        assert!(lib.duplicate_candidates(lib.item(&a).unwrap().size, "png").is_empty());
+        assert!(
+            lib.duplicate_candidates(lib.item(&a).unwrap().size, "png")
+                .is_empty()
+        );
         assert!(lib.use_existing_for_import("nope", &[]).is_err());
     }
 }

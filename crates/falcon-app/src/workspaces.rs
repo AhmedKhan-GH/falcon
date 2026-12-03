@@ -15,7 +15,10 @@ pub struct Parked<T> {
 
 impl<T> Default for Parked<T> {
     fn default() -> Self {
-        Parked { list: Vec::new(), slot: 0 }
+        Parked {
+            list: Vec::new(),
+            slot: 0,
+        }
     }
 }
 
@@ -33,7 +36,10 @@ impl<T> Parked<T> {
     /// Every workspace in switcher order.
     pub fn iter<'a>(&'a self, active: &'a T) -> impl Iterator<Item = &'a T> + 'a {
         let (before, after) = self.list.split_at(self.slot);
-        before.iter().chain(std::iter::once(active)).chain(after.iter())
+        before
+            .iter()
+            .chain(std::iter::once(active))
+            .chain(after.iter())
     }
 
     /// Every parked workspace, mutably (to flush them on quit).
@@ -49,7 +55,14 @@ impl<T> Parked<T> {
         }
         let next = self.list.remove(if to < self.slot { to } else { to - 1 });
         let old = std::mem::replace(active, next);
-        self.list.insert(if self.slot < to { self.slot } else { self.slot - 1 }, old);
+        self.list.insert(
+            if self.slot < to {
+                self.slot
+            } else {
+                self.slot - 1
+            },
+            old,
+        );
         self.slot = to;
     }
 
@@ -70,7 +83,14 @@ impl<T> Parked<T> {
         }
         let at = if at == self.slot {
             let old = self.slot;
-            self.focus(active, if old + 1 < self.len() { old + 1 } else { old - 1 });
+            self.focus(
+                active,
+                if old + 1 < self.len() {
+                    old + 1
+                } else {
+                    old - 1
+                },
+            );
             old
         } else {
             at
@@ -93,18 +113,33 @@ pub fn step(i: usize, n: usize, forward: bool) -> usize {
     if n == 0 {
         return 0;
     }
-    if forward { (i + 1) % n } else { (i + n - 1) % n }
+    if forward {
+        (i + 1) % n
+    } else {
+        (i + n - 1) % n
+    }
 }
 
 /// The libraries to reopen on launch and which one to show, from what was
 /// saved: duplicates and those `exists` rejects are dropped, and the active
 /// index follows its library (or is clamped). State saved before several
 /// libraries could be open has only `library`.
-pub fn restore(libraries: &[PathBuf], active: Option<usize>, library: Option<&Path>, exists: impl Fn(&Path) -> bool) -> (Vec<PathBuf>, usize) {
+pub fn restore(
+    libraries: &[PathBuf],
+    active: Option<usize>,
+    library: Option<&Path>,
+    exists: impl Fn(&Path) -> bool,
+) -> (Vec<PathBuf>, usize) {
     let (list, want): (Vec<PathBuf>, Option<&Path>) = if libraries.is_empty() {
-        (library.map(Path::to_path_buf).into_iter().collect(), library)
+        (
+            library.map(Path::to_path_buf).into_iter().collect(),
+            library,
+        )
     } else {
-        (libraries.to_vec(), active.and_then(|i| libraries.get(i)).map(PathBuf::as_path))
+        (
+            libraries.to_vec(),
+            active.and_then(|i| libraries.get(i)).map(PathBuf::as_path),
+        )
     };
     let mut kept: Vec<PathBuf> = Vec::new();
     for p in list {
@@ -112,15 +147,29 @@ pub fn restore(libraries: &[PathBuf], active: Option<usize>, library: Option<&Pa
             kept.push(p);
         }
     }
-    let index = want.and_then(|w| kept.iter().position(|p| p == w)).unwrap_or(0);
+    let index = want
+        .and_then(|w| kept.iter().position(|p| p == w))
+        .unwrap_or(0);
     (kept, index)
 }
 
 /// The library that was being shown when falcon last quit, if `exists`
 /// says it is gone: launch shows the missing-library screen for it, as
 /// Eagle does, instead of silently leaving it out.
-pub fn missing_shown(libraries: &[PathBuf], active: Option<usize>, library: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
-    let shown = if libraries.is_empty() { library } else { active.and_then(|i| libraries.get(i)).map(PathBuf::as_path).or(library) };
+pub fn missing_shown(
+    libraries: &[PathBuf],
+    active: Option<usize>,
+    library: Option<&Path>,
+    exists: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    let shown = if libraries.is_empty() {
+        library
+    } else {
+        active
+            .and_then(|i| libraries.get(i))
+            .map(PathBuf::as_path)
+            .or(library)
+    };
     shown.filter(|p| !exists(p)).map(Path::to_path_buf)
 }
 
@@ -133,7 +182,11 @@ pub fn remember(recent: &mut Vec<PathBuf>, path: &Path, cap: usize) {
 
 /// The recent libraries that aren't open, in recent order.
 pub fn not_open(recent: &[PathBuf], open: &[PathBuf]) -> Vec<PathBuf> {
-    recent.iter().filter(|p| !open.contains(p)).cloned().collect()
+    recent
+        .iter()
+        .filter(|p| !open.contains(p))
+        .cloned()
+        .collect()
 }
 
 /// `recent` without `path`. An open library stays open; it just leaves the
@@ -179,9 +232,19 @@ mod tests {
     fn the_shown_library_missing_at_launch_is_reported() {
         let libs = paths(&["/a", "/b"]);
         let gone = |p: &Path| p != Path::new("/b");
-        assert_eq!(missing_shown(&libs, Some(1), None, gone), Some(PathBuf::from("/b")));
-        assert_eq!(missing_shown(&libs, Some(0), None, gone), None, "a hidden one just isn't reopened");
-        assert_eq!(missing_shown(&[], None, Some(Path::new("/b")), gone), Some(PathBuf::from("/b")));
+        assert_eq!(
+            missing_shown(&libs, Some(1), None, gone),
+            Some(PathBuf::from("/b"))
+        );
+        assert_eq!(
+            missing_shown(&libs, Some(0), None, gone),
+            None,
+            "a hidden one just isn't reopened"
+        );
+        assert_eq!(
+            missing_shown(&[], None, Some(Path::new("/b")), gone),
+            Some(PathBuf::from("/b"))
+        );
         assert_eq!(missing_shown(&[], None, None, gone), None);
     }
 
@@ -197,7 +260,10 @@ mod tests {
     #[test]
     fn clear_history_keeps_only_open_libraries_in_switcher_order() {
         let recent = paths(&["/a", "/b", "/c", "/gone"]);
-        assert_eq!(clear_history(&recent, &paths(&["/c", "/a"])), paths(&["/c", "/a"]));
+        assert_eq!(
+            clear_history(&recent, &paths(&["/c", "/a"])),
+            paths(&["/c", "/a"])
+        );
         assert_eq!(clear_history(&recent, &[]), Vec::<PathBuf>::new());
         // An open library that wasn't in the history stays listed.
         assert_eq!(clear_history(&recent, &paths(&["/new"])), paths(&["/new"]));
@@ -286,24 +352,45 @@ mod tests {
         let all = |_: &Path| true;
         let p = |s: &str| PathBuf::from(s);
         let libs = [p("/a"), p("/b"), p("/a"), p("/c")];
-        assert_eq!(restore(&libs, Some(3), None, all), (vec![p("/a"), p("/b"), p("/c")], 2));
+        assert_eq!(
+            restore(&libs, Some(3), None, all),
+            (vec![p("/a"), p("/b"), p("/c")], 2)
+        );
         assert_eq!(restore(&libs, Some(9), None, all).1, 0);
         // A missing library drops out and the active one is found by path.
-        assert_eq!(restore(&libs, Some(3), None, |q: &Path| q != Path::new("/b")), (vec![p("/a"), p("/c")], 1));
+        assert_eq!(
+            restore(&libs, Some(3), None, |q: &Path| q != Path::new("/b")),
+            (vec![p("/a"), p("/c")], 1)
+        );
         // The active library itself is gone: the first remaining one.
-        assert_eq!(restore(&libs, Some(1), None, |q: &Path| q != Path::new("/b")).1, 0);
+        assert_eq!(
+            restore(&libs, Some(1), None, |q: &Path| q != Path::new("/b")).1,
+            0
+        );
         // Old saved state: only `library`.
-        assert_eq!(restore(&[], None, Some(Path::new("/x")), all), (vec![p("/x")], 0));
-        assert_eq!(restore(&[], None, Some(Path::new("/x")), |_: &Path| false), (vec![], 0));
+        assert_eq!(
+            restore(&[], None, Some(Path::new("/x")), all),
+            (vec![p("/x")], 0)
+        );
+        assert_eq!(
+            restore(&[], None, Some(Path::new("/x")), |_: &Path| false),
+            (vec![], 0)
+        );
         assert_eq!(restore(&[], None, None, all), (vec![], 0));
     }
 
     #[test]
     fn recent_minus_open_and_tilde() {
         let p = |s: &str| PathBuf::from(s);
-        assert_eq!(not_open(&[p("/a"), p("/b"), p("/c")], &[p("/b")]), [p("/a"), p("/c")]);
+        assert_eq!(
+            not_open(&[p("/a"), p("/b"), p("/c")], &[p("/b")]),
+            [p("/a"), p("/c")]
+        );
         let home = Some(Path::new("/Users/me"));
-        assert_eq!(tilde_in(Path::new("/Users/me/Pictures"), home), format!("~{}Pictures", std::path::MAIN_SEPARATOR));
+        assert_eq!(
+            tilde_in(Path::new("/Users/me/Pictures"), home),
+            format!("~{}Pictures", std::path::MAIN_SEPARATOR)
+        );
         assert_eq!(tilde_in(Path::new("/Users/me"), home), "~");
         assert_eq!(tilde_in(Path::new("/Volumes/X"), home), "/Volumes/X");
         assert_eq!(tilde_in(Path::new("/Users/meme"), home), "/Users/meme");

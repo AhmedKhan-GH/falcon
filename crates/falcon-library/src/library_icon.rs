@@ -32,17 +32,31 @@ fn scaled(w: u32, h: u32) -> (u32, u32) {
 /// file is written next to `icon.png` and renamed over it, so a failure
 /// leaves the old icon alone.
 pub fn set_icon(root: &Path, source: &Path) -> Result<()> {
-    let refuse = |reason: String| Error::Import { path: source.to_path_buf(), reason };
-    let img = image::open(source).map_err(|e| refuse(format!("not an image falcon can read ({e})")))?;
+    let refuse = |reason: String| Error::Import {
+        path: source.to_path_buf(),
+        reason,
+    };
+    let img =
+        image::open(source).map_err(|e| refuse(format!("not an image falcon can read ({e})")))?;
     let (w, h) = scaled(img.width(), img.height());
-    let small = image::DynamicImage::ImageRgba8(img.resize_exact(w, h, FilterType::Lanczos3).to_rgba8());
+    let small =
+        image::DynamicImage::ImageRgba8(img.resize_exact(w, h, FilterType::Lanczos3).to_rgba8());
     let mut png = std::io::Cursor::new(Vec::new());
-    small.write_to(&mut png, image::ImageFormat::Png).map_err(|e| refuse(format!("the icon could not be encoded ({e})")))?;
+    small
+        .write_to(&mut png, image::ImageFormat::Png)
+        .map_err(|e| refuse(format!("the icon could not be encoded ({e})")))?;
 
     let target = root.join(ICON_FILE);
-    let mut tmp = tempfile::Builder::new().prefix(".icon-").suffix(".tmp").tempfile_in(root).map_err(|e| Error::io(root, e))?;
-    tmp.write_all(png.get_ref()).and_then(|()| tmp.flush()).map_err(|e| Error::io(tmp.path(), e))?;
-    tmp.persist(&target).map_err(|e| Error::io(&target, e.error))?;
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".icon-")
+        .suffix(".tmp")
+        .tempfile_in(root)
+        .map_err(|e| Error::io(root, e))?;
+    tmp.write_all(png.get_ref())
+        .and_then(|()| tmp.flush())
+        .map_err(|e| Error::io(tmp.path(), e))?;
+    tmp.persist(&target)
+        .map_err(|e| Error::io(&target, e.error))?;
     Ok(())
 }
 
@@ -62,7 +76,9 @@ mod tests {
 
     fn make(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
         let p = dir.join(name);
-        image::RgbaImage::from_pixel(w, h, image::Rgba([200, 30, 30, 255])).save(&p).unwrap();
+        image::RgbaImage::from_pixel(w, h, image::Rgba([200, 30, 30, 255]))
+            .save(&p)
+            .unwrap();
         p
     }
 
@@ -100,7 +116,11 @@ mod tests {
         set_icon(d.path(), &make(d.path(), "a.png", 64, 64)).unwrap();
         set_icon(d.path(), &make(d.path(), "b.png", 100, 200)).unwrap();
         assert_eq!(size(&d.path().join(ICON_FILE)), (64, 128));
-        let stray = std::fs::read_dir(d.path()).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with(".icon-")).count();
+        let stray = std::fs::read_dir(d.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with(".icon-"))
+            .count();
         assert_eq!(stray, 0);
     }
 

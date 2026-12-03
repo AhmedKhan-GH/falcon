@@ -21,9 +21,16 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1);
     });
-    let token = args.iter().find_map(|a| a.strip_prefix("--token=")).map(String::from);
-    let options = Options { allow_writes: args.iter().any(|a| a == "--writes"), token: token.clone() };
-    let server = mcp::start(Arc::new(Mutex::new(lib)), [0], options, || {}).expect("could not start the server");
+    let token = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--token="))
+        .map(String::from);
+    let options = Options {
+        allow_writes: args.iter().any(|a| a == "--writes"),
+        token: token.clone(),
+    };
+    let server = mcp::start(Arc::new(Mutex::new(lib)), [0], options, || {})
+        .expect("could not start the server");
     println!("{}", mcp::client_config(server.port, token.as_deref()));
     loop {
         std::thread::park();

@@ -1,14 +1,14 @@
 //! Display options (Eagle's layout panel): captions, list columns, thumbnail
 //! backgrounds and subfolder cards.
 
-use crate::locale::tr;
-use std::collections::HashSet;
-use falcon_library::model::{Folder, Item};
-use falcon_library::search::{self, OrderBy};
-use super::format::{format_ms, format_size};
-use super::layout::Layout;
 use super::filters::format_duration;
 use super::folders::find_folder;
+use super::format::{format_ms, format_size};
+use super::layout::Layout;
+use crate::locale::tr;
+use falcon_library::model::{Folder, Item};
+use falcon_library::search::{self, OrderBy};
+use std::collections::HashSet;
 
 /// What the second caption line under a card shows (Eagle's item info).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -25,7 +25,14 @@ pub enum InfoType {
 }
 
 impl InfoType {
-    pub const ALL: [InfoType; 6] = [InfoType::Dimensions, InfoType::FileSize, InfoType::Tags, InfoType::Rating, InfoType::Modified, InfoType::Created];
+    pub const ALL: [InfoType; 6] = [
+        InfoType::Dimensions,
+        InfoType::FileSize,
+        InfoType::Tags,
+        InfoType::Rating,
+        InfoType::Modified,
+        InfoType::Created,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -78,7 +85,21 @@ pub struct Display {
 
 impl Default for Display {
     fn default() -> Self {
-        Display { show_name: true, show_info: true, info: InfoType::Dimensions, show_ext: true, ext_badge: true, comment_badge: true, fill: false, subfolders: false, columns: ListColumns::default(), strip_collapsed: false, quality: true, audio_autoplay: true, video_muted: true }
+        Display {
+            show_name: true,
+            show_info: true,
+            info: InfoType::Dimensions,
+            show_ext: true,
+            ext_badge: true,
+            comment_badge: true,
+            fill: false,
+            subfolders: false,
+            columns: ListColumns::default(),
+            strip_collapsed: false,
+            quality: true,
+            audio_autoplay: true,
+            video_muted: true,
+        }
     }
 }
 
@@ -96,7 +117,11 @@ pub fn caption_height(layout: Layout, d: &Display) -> f32 {
 
 /// The name under a card: with its extension, unless that is hidden.
 pub fn caption_name(item: &Item, show_ext: bool) -> String {
-    if show_ext && !item.ext.is_empty() { format!("{}.{}", item.name, item.ext) } else { item.name.clone() }
+    if show_ext && !item.ext.is_empty() {
+        format!("{}.{}", item.name, item.ext)
+    } else {
+        item.name.clone()
+    }
 }
 
 /// The info line under a card.
@@ -110,8 +135,45 @@ pub enum Info {
 /// Documents, 3D models and design files whose Dimensions line shows the
 /// file size, as Eagle's does: their pixel size is only the preview's.
 const SIZE_NOT_DIMENSIONS: [&str; 39] = [
-    "mhtml", "html", "fbx", "obj", "glb", "3ds", "3mf", "dae", "ifc", "ply", "stl", "af", "afpub", "afdesign", "afphoto", "aftemplate", "fig", "cdr", "skp", "dwg", "blend", "c4d",
-    "clip", "prd", "exr", "hdr", "skt", "ppt", "pptx", "potx", "docx", "doc", "xls", "xlsx", "eddx", "emmx", "number", "page", "txt",
+    "mhtml",
+    "html",
+    "fbx",
+    "obj",
+    "glb",
+    "3ds",
+    "3mf",
+    "dae",
+    "ifc",
+    "ply",
+    "stl",
+    "af",
+    "afpub",
+    "afdesign",
+    "afphoto",
+    "aftemplate",
+    "fig",
+    "cdr",
+    "skp",
+    "dwg",
+    "blend",
+    "c4d",
+    "clip",
+    "prd",
+    "exr",
+    "hdr",
+    "skt",
+    "ppt",
+    "pptx",
+    "potx",
+    "docx",
+    "doc",
+    "xls",
+    "xlsx",
+    "eddx",
+    "emmx",
+    "number",
+    "page",
+    "txt",
 ];
 
 /// The host of a web address, lower-cased (`https://Www.Example.com:8080/a`
@@ -121,7 +183,11 @@ pub fn url_domain(url: &str) -> String {
     let rest = rest.find("://").map_or(rest, |i| &rest[i + 3..]);
     let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
     let host = host.rsplit('@').next().unwrap_or(host);
-    let host = if host.starts_with('[') { &host[..host.find(']').map_or(host.len(), |i| i + 1)] } else { &host[..host.find(':').unwrap_or(host.len())] };
+    let host = if host.starts_with('[') {
+        &host[..host.find(']').map_or(host.len(), |i| i + 1)]
+    } else {
+        &host[..host.find(':').unwrap_or(host.len())]
+    };
     host.to_lowercase()
 }
 
@@ -135,11 +201,18 @@ pub fn caption_info(item: &Item, info: InfoType) -> Info {
     Info::Text(match info {
         InfoType::Dimensions => {
             let ext = item.ext.to_lowercase();
-            let weight = item.extra.get("fontMetas").and_then(|m| m.get("weight")).and_then(|w| w.as_str()).filter(|w| !w.is_empty());
+            let weight = item
+                .extra
+                .get("fontMetas")
+                .and_then(|m| m.get("weight"))
+                .and_then(|w| w.as_str())
+                .filter(|w| !w.is_empty());
             let no_preview = item.extra.get("noPreview").and_then(|v| v.as_bool()) == Some(true);
             if let Some(d) = search::duration(item).filter(|d| *d > 0.0) {
                 format_duration(d)
-            } else if let Some(w) = weight.filter(|_| falcon_library::import::FONT_EXTENSIONS.contains(&ext.as_str())) {
+            } else if let Some(w) =
+                weight.filter(|_| falcon_library::import::FONT_EXTENSIONS.contains(&ext.as_str()))
+            {
                 w.to_string()
             } else if no_preview || SIZE_NOT_DIMENSIONS.contains(&ext.as_str()) {
                 format_size(item.size)
@@ -154,7 +227,15 @@ pub fn caption_info(item: &Item, info: InfoType) -> Info {
         InfoType::FileSize => format_size(item.size),
         InfoType::Tags if item.tags.is_empty() => "-".into(),
         InfoType::Tags => item.tags.join(", "),
-        InfoType::Rating => return Info::Stars(item.extra.get("star").and_then(|v| v.as_u64()).unwrap_or(0).min(5) as u8),
+        InfoType::Rating => {
+            return Info::Stars(
+                item.extra
+                    .get("star")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+                    .min(5) as u8,
+            );
+        }
         InfoType::Modified => stamp(item.mtime),
         InfoType::Created => stamp(item.btime),
     })
@@ -175,9 +256,22 @@ pub fn folder_tree(roots: &[Folder], id: &str) -> HashSet<String> {
 /// Ids of the live items a folder view shows: those placed in the folder,
 /// and with `subfolders` (Eagle's Show Subfolder Content) also those in
 /// any folder under it.
-pub fn folder_members(items: &[Item], roots: &[Folder], id: &str, subfolders: bool) -> HashSet<String> {
-    let tree = if subfolders { folder_tree(roots, id) } else { HashSet::from([id.to_string()]) };
-    items.iter().filter(|i| !i.is_deleted && i.folders.iter().any(|f| tree.contains(f))).map(|i| i.id.clone()).collect()
+pub fn folder_members(
+    items: &[Item],
+    roots: &[Folder],
+    id: &str,
+    subfolders: bool,
+) -> HashSet<String> {
+    let tree = if subfolders {
+        folder_tree(roots, id)
+    } else {
+        HashSet::from([id.to_string()])
+    };
+    items
+        .iter()
+        .filter(|i| !i.is_deleted && i.folders.iter().any(|f| tree.contains(f)))
+        .map(|i| i.id.clone())
+        .collect()
 }
 
 /// The subfolders a folder view shows as cards: its children, or with
@@ -206,10 +300,24 @@ pub enum ListColumn {
 }
 
 impl ListColumn {
-    pub const ALL: [ListColumn; 7] =
-        [ListColumn::Name, ListColumn::Tags, ListColumn::Dimensions, ListColumn::Rating, ListColumn::Type, ListColumn::Size, ListColumn::Imported];
+    pub const ALL: [ListColumn; 7] = [
+        ListColumn::Name,
+        ListColumn::Tags,
+        ListColumn::Dimensions,
+        ListColumn::Rating,
+        ListColumn::Type,
+        ListColumn::Size,
+        ListColumn::Imported,
+    ];
     /// The columns that can be hidden, in the order of Eagle's header menu.
-    pub const OPTIONAL: [ListColumn; 6] = [ListColumn::Tags, ListColumn::Dimensions, ListColumn::Rating, ListColumn::Type, ListColumn::Size, ListColumn::Imported];
+    pub const OPTIONAL: [ListColumn; 6] = [
+        ListColumn::Tags,
+        ListColumn::Dimensions,
+        ListColumn::Rating,
+        ListColumn::Type,
+        ListColumn::Size,
+        ListColumn::Imported,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -262,7 +370,14 @@ pub struct ListColumns {
 
 impl Default for ListColumns {
     fn default() -> Self {
-        ListColumns { tags: false, dimensions: true, rating: false, ext: true, size: true, imported: true }
+        ListColumns {
+            tags: false,
+            dimensions: true,
+            rating: false,
+            ext: true,
+            size: true,
+            imported: true,
+        }
     }
 }
 
@@ -284,7 +399,10 @@ impl ListColumns {
     /// of the row.
     pub fn spans(&self) -> Vec<(ListColumn, f32, f32)> {
         let mut c = self.clone();
-        let shown: Vec<ListColumn> = ListColumn::ALL.into_iter().filter(|&k| c.flag(k).is_none_or(|on| *on)).collect();
+        let shown: Vec<ListColumn> = ListColumn::ALL
+            .into_iter()
+            .filter(|&k| c.flag(k).is_none_or(|on| *on))
+            .collect();
         let total: f32 = shown.iter().map(|k| k.weight()).sum();
         let mut x = 0.0;
         shown
@@ -304,7 +422,11 @@ pub fn list_cell(item: &Item, col: ListColumn, show_ext: bool) -> Info {
     match col {
         ListColumn::Name => Info::Text(caption_name(item, show_ext)),
         ListColumn::Tags => caption_info(item, InfoType::Tags),
-        ListColumn::Dimensions => Info::Text(if item.width > 0 && item.height > 0 { format!("{} × {}", item.width, item.height) } else { "-".into() }),
+        ListColumn::Dimensions => Info::Text(if item.width > 0 && item.height > 0 {
+            format!("{} × {}", item.width, item.height)
+        } else {
+            "-".into()
+        }),
         ListColumn::Rating => caption_info(item, InfoType::Rating),
         ListColumn::Type => Info::Text(item.ext.to_uppercase()),
         ListColumn::Size => Info::Text(format_size(item.size)),
@@ -378,7 +500,6 @@ pub fn set_thumb_bg(item: &mut Item, bg: Option<ThumbBg>) -> bool {
     item.extra.get("background") != before.as_ref()
 }
 
-
 /// Largest side of a large card's picture decoded from its original.
 pub const CARD_TIER_SIDE: u32 = 1600;
 
@@ -407,14 +528,23 @@ pub const LONG_PATH: usize = 260;
 /// `path_len` the length of the thumbnail's path in characters. Nothing for
 /// a card that hasn't failed, so formats with no preview keep a plain
 /// placeholder.
-pub fn broken_thumb_hint(load_failed: bool, path_len: usize, original_exists: bool, thumb_exists: bool) -> Option<&'static str> {
+pub fn broken_thumb_hint(
+    load_failed: bool,
+    path_len: usize,
+    original_exists: bool,
+    thumb_exists: bool,
+) -> Option<&'static str> {
     if !load_failed {
         return None;
     }
     Some(if path_len >= LONG_PATH {
-        crate::locale::tr("The file name or path is too long to preview. Rename the file or move the library to a shorter path.")
+        crate::locale::tr(
+            "The file name or path is too long to preview. Rename the file or move the library to a shorter path.",
+        )
     } else if !original_exists && !thumb_exists {
-        crate::locale::tr("This file wasn't found. If a sync service manages the library, wait until syncing is complete.")
+        crate::locale::tr(
+            "This file wasn't found. If a sync service manages the library, wait until syncing is complete.",
+        )
     } else {
         crate::locale::tr("This file couldn't be read for a preview.")
     })
@@ -425,7 +555,8 @@ pub fn broken_thumb_hint(load_failed: bool, path_len: usize, original_exists: bo
 /// when several are picked together) and not while that folder's own sort
 /// is Random, which ignores pins.
 pub fn pinned_here(item: &Item, scope_folder: Option<&str>, random_sort: bool) -> bool {
-    !random_sort && scope_folder.is_some_and(|f| falcon_library::item_ops::pinned_at(item, f).is_some())
+    !random_sort
+        && scope_folder.is_some_and(|f| falcon_library::item_ops::pinned_at(item, f).is_some())
 }
 
 #[cfg(test)]
@@ -436,14 +567,23 @@ mod display_tests {
     #[test]
     fn large_cards_show_originals_in_quality_mode() {
         assert!(wants_card_original(true, "jpg", 800.0, 512.0));
-        assert!(!wants_card_original(true, "jpg", 400.0, 512.0), "small cards keep the thumbnail");
-        assert!(!wants_card_original(false, "jpg", 800.0, 512.0), "Speed keeps thumbnails");
-        assert!(!wants_card_original(true, "gif", 800.0, 512.0), "only the formats Eagle swaps");
+        assert!(
+            !wants_card_original(true, "jpg", 400.0, 512.0),
+            "small cards keep the thumbnail"
+        );
+        assert!(
+            !wants_card_original(false, "jpg", 800.0, 512.0),
+            "Speed keeps thumbnails"
+        );
+        assert!(
+            !wants_card_original(true, "gif", 800.0, 512.0),
+            "only the formats Eagle swaps"
+        );
         assert!(Display::default().quality, "Eagle defaults to Quality");
     }
-    use crate::logic::scope::Scope;
     use crate::logic::format::format_ms;
     use crate::logic::layout::{Layout, layout_for, layout_key};
+    use crate::logic::scope::Scope;
 
     fn item() -> Item {
         serde_json::from_value(serde_json::json!({
@@ -457,13 +597,21 @@ mod display_tests {
     #[test]
     fn defaults_are_eagles() {
         let d = Display::default();
-        assert!(d.show_name && d.show_info && d.show_ext && d.ext_badge && d.comment_badge && !d.fill);
+        assert!(
+            d.show_name && d.show_info && d.show_ext && d.ext_badge && d.comment_badge && !d.fill
+        );
         assert_eq!(d.info, InfoType::Dimensions);
         // Old saved state without the field reads as the default.
         let d: Display = serde_json::from_str(r#"{"show_name":false}"#).unwrap();
         assert!(!d.show_name && d.show_info);
-        assert!(d.video_muted && d.audio_autoplay, "hover previews start muted, audio playing");
-        let d = Display { video_muted: false, ..Display::default() };
+        assert!(
+            d.video_muted && d.audio_autoplay,
+            "hover previews start muted, audio playing"
+        );
+        let d = Display {
+            video_muted: false,
+            ..Display::default()
+        };
         let back: Display = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
         assert!(!back.video_muted);
     }
@@ -472,8 +620,16 @@ mod display_tests {
     fn caption_lines_follow_the_toggles() {
         let mut d = Display::default();
         assert_eq!(caption_height(Layout::Grid, &d), 46.0);
-        assert_eq!(caption_height(Layout::Justified, &d), 46.0, "justified rows are captioned too, as in Eagle");
-        assert_eq!(caption_height(Layout::List, &d), 0.0, "list rows show names as a column");
+        assert_eq!(
+            caption_height(Layout::Justified, &d),
+            46.0,
+            "justified rows are captioned too, as in Eagle"
+        );
+        assert_eq!(
+            caption_height(Layout::List, &d),
+            0.0,
+            "list rows show names as a column"
+        );
         d.show_info = false;
         assert_eq!(caption_height(Layout::Waterfall, &d), 28.0);
         d.show_name = false;
@@ -485,7 +641,10 @@ mod display_tests {
 
     #[test]
     fn domains_of_web_addresses() {
-        assert_eq!(url_domain("https://Www.Example.com:8080/a/b"), "www.example.com");
+        assert_eq!(
+            url_domain("https://Www.Example.com:8080/a/b"),
+            "www.example.com"
+        );
         assert_eq!(url_domain("http://user:pw@host.io/x"), "host.io");
         assert_eq!(url_domain("example.org/page#top"), "example.org");
         assert_eq!(url_domain("http://[::1]:80/"), "[::1]");
@@ -519,15 +678,26 @@ mod display_tests {
         it.extra.remove("noPreview");
         // A font shows its weight, a bookmark its site, a document its size.
         it.ext = "otf".into();
-        assert_eq!(text(&it, InfoType::Dimensions), "30 × 20", "no fontMetas: the preview's size");
-        it.extra.insert("fontMetas".into(), serde_json::json!({"weight": "Bold Italic"}));
+        assert_eq!(
+            text(&it, InfoType::Dimensions),
+            "30 × 20",
+            "no fontMetas: the preview's size"
+        );
+        it.extra.insert(
+            "fontMetas".into(),
+            serde_json::json!({"weight": "Bold Italic"}),
+        );
         assert_eq!(text(&it, InfoType::Dimensions), "Bold Italic");
         it.extra.remove("fontMetas");
         it.ext = "url".into();
         it.url = "https://Dribbble.com/shots/1?x=1".into();
         assert_eq!(text(&it, InfoType::Dimensions), "dribbble.com");
         it.extra.insert("duration".into(), 61.0.into());
-        assert_eq!(text(&it, InfoType::Dimensions), "1:01", "a video bookmark shows its length");
+        assert_eq!(
+            text(&it, InfoType::Dimensions),
+            "1:01",
+            "a video bookmark shows its length"
+        );
         it.extra.remove("duration");
         it.ext = "pptx".into();
         assert_eq!(text(&it, InfoType::Dimensions), "2 KB");
@@ -537,14 +707,32 @@ mod display_tests {
     fn layouts_are_remembered_per_folder_then_per_library() {
         let mut saved = HashMap::new();
         let folder = Scope::Folder("F".into());
-        assert_eq!(layout_for(&saved, &Scope::All, "/lib", None), Layout::Justified, "Eagle's default");
-        assert_eq!(layout_for(&saved, &Scope::All, "/lib", Some(Layout::Grid)), Layout::Grid);
+        assert_eq!(
+            layout_for(&saved, &Scope::All, "/lib", None),
+            Layout::Justified,
+            "Eagle's default"
+        );
+        assert_eq!(
+            layout_for(&saved, &Scope::All, "/lib", Some(Layout::Grid)),
+            Layout::Grid
+        );
         saved.insert(layout_key(&Scope::All, "/lib"), Layout::List);
-        assert_eq!(layout_for(&saved, &Scope::Trash, "/lib", None), Layout::List, "every page shares the library's");
-        assert_eq!(layout_for(&saved, &folder, "/lib", None), Layout::List, "a folder without its own");
+        assert_eq!(
+            layout_for(&saved, &Scope::Trash, "/lib", None),
+            Layout::List,
+            "every page shares the library's"
+        );
+        assert_eq!(
+            layout_for(&saved, &folder, "/lib", None),
+            Layout::List,
+            "a folder without its own"
+        );
         saved.insert(layout_key(&folder, "/lib"), Layout::Waterfall);
         assert_eq!(layout_for(&saved, &folder, "/lib", None), Layout::Waterfall);
-        assert_eq!(layout_for(&saved, &Scope::All, "/other", None), Layout::Justified);
+        assert_eq!(
+            layout_for(&saved, &Scope::All, "/other", None),
+            Layout::Justified
+        );
     }
 
     #[test]
@@ -562,18 +750,39 @@ mod display_tests {
             it.is_deleted = deleted;
             it
         };
-        let items = vec![mk("a", &["T"], false), mk("b", &["M"], false), mk("c", &["L", "T"], false), mk("d", &["O"], false), mk("e", &["L"], true)];
+        let items = vec![
+            mk("a", &["T"], false),
+            mk("b", &["M"], false),
+            mk("c", &["L", "T"], false),
+            mk("d", &["O"], false),
+            mk("e", &["L"], true),
+        ];
         let sorted = |set: HashSet<String>| {
             let mut v: Vec<String> = set.into_iter().collect();
             v.sort();
             v
         };
-        assert_eq!(sorted(folder_members(&items, &roots, "T", false)), ["a", "c"]);
-        assert_eq!(sorted(folder_members(&items, &roots, "T", true)), ["a", "b", "c"], "trashed items stay out");
-        assert_eq!(sorted(folder_members(&items, &roots, "M", true)), ["b", "c"]);
+        assert_eq!(
+            sorted(folder_members(&items, &roots, "T", false)),
+            ["a", "c"]
+        );
+        assert_eq!(
+            sorted(folder_members(&items, &roots, "T", true)),
+            ["a", "b", "c"],
+            "trashed items stay out"
+        );
+        assert_eq!(
+            sorted(folder_members(&items, &roots, "M", true)),
+            ["b", "c"]
+        );
         assert_eq!(sorted(folder_tree(&roots, "M")), ["L", "M"]);
         assert!(folder_tree(&roots, "nope").is_empty());
-        let names = |v: Vec<&Folder>| v.into_iter().map(|f| f.id.as_str()).collect::<Vec<_>>().join(",");
+        let names = |v: Vec<&Folder>| {
+            v.into_iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         assert_eq!(names(subfolder_cards(&roots[0], false)), "M,S");
         assert_eq!(names(subfolder_cards(&roots[0], true)), "M,L,S");
     }
@@ -581,17 +790,38 @@ mod display_tests {
     #[test]
     fn list_columns_and_header_sort() {
         let mut cols = ListColumns::default();
-        let names = |c: &ListColumns| c.spans().into_iter().map(|s| s.0.label()).collect::<Vec<_>>();
-        assert_eq!(names(&cols), ["Name", "Dimensions", "Type", "File Size", "Date Imported"], "Eagle's default columns");
+        let names = |c: &ListColumns| {
+            c.spans()
+                .into_iter()
+                .map(|s| s.0.label())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&cols),
+            ["Name", "Dimensions", "Type", "File Size", "Date Imported"],
+            "Eagle's default columns"
+        );
         *cols.flag(ListColumn::Tags).unwrap() = true;
         *cols.flag(ListColumn::Size).unwrap() = false;
-        assert_eq!(names(&cols), ["Name", "Tags", "Dimensions", "Type", "Date Imported"]);
-        assert!(cols.flag(ListColumn::Name).is_none(), "the name always shows");
+        assert_eq!(
+            names(&cols),
+            ["Name", "Tags", "Dimensions", "Type", "Date Imported"]
+        );
+        assert!(
+            cols.flag(ListColumn::Name).is_none(),
+            "the name always shows"
+        );
         let spans = cols.spans();
         let end = spans.last().map(|s| s.1 + s.2).unwrap();
         assert!((end - 1.0).abs() < 1e-5, "the columns fill the row");
-        assert_eq!(header_sort(Some((OrderBy::Name, true)), OrderBy::Name), (OrderBy::Name, false));
-        assert_eq!(header_sort(Some((OrderBy::Name, false)), OrderBy::FileSize), (OrderBy::FileSize, true));
+        assert_eq!(
+            header_sort(Some((OrderBy::Name, true)), OrderBy::Name),
+            (OrderBy::Name, false)
+        );
+        assert_eq!(
+            header_sort(Some((OrderBy::Name, false)), OrderBy::FileSize),
+            (OrderBy::FileSize, true)
+        );
         assert_eq!(header_sort(None, OrderBy::Import), (OrderBy::Import, true));
     }
 
@@ -604,11 +834,17 @@ mod display_tests {
         .unwrap();
         assert_eq!(ThumbBg::of(&it), None);
         assert!(set_thumb_bg(&mut it, Some(ThumbBg::Grid)));
-        assert_eq!(it.extra.get("background").and_then(|v| v.as_str()), Some("grid"));
+        assert_eq!(
+            it.extra.get("background").and_then(|v| v.as_str()),
+            Some("grid")
+        );
         assert_eq!(ThumbBg::of(&it), Some(ThumbBg::Grid));
         assert!(!set_thumb_bg(&mut it, Some(ThumbBg::Grid)), "no change");
         assert!(set_thumb_bg(&mut it, None));
-        assert!(!it.extra.contains_key("background"), "none removes the key, as Eagle does");
+        assert!(
+            !it.extra.contains_key("background"),
+            "none removes the key, as Eagle does"
+        );
         it.extra.insert("background".into(), "plaid".into());
         assert_eq!(ThumbBg::of(&it), None);
     }
@@ -621,17 +857,39 @@ mod display_tests {
         let it = item(serde_json::json!({"F": 1700000000000.0, "G": 0}));
         assert!(pinned_here(&it, Some("F"), false));
         assert!(!pinned_here(&it, Some("F"), true), "random sort hides it");
-        assert!(!pinned_here(&it, Some("G"), false), "a zero stamp is not a pin");
+        assert!(
+            !pinned_here(&it, Some("G"), false),
+            "a zero stamp is not a pin"
+        );
         assert!(!pinned_here(&it, Some("H"), false));
-        assert!(!pinned_here(&it, None, false), "other views and combined folders show none");
+        assert!(
+            !pinned_here(&it, None, false),
+            "other views and combined folders show none"
+        );
     }
 
     #[test]
     fn broken_thumbnail_hints() {
         assert_eq!(broken_thumb_hint(false, 300, false, false), None);
-        assert!(broken_thumb_hint(true, 260, true, true).unwrap().contains("too long"));
-        assert!(broken_thumb_hint(true, 259, false, false).unwrap().contains("wasn't found"));
-        assert!(broken_thumb_hint(true, 40, true, false).unwrap().contains("couldn't be read"));
-        assert!(broken_thumb_hint(true, 40, false, true).unwrap().contains("couldn't be read"));
+        assert!(
+            broken_thumb_hint(true, 260, true, true)
+                .unwrap()
+                .contains("too long")
+        );
+        assert!(
+            broken_thumb_hint(true, 259, false, false)
+                .unwrap()
+                .contains("wasn't found")
+        );
+        assert!(
+            broken_thumb_hint(true, 40, true, false)
+                .unwrap()
+                .contains("couldn't be read")
+        );
+        assert!(
+            broken_thumb_hint(true, 40, false, true)
+                .unwrap()
+                .contains("couldn't be read")
+        );
     }
 }

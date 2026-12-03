@@ -15,39 +15,39 @@
 //! - `viewer3d`: the 3D model viewer's camera, navigation, grid and axes.
 //! - `display`: display options, list columns, thumbnail backgrounds, subfolder cards.
 
-mod scope;
-mod format;
-mod layout;
-mod filters;
 mod audio;
-mod duplicates;
-mod libraries;
-mod folders;
-mod selection;
-mod drops;
-mod viewer;
-mod image_viewer;
-mod display;
-mod color;
-mod viewer3d;
 mod calendar;
+mod color;
+mod display;
+mod drops;
+mod duplicates;
+mod filters;
+mod folders;
+mod format;
+mod image_viewer;
+mod layout;
+mod libraries;
+mod scope;
+mod selection;
+mod viewer;
+mod viewer3d;
 
-pub use scope::*;
-pub use format::*;
-pub use layout::*;
-pub use filters::*;
 pub use audio::*;
-pub use duplicates::*;
-pub use libraries::*;
-pub use folders::*;
-pub use selection::*;
-pub use drops::*;
-pub use viewer::*;
-pub use image_viewer::*;
-pub use display::*;
-pub use color::*;
-pub use viewer3d::*;
 pub use calendar::*;
+pub use color::*;
+pub use display::*;
+pub use drops::*;
+pub use duplicates::*;
+pub use filters::*;
+pub use folders::*;
+pub use format::*;
+pub use image_viewer::*;
+pub use layout::*;
+pub use libraries::*;
+pub use scope::*;
+pub use selection::*;
+pub use viewer::*;
+pub use viewer3d::*;
 
 #[cfg(test)]
 pub(crate) mod test_util {
@@ -55,7 +55,16 @@ pub(crate) mod test_util {
     use serde_json::json;
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn item(id: &str, name: &str, folders: &[&str], tags: &[&str], deleted: bool, t: u64, size: u64, w: u64) -> Item {
+    pub(crate) fn item(
+        id: &str,
+        name: &str,
+        folders: &[&str],
+        tags: &[&str],
+        deleted: bool,
+        t: u64,
+        size: u64,
+        w: u64,
+    ) -> Item {
         let v = json!({
             "id": id, "name": name, "size": size, "btime": 0, "mtime": 0, "ext": "png",
             "tags": tags, "folders": folders, "isDeleted": deleted, "url": "",

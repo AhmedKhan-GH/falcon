@@ -39,13 +39,20 @@ impl Drop for RemoveLibrary {
 }
 
 fn library_name(path: &Path) -> String {
-    path.file_stem().map_or_else(|| path.display().to_string(), |s| s.to_string_lossy().into_owned())
+    path.file_stem().map_or_else(
+        || path.display().to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }
 
 impl App {
     /// Every library that is open or being read.
     fn open_library_paths(&self) -> Vec<PathBuf> {
-        let mut open: Vec<PathBuf> = self.others.iter(&self.ws).filter_map(|w| w.root.clone()).collect();
+        let mut open: Vec<PathBuf> = self
+            .others
+            .iter(&self.ws)
+            .filter_map(|w| w.root.clone())
+            .collect();
         open.extend(self.loading.as_ref().map(|l| l.path.clone()));
         open
     }
@@ -68,7 +75,13 @@ impl App {
             let _ = tx.send(rule::folder_size(&path, &flag));
             ctx.request_repaint();
         });
-        self.remove_library = Some(RemoveLibrary { path: root.to_path_buf(), name: library_name(root), size: Size::Calculating, rx, stop });
+        self.remove_library = Some(RemoveLibrary {
+            path: root.to_path_buf(),
+            name: library_name(root),
+            size: Size::Calculating,
+            rx,
+            stop,
+        });
     }
 
     fn removal_check(&self, root: &Path) -> Result<(), Refusal> {
@@ -77,11 +90,15 @@ impl App {
 
     /// Draws the question and, on Move to Trash, trashes the folder.
     pub(crate) fn remove_library_dialog(&mut self, ctx: &egui::Context) {
-        let Some(q) = &mut self.remove_library else { return };
+        let Some(q) = &mut self.remove_library else {
+            return;
+        };
         match q.rx.try_recv() {
             Ok(Ok(n)) => q.size = Size::Known(n),
             Ok(Err(_)) => q.size = Size::Unknown,
-            Err(TryRecvError::Disconnected) if matches!(q.size, Size::Calculating) => q.size = Size::Unknown,
+            Err(TryRecvError::Disconnected) if matches!(q.size, Size::Calculating) => {
+                q.size = Size::Unknown
+            }
             Err(_) => {}
         }
         let (path, name) = (q.path.clone(), q.name.clone());
@@ -94,15 +111,33 @@ impl App {
         let mut answer = None;
         let modal = egui::Modal::new(egui::Id::unique("remove-library")).show(ctx, |ui| {
             ui.set_width(380.0);
-            ui.label(RichText::new(trf("Move “{name}” to the Trash?", &[("name", &name)])).size(15.0));
+            ui.label(
+                RichText::new(trf("Move “{name}” to the Trash?", &[("name", &name)])).size(15.0),
+            );
             ui.add_space(4.0);
             ui.label(RichText::new(path.display().to_string()).color(t::p().text_muted));
-            ui.label(RichText::new(trf("Size: {size}", &[("size", &size_line)])).color(t::p().text_muted));
+            ui.label(
+                RichText::new(trf("Size: {size}", &[("size", &size_line)]))
+                    .color(t::p().text_muted),
+            );
             ui.add_space(4.0);
-            ui.label(RichText::new(tr("Everything in the folder goes to the Trash. You can put it back from Finder.")).color(t::p().text_muted));
+            ui.label(
+                RichText::new(tr(
+                    "Everything in the folder goes to the Trash. You can put it back from Finder.",
+                ))
+                .color(t::p().text_muted),
+            );
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(ready, egui::Button::new(RichText::new(tr("Move to Trash")).color(t::p().icon_red))).clicked() {
+                if ui
+                    .add_enabled(
+                        ready,
+                        egui::Button::new(
+                            RichText::new(tr("Move to Trash")).color(t::p().icon_red),
+                        ),
+                    )
+                    .clicked()
+                {
                     answer = Some(true);
                 }
                 if ui.button(tr("Cancel")).clicked() {
@@ -139,7 +174,10 @@ impl App {
                 self.flash(trf("Moved “{name}” to the Trash", &[("name", &name)]));
             }
             Err(TrashError::Refused(r)) => self.flash_error(refusal_text(path, r)),
-            Err(TrashError::Failed(e)) => self.flash_error(trf("Couldn't move “{name}” to the Trash: {error}", &[("name", &name), ("error", &e)])),
+            Err(TrashError::Failed(e)) => self.flash_error(trf(
+                "Couldn't move “{name}” to the Trash: {error}",
+                &[("name", &name), ("error", &e)],
+            )),
         }
     }
 }
@@ -154,7 +192,11 @@ enum Why {
 fn why(r: Refusal) -> Why {
     match r {
         Refusal::Open | Refusal::InsideOpen | Refusal::ContainsOpen => Why::Open,
-        Refusal::Missing | Refusal::Symlink | Refusal::NotDirectory | Refusal::NotLibrary | Refusal::NoMetadata => Why::NotPlain,
+        Refusal::Missing
+        | Refusal::Symlink
+        | Refusal::NotDirectory
+        | Refusal::NotLibrary
+        | Refusal::NoMetadata => Why::NotPlain,
     }
 }
 
@@ -162,8 +204,14 @@ fn why(r: Refusal) -> Why {
 fn refusal_text(path: &Path, r: Refusal) -> String {
     let name = library_name(path);
     match why(r) {
-        Why::Open => trf("“{name}” is open, so it can't be moved to the Trash.", &[("name", &name)]),
-        Why::NotPlain => trf("“{name}” isn't a plain library folder, so it can't be moved to the Trash.", &[("name", &name)]),
+        Why::Open => trf(
+            "“{name}” is open, so it can't be moved to the Trash.",
+            &[("name", &name)],
+        ),
+        Why::NotPlain => trf(
+            "“{name}” isn't a plain library folder, so it can't be moved to the Trash.",
+            &[("name", &name)],
+        ),
     }
 }
 
@@ -174,9 +222,21 @@ mod tests {
     #[test]
     fn every_refusal_gets_one_of_two_sentences() {
         use Refusal::*;
-        for r in [Missing, Symlink, NotDirectory, NotLibrary, NoMetadata, Open, InsideOpen, ContainsOpen] {
+        for r in [
+            Missing,
+            Symlink,
+            NotDirectory,
+            NotLibrary,
+            NoMetadata,
+            Open,
+            InsideOpen,
+            ContainsOpen,
+        ] {
             let text = refusal_text(Path::new("/a/B.library"), r);
-            assert!(text.contains('B') && text.contains("Trash"), "{r:?}: {text}");
+            assert!(
+                text.contains('B') && text.contains("Trash"),
+                "{r:?}: {text}"
+            );
         }
         assert_eq!(why(Refusal::InsideOpen), Why::Open);
         assert_eq!(why(Refusal::NoMetadata), Why::NotPlain);

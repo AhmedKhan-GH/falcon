@@ -44,12 +44,19 @@ impl PageGray {
         if moved {
             self.url = url.map(str::to_owned);
         }
-        GrayWork { script, apply: script || (moved && self.ever) }
+        GrayWork {
+            script,
+            apply: script || (moved && self.ever),
+        }
     }
 }
 
 #[cfg(target_os = "macos")]
-use objc2::{msg_send, rc::{Allocated, Retained}, runtime::{AnyClass, AnyObject}};
+use objc2::{
+    msg_send,
+    rc::{Allocated, Retained},
+    runtime::{AnyClass, AnyObject},
+};
 
 /// Adds the graying script to `view` for documents to come, or removes it.
 ///
@@ -72,7 +79,9 @@ pub unsafe fn set_script(view: &AnyObject, on: bool) {
             let _: () = msg_send![&*scripts, removeAllUserScripts];
             return;
         }
-        let Some(cls) = AnyClass::get(c"WKUserScript") else { return };
+        let Some(cls) = AnyClass::get(c"WKUserScript") else {
+            return;
+        };
         let alloc: Allocated<AnyObject> = msg_send![cls, alloc];
         let source = objc2_foundation::NSString::from_str(gray_script(true));
         let script: Option<Retained<AnyObject>> = msg_send![alloc, initWithSource: &*source, injectionTime: AT_DOCUMENT_START, forMainFrameOnly: true];
@@ -104,9 +113,18 @@ mod tests {
     fn the_page_follows_the_grayscale_flag() {
         let mut g = PageGray::default();
         let (none, script, apply) = (
-            GrayWork { script: false, apply: false },
-            GrayWork { script: true, apply: true },
-            GrayWork { script: false, apply: true },
+            GrayWork {
+                script: false,
+                apply: false,
+            },
+            GrayWork {
+                script: true,
+                apply: true,
+            },
+            GrayWork {
+                script: false,
+                apply: true,
+            },
         );
         // Never gray: no script runs, wherever the page goes.
         assert_eq!(g.step(false, None), none);
@@ -127,7 +145,10 @@ mod tests {
         assert!(gray_script(true).contains("setProperty('filter','grayscale(1)'"));
         assert!(gray_script(false).contains("removeProperty('filter')"));
         for s in [gray_script(true), gray_script(false)] {
-            assert!(!s.contains("url(") && !s.contains("http") && !s.contains("@import"), "{s}");
+            assert!(
+                !s.contains("url(") && !s.contains("http") && !s.contains("@import"),
+                "{s}"
+            );
         }
     }
 }

@@ -5,8 +5,8 @@
 use eframe::egui::{self, Color32, CornerRadius, LayerId, Order, Rect, Stroke, StrokeKind, vec2};
 
 use crate::app::App;
-use crate::locale::tr;
 use crate::drop_pos::{self, Target};
+use crate::locale::tr;
 use crate::theme::{self as t, font};
 
 impl App {
@@ -21,23 +21,42 @@ impl App {
         let sidebar = self.show_sidebar.then_some(self.imports.sidebar).flatten();
         let target = drop_pos::target(drop_pos::at_drop(ctx), sidebar, &self.imports.folder_rows);
         let window = ctx.content_rect();
-        let p = ctx.layer_painter(LayerId::new(Order::Foreground, egui::Id::unique("drop-hint")));
+        let p = ctx.layer_painter(LayerId::new(
+            Order::Foreground,
+            egui::Id::unique("drop-hint"),
+        ));
         let accent = t::p().primary;
         let shade = |r: Rect, text: &str| {
             let r = r.shrink(8.0);
             p.rect_filled(r, CornerRadius::same(10), t::p().main.gamma_multiply(0.85));
-            p.rect_stroke(r, CornerRadius::same(10), Stroke::new(2.0, accent), StrokeKind::Inside);
-            let g = p.layout(text.to_string(), font(14.0), t::p().text, (r.width() - 32.0).max(80.0));
+            p.rect_stroke(
+                r,
+                CornerRadius::same(10),
+                Stroke::new(2.0, accent),
+                StrokeKind::Inside,
+            );
+            let g = p.layout(
+                text.to_string(),
+                font(14.0),
+                t::p().text,
+                (r.width() - 32.0).max(80.0),
+            );
             let at = r.center() - g.size() / 2.0;
             p.galley(at, g, Color32::PLACEHOLDER);
         };
         match target {
             Target::Grid => {
                 let left = sidebar.map_or(window.left(), |s| s.right());
-                let right = if self.show_inspector { window.right() - self.inspector_width } else { window.right() };
+                let right = if self.show_inspector {
+                    window.right() - self.inspector_width
+                } else {
+                    window.right()
+                };
                 let grid = Rect::from_x_y_ranges(left..=right, window.y_range());
                 let text = match &self.ws.scope {
-                    crate::logic::Scope::Folder(_) => tr("Drop files to import them into this folder"),
+                    crate::logic::Scope::Folder(_) => {
+                        tr("Drop files to import them into this folder")
+                    }
                     _ => tr("Drop files to import them"),
                 };
                 shade(grid, text);

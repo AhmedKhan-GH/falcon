@@ -18,10 +18,12 @@ fn cross(a: P2, b: P2, c: P2) -> f64 {
 /// Twice the signed area: positive when counter-clockwise.
 fn signed_area(pts: &[P2], ring: &[usize]) -> f64 {
     let n = ring.len();
-    (0..n).map(|k| {
-        let (a, b) = (pts[ring[k]], pts[ring[(k + 1) % n]]);
-        a[0] * b[1] - b[0] * a[1]
-    }).sum()
+    (0..n)
+        .map(|k| {
+            let (a, b) = (pts[ring[k]], pts[ring[(k + 1) % n]]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum()
 }
 
 /// Whether segments ab and cd cross at a point inside both.
@@ -30,14 +32,19 @@ fn segments_cross(a: P2, b: P2, c: P2, d: P2) -> bool {
     let d2 = cross(a, b, d);
     let d3 = cross(c, d, a);
     let d4 = cross(c, d, b);
-    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
 }
 
 /// Whether the direction from ring vertex `k` towards `q` points into the
 /// polygon (the ring runs counter-clockwise).
 fn locally_inside(pts: &[P2], ring: &[usize], k: usize, q: P2) -> bool {
     let n = ring.len();
-    let (a, b, c) = (pts[ring[(k + n - 1) % n]], pts[ring[k]], pts[ring[(k + 1) % n]]);
+    let (a, b, c) = (
+        pts[ring[(k + n - 1) % n]],
+        pts[ring[k]],
+        pts[ring[(k + 1) % n]],
+    );
     if cross(a, b, c) >= 0.0 {
         // Convex corner: q lies left of both edges.
         cross(b, c, q) >= 0.0 && cross(a, b, q) >= 0.0
@@ -50,13 +57,19 @@ fn locally_inside(pts: &[P2], ring: &[usize], k: usize, q: P2) -> bool {
 /// Splices `hole` (clockwise) into `ring` (counter-clockwise) through a
 /// bridge from the hole's rightmost vertex to a ring vertex it can see.
 fn bridge(pts: &[P2], ring: &mut Vec<usize>, hole: &[usize], others: &[Vec<usize>]) {
-    let (hk, &m) = hole.iter().enumerate().max_by(|a, b| pts[*a.1][0].total_cmp(&pts[*b.1][0])).expect("a hole has vertices");
+    let (hk, &m) = hole
+        .iter()
+        .enumerate()
+        .max_by(|a, b| pts[*a.1][0].total_cmp(&pts[*b.1][0]))
+        .expect("a hole has vertices");
     let pm = pts[m];
     let d2 = |p: P2| (p[0] - pm[0]).powi(2) + (p[1] - pm[1]).powi(2);
     let mut order: Vec<usize> = (0..ring.len()).collect();
     order.sort_by(|&a, &b| d2(pts[ring[a]]).total_cmp(&d2(pts[ring[b]])));
     let blocked = |pp: P2| {
-        let edges = std::iter::once(ring.as_slice()).chain(std::iter::once(hole)).chain(others.iter().map(Vec::as_slice));
+        let edges = std::iter::once(ring.as_slice())
+            .chain(std::iter::once(hole))
+            .chain(others.iter().map(Vec::as_slice));
         for r in edges {
             let n = r.len();
             for e in 0..n {
@@ -68,7 +81,11 @@ fn bridge(pts: &[P2], ring: &mut Vec<usize>, hole: &[usize], others: &[Vec<usize
         }
         false
     };
-    let pos = order.iter().copied().find(|&k| locally_inside(pts, ring, k, pm) && !blocked(pts[ring[k]])).unwrap_or(order[0]);
+    let pos = order
+        .iter()
+        .copied()
+        .find(|&k| locally_inside(pts, ring, k, pm) && !blocked(pts[ring[k]]))
+        .unwrap_or(order[0]);
     let p = ring[pos];
     let mut spliced = Vec::with_capacity(ring.len() + hole.len() + 2);
     spliced.extend_from_slice(&ring[..=pos]);
@@ -103,7 +120,9 @@ pub fn triangulate_2d(outer: &[P2], holes: &[&[P2]]) -> Vec<[usize; 3]> {
     }
     let fan = pts.len() > MAX_POINTS;
     let mut tris = if fan {
-        (1..ring.len() - 1).map(|k| [ring[0], ring[k], ring[k + 1]]).collect()
+        (1..ring.len() - 1)
+            .map(|k| [ring[0], ring[k], ring[k + 1]])
+            .collect()
     } else {
         for h in &mut hole_rings {
             if signed_area(&pts, h) > 0.0 {
@@ -158,7 +177,12 @@ fn clip(pts: &[P2], mut v: Vec<usize>) -> Vec<[usize; 3]> {
         let ear = cr > 0.0
             && !v.iter().any(|&j| {
                 let p = pts[j];
-                p != a && p != b && p != c && cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0
+                p != a
+                    && p != b
+                    && p != c
+                    && cross(a, b, p) >= 0.0
+                    && cross(b, c, p) >= 0.0
+                    && cross(c, a, p) >= 0.0
             });
         if ear || misses > n {
             // No ear in a whole lap means the ring self-intersects; cutting
@@ -197,7 +221,9 @@ pub fn triangulate_3d(outer: &[P3], holes: &[&[P3]]) -> Vec<[usize; 3]> {
         return vec![[0, 1, 2]];
     }
     let n = newell(outer);
-    let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(2);
+    let k = (0..3)
+        .max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs()))
+        .unwrap_or(2);
     // The other two axes in cyclic order keep the loop's turning sense.
     let (u, w) = ((k + 1) % 3, (k + 2) % 3);
     let flat = |l: &[P3]| l.iter().map(|p| [p[u], p[w]]).collect::<Vec<P2>>();
@@ -221,7 +247,9 @@ mod tests {
 
     /// The triangles' total signed area (counter-clockwise positive).
     fn area(pts: &[P2], tris: &[[usize; 3]]) -> f64 {
-        tris.iter().map(|t| cross(pts[t[0]], pts[t[1]], pts[t[2]]) / 2.0).sum()
+        tris.iter()
+            .map(|t| cross(pts[t[0]], pts[t[1]], pts[t[2]]) / 2.0)
+            .sum()
     }
 
     /// Checks the area covered and the winding; at most `max_tris`
@@ -230,7 +258,11 @@ mod tests {
         let tris = triangulate_2d(outer, holes);
         let pts = all_pts(outer, holes);
         assert!(tris.len() <= max_tris, "{tris:?}");
-        assert!((area(&pts, &tris) - want_area).abs() < 1e-9, "area {} want {want_area}", area(&pts, &tris));
+        assert!(
+            (area(&pts, &tris) - want_area).abs() < 1e-9,
+            "area {} want {want_area}",
+            area(&pts, &tris)
+        );
         // Every triangle turns the same way as the outer loop.
         let sign = want_area.signum();
         for t in &tris {
@@ -240,7 +272,14 @@ mod tests {
 
     #[test]
     fn concave_l_shape() {
-        let l = [[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0], [1.0, 2.0], [0.0, 2.0]];
+        let l = [
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [2.0, 1.0],
+            [1.0, 1.0],
+            [1.0, 2.0],
+            [0.0, 2.0],
+        ];
         check(&l, &[], 3.0, 4);
         // Clockwise input gives clockwise triangles.
         let mut cw = l;
@@ -251,7 +290,20 @@ mod tests {
     #[test]
     fn concave_comb_and_star() {
         // A comb with three teeth.
-        let comb = [[0.0, 0.0], [5.0, 0.0], [5.0, 3.0], [4.0, 3.0], [4.0, 1.0], [3.0, 1.0], [3.0, 3.0], [2.0, 3.0], [2.0, 1.0], [1.0, 1.0], [1.0, 3.0], [0.0, 3.0]];
+        let comb = [
+            [0.0, 0.0],
+            [5.0, 0.0],
+            [5.0, 3.0],
+            [4.0, 3.0],
+            [4.0, 1.0],
+            [3.0, 1.0],
+            [3.0, 3.0],
+            [2.0, 3.0],
+            [2.0, 1.0],
+            [1.0, 1.0],
+            [1.0, 3.0],
+            [0.0, 3.0],
+        ];
         check(&comb, &[], 5.0 + 3.0 * 2.0, 10);
         // A five-pointed star: ten corners, half of them reflex.
         let star: Vec<P2> = (0..10)
@@ -277,7 +329,16 @@ mod tests {
         let h2 = [[3.0, 3.5], [3.5, 3.5], [3.5, 3.0], [3.0, 3.0]];
         check(&outer, &[&hole, &h2], 16.0 - 1.0 - 0.25, 14);
         // A hole in a concave outline.
-        let u = [[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [4.0, 4.0], [4.0, 2.0], [2.0, 2.0], [2.0, 4.0], [0.0, 4.0]];
+        let u = [
+            [0.0, 0.0],
+            [6.0, 0.0],
+            [6.0, 4.0],
+            [4.0, 4.0],
+            [4.0, 2.0],
+            [2.0, 2.0],
+            [2.0, 4.0],
+            [0.0, 4.0],
+        ];
         let h = [[0.5, 0.5], [5.5, 0.5], [5.5, 1.5], [0.5, 1.5]];
         check(&u, &[&h], 24.0 - 4.0 - 5.0, 12);
     }
@@ -285,7 +346,15 @@ mod tests {
     #[test]
     fn collinear_and_degenerate_input() {
         // A square with extra points along its sides.
-        let sq = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [2.0, 2.0], [1.0, 2.0], [0.0, 2.0], [0.0, 1.0]];
+        let sq = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [2.0, 0.0],
+            [2.0, 2.0],
+            [1.0, 2.0],
+            [0.0, 2.0],
+            [0.0, 1.0],
+        ];
         let tris = triangulate_2d(&sq, &[]);
         assert!((area(&sq, &tris) - 4.0).abs() < 1e-9);
         // A line has no area and no triangles.
@@ -296,7 +365,14 @@ mod tests {
         let bow = [[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]];
         assert!(triangulate_2d(&bow, &[]).len() <= 2);
         // Repeated points.
-        let rep = [[0.0, 0.0], [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [1.0, 1.0], [0.0, 1.0]];
+        let rep = [
+            [0.0, 0.0],
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+        ];
         let tris = triangulate_2d(&rep, &[]);
         assert!((area(&rep, &tris) - 1.0).abs() < 1e-9);
     }
@@ -304,30 +380,50 @@ mod tests {
     #[test]
     fn faces_in_3d_keep_their_winding() {
         // An L in the XZ plane (a wall), wound so its normal is −Y.
-        let l: Vec<P3> = [[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0], [1.0, 2.0], [0.0, 2.0]].iter().map(|p| [p[0], 5.0, p[1]]).collect();
+        let l: Vec<P3> = [
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [2.0, 1.0],
+            [1.0, 1.0],
+            [1.0, 2.0],
+            [0.0, 2.0],
+        ]
+        .iter()
+        .map(|p| [p[0], 5.0, p[1]])
+        .collect();
         let n = newell(&l);
         assert!(n[1] < 0.0);
         let tris = triangulate_3d(&l, &[]);
         assert_eq!(tris.len(), 4);
         for t in &tris {
             let [a, b, c] = t.map(|i| l[i]);
-            let tn = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
+            let tn = [
+                (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+                (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+                (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+            ];
             assert!(tn[0] * n[0] + tn[1] * n[1] + tn[2] * n[2] > 0.0);
         }
         // With a hole, in a tilted plane.
         let tilt = |p: P2| [p[0], p[1], 0.5 * p[0]];
-        let outer: Vec<P3> = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]].map(tilt).to_vec();
-        let hole: Vec<P3> = [[1.0, 1.0], [1.0, 2.0], [2.0, 2.0], [2.0, 1.0]].map(tilt).to_vec();
+        let outer: Vec<P3> = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]
+            .map(tilt)
+            .to_vec();
+        let hole: Vec<P3> = [[1.0, 1.0], [1.0, 2.0], [2.0, 2.0], [2.0, 1.0]]
+            .map(tilt)
+            .to_vec();
         assert_eq!(triangulate_3d(&outer, &[&hole]).len(), 8);
     }
 
     #[test]
     fn huge_faces_fall_back_to_a_fan() {
         let n = MAX_POINTS + 10;
-        let ring: Vec<P2> = (0..n).map(|k| {
-            let a = std::f64::consts::TAU * k as f64 / n as f64;
-            [a.cos(), a.sin()]
-        }).collect();
+        let ring: Vec<P2> = (0..n)
+            .map(|k| {
+                let a = std::f64::consts::TAU * k as f64 / n as f64;
+                [a.cos(), a.sin()]
+            })
+            .collect();
         assert_eq!(triangulate_2d(&ring, &[]).len(), n - 2);
     }
 }

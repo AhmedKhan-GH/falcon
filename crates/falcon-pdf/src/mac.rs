@@ -22,20 +22,28 @@
 use std::path::{Path, PathBuf};
 
 use objc2::AnyThread;
-use objc2::runtime::AnyObject;
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::AnyObject;
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImageAlphaInfo, CGImageByteOrderInfo, CGInterpolationQuality, CGPDFDocument};
+use objc2_core_graphics::{
+    CGBitmapContextCreate, CGColorSpace, CGContext, CGImageAlphaInfo, CGImageByteOrderInfo,
+    CGInterpolationQuality, CGPDFDocument,
+};
 use objc2_foundation::{NSArray, NSData, NSDate, NSPoint, NSString, NSStringCompareOptions, NSURL};
 use objc2_pdf_kit::{
-    PDFActionGoTo, PDFActionURL, PDFDestination, PDFDisplayBox, PDFDocument, PDFDocumentAttribute, PDFDocumentAuthorAttribute,
-    PDFDocumentCreationDateAttribute, PDFDocumentCreatorAttribute, PDFDocumentKeywordsAttribute, PDFDocumentModificationDateAttribute,
-    PDFDocumentProducerAttribute, PDFDocumentSubjectAttribute, PDFDocumentTitleAttribute, PDFOutline, PDFPage, PDFSelection,
+    PDFActionGoTo, PDFActionURL, PDFDestination, PDFDisplayBox, PDFDocument, PDFDocumentAttribute,
+    PDFDocumentAuthorAttribute, PDFDocumentCreationDateAttribute, PDFDocumentCreatorAttribute,
+    PDFDocumentKeywordsAttribute, PDFDocumentModificationDateAttribute,
+    PDFDocumentProducerAttribute, PDFDocumentSubjectAttribute, PDFDocumentTitleAttribute,
+    PDFOutline, PDFPage, PDFSelection,
 };
 
 use crate::geom::{self, PageGeom};
 use crate::ocg::Patcher;
-use crate::{Attachment, Bitmap, Error, Hit, Info, Layer, LayerNode, Link, LinkTarget, NEEDS_PASSWORD, OutlineEntry, Rect, Result, SearchOptions, Selection, WRONG_PASSWORD, render_size};
+use crate::{
+    Attachment, Bitmap, Error, Hit, Info, Layer, LayerNode, Link, LinkTarget, NEEDS_PASSWORD,
+    OutlineEntry, Rect, Result, SearchOptions, Selection, WRONG_PASSWORD, render_size,
+};
 
 /// Search stops collecting after this many matches.
 const MAX_HITS: usize = 10_000;
@@ -46,7 +54,10 @@ fn err(msg: impl Into<String>) -> Error {
 
 /// Runs `f` on a document's catalog dictionary and its Core Graphics
 /// document, if it has them.
-fn catalog_of<T>(doc: &PDFDocument, f: impl FnOnce(catalog::Dict, &CGPDFDocument) -> T) -> Option<T> {
+fn catalog_of<T>(
+    doc: &PDFDocument,
+    f: impl FnOnce(catalog::Dict, &CGPDFDocument) -> T,
+) -> Option<T> {
     // SAFETY: owned; one thread. The CGPDFDocument is retained for the
     // whole call, so the catalog and every object reached from it live
     // at least as long.
@@ -83,14 +94,19 @@ impl Document {
         if !path.is_file() {
             return Err(err(format!("no file at {}", path.display())));
         }
-        let path_text = path.to_str().ok_or_else(|| err("the path is not valid UTF-8"))?;
+        let path_text = path
+            .to_str()
+            .ok_or_else(|| err("the path is not valid UTF-8"))?;
         autoreleasepool(|_| {
             let url = NSURL::fileURLWithPath(&NSString::from_str(path_text));
             // SAFETY: owned; one thread (the result stays in this `Document`).
-            let doc = unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &url) }.ok_or_else(|| err("not a PDF this system can read"))?;
+            let doc = unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &url) }
+                .ok_or_else(|| err("not a PDF this system can read"))?;
             // SAFETY: owned; one thread.
             if unsafe { doc.isLocked() } {
-                let Some(pw) = password else { return Err(err(NEEDS_PASSWORD)) };
+                let Some(pw) = password else {
+                    return Err(err(NEEDS_PASSWORD));
+                };
                 // SAFETY: owned; one thread.
                 if !unsafe { doc.unlockWithPassword(&NSString::from_str(pw)) } {
                     return Err(err(WRONG_PASSWORD));
@@ -98,7 +114,14 @@ impl Document {
             }
             // SAFETY: owned; one thread.
             let count = unsafe { doc.pageCount() };
-            Ok(Document { doc, count, path: path.to_path_buf(), password: password.map(str::to_string), switched: None, patcher: None })
+            Ok(Document {
+                doc,
+                count,
+                path: path.to_path_buf(),
+                password: password.map(str::to_string),
+                switched: None,
+                patcher: None,
+            })
         })
     }
 
@@ -128,7 +151,11 @@ impl Document {
             let get = |key: &PDFDocumentAttribute| attrs.as_ref().and_then(|a| a.objectForKey(key));
             // SAFETY: the attribute keys are framework constants set at load time.
             let text = |key: &PDFDocumentAttribute| get(key).and_then(|v| text_of(&v));
-            let date = |key: &PDFDocumentAttribute| get(key).and_then(|v| v.downcast::<NSDate>().ok()).map(|d| d.timeIntervalSince1970());
+            let date = |key: &PDFDocumentAttribute| {
+                get(key)
+                    .and_then(|v| v.downcast::<NSDate>().ok())
+                    .map(|d| d.timeIntervalSince1970())
+            };
             unsafe {
                 Info {
                     title: text(PDFDocumentTitleAttribute),
@@ -139,7 +166,10 @@ impl Document {
                     producer: text(PDFDocumentProducerAttribute),
                     created: date(PDFDocumentCreationDateAttribute),
                     modified: date(PDFDocumentModificationDateAttribute),
-                    version: (self.doc.majorVersion() as i64, self.doc.minorVersion() as i64),
+                    version: (
+                        self.doc.majorVersion() as i64,
+                        self.doc.minorVersion() as i64,
+                    ),
                     pages: self.count,
                     encrypted: self.doc.isEncrypted(),
                 }
@@ -152,12 +182,15 @@ impl Document {
             return Err(err(format!("no page {}", i + 1)));
         }
         // SAFETY: owned, plain (index checked above); one thread.
-        unsafe { self.doc.pageAtIndex(i) }.ok_or_else(|| err(format!("page {} can't be read", i + 1)))
+        unsafe { self.doc.pageAtIndex(i) }
+            .ok_or_else(|| err(format!("page {} can't be read", i + 1)))
     }
 
     /// Page `i` of the copy showing the chosen layers, else of the document.
     fn drawn_page(&self, i: usize) -> Result<Retained<PDFPage>> {
-        let Some(doc) = &self.switched else { return self.page(i) };
+        let Some(doc) = &self.switched else {
+            return self.page(i);
+        };
         if i >= self.count {
             return Err(err(format!("no page {}", i + 1)));
         }
@@ -169,7 +202,13 @@ impl Document {
     fn geom(page: &PDFPage) -> PageGeom {
         // SAFETY: owned, plain; one thread.
         let (b, rot) = unsafe { (page.boundsForBox(PDFDisplayBox::CropBox), page.rotation()) };
-        PageGeom { x0: b.origin.x, y0: b.origin.y, w: b.size.width.abs(), h: b.size.height.abs(), turns: geom::turns(rot as i64) }
+        PageGeom {
+            x0: b.origin.x,
+            y0: b.origin.y,
+            w: b.size.width.abs(),
+            h: b.size.height.abs(),
+            turns: geom::turns(rot as i64),
+        }
     }
 
     /// Page `i`'s size in points as shown (after its rotation).
@@ -179,15 +218,29 @@ impl Document {
 
     /// Every page's size, in order (one call for the viewer's layout).
     pub fn page_sizes(&self) -> Vec<(f64, f64)> {
-        (0..self.count).map(|i| self.page_size(i).unwrap_or((612.0, 792.0))).collect()
+        (0..self.count)
+            .map(|i| self.page_size(i).unwrap_or((612.0, 792.0)))
+            .collect()
     }
 
     /// Draws page `i` at `scale` pixels per point on white, turned as the
     /// page asks, shrunk so neither side exceeds `max_px`.
     pub fn render(&self, i: usize, scale: f64, max_px: usize) -> Result<Bitmap> {
-        let size = self.page_size(i).ok_or_else(|| err(format!("no page {}", i + 1)))?;
+        let size = self
+            .page_size(i)
+            .ok_or_else(|| err(format!("no page {}", i + 1)))?;
         let (w, h) = render_size(size, scale, max_px.max(1));
-        self.render_part(i, Rect { x: 0.0, y: 0.0, w: size.0, h: size.1 }, w, h)
+        self.render_part(
+            i,
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                w: size.0,
+                h: size.1,
+            },
+            w,
+            h,
+        )
     }
 
     /// Draws the part `part` of page `i` (display points, so the crop box
@@ -205,10 +258,16 @@ impl Document {
             // SAFETY: `rgba` is `w * h * 4` bytes and outlives the context,
             // which is dropped before `rgba` is moved; 8 bits per component
             // with `w * 4` bytes per row matches that buffer exactly.
-            let ctx = unsafe { CGBitmapContextCreate(rgba.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info) }.ok_or_else(|| err("no bitmap context"))?;
+            let ctx = unsafe {
+                CGBitmapContextCreate(rgba.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info)
+            }
+            .ok_or_else(|| err("no bitmap context"))?;
             let c = Some(&*ctx);
             CGContext::set_rgb_fill_color(c, 1.0, 1.0, 1.0, 1.0);
-            CGContext::fill_rect(c, CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)));
+            CGContext::fill_rect(
+                c,
+                CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)),
+            );
             CGContext::set_interpolation_quality(c, CGInterpolationQuality::High);
             if part.w > 0.0 && part.h > 0.0 {
                 CGContext::scale_ctm(c, w as f64 / part.w, h as f64 / part.h);
@@ -227,13 +286,19 @@ impl Document {
             for px in rgba.as_chunks_mut::<4>().0 {
                 px[3] = 255;
             }
-            Ok(Bitmap { width: w, height: h, rgba })
+            Ok(Bitmap {
+                width: w,
+                height: h,
+                rgba,
+            })
         })
     }
 
     /// A small picture of page `i` whose longer side is `max_px`.
     pub fn thumbnail(&self, i: usize, max_px: usize) -> Result<Bitmap> {
-        let size = self.page_size(i).ok_or_else(|| err(format!("no page {}", i + 1)))?;
+        let size = self
+            .page_size(i)
+            .ok_or_else(|| err(format!("no page {}", i + 1)))?;
         let longest = size.0.max(size.1).max(1.0);
         self.render(i, max_px as f64 / longest, max_px)
     }
@@ -241,9 +306,13 @@ impl Document {
     /// The text of page `i` (empty for a page without a text layer).
     pub fn text(&self, i: usize) -> String {
         autoreleasepool(|_| {
-            let Ok(page) = self.page(i) else { return String::new() };
+            let Ok(page) = self.page(i) else {
+                return String::new();
+            };
             // SAFETY: owned; one thread.
-            unsafe { page.string() }.map(|s| s.to_string()).unwrap_or_default()
+            unsafe { page.string() }
+                .map(|s| s.to_string())
+                .unwrap_or_default()
         })
     }
 
@@ -262,9 +331,13 @@ impl Document {
                 flags |= NSStringCompareOptions::CaseInsensitiveSearch;
             }
             // Each page's text as PDFKit counts it, for the whole-word test.
-            let mut texts: std::collections::HashMap<usize, Vec<u16>> = std::collections::HashMap::new();
+            let mut texts: std::collections::HashMap<usize, Vec<u16>> =
+                std::collections::HashMap::new();
             // SAFETY: owned, plain; one thread.
-            let found = unsafe { self.doc.findString_withOptions(&NSString::from_str(text), flags) };
+            let found = unsafe {
+                self.doc
+                    .findString_withOptions(&NSString::from_str(text), flags)
+            };
             let mut hits = Vec::new();
             for sel in found.iter().take(MAX_HITS) {
                 // SAFETY: owned; one thread.
@@ -278,12 +351,19 @@ impl Document {
                     if options.whole_words {
                         // SAFETY: owned, plain; one thread; the page is one of the selection's.
                         let range = unsafe { sel.rangeAtIndex_onPage(0, &page) };
-                        let text = texts.entry(index).or_insert_with(|| unsafe { page.string() }.map(|s| s.to_string().encode_utf16().collect()).unwrap_or_default());
+                        let text = texts.entry(index).or_insert_with(|| {
+                            unsafe { page.string() }
+                                .map(|s| s.to_string().encode_utf16().collect())
+                                .unwrap_or_default()
+                        });
                         if !crate::is_whole_word(text, range.location, range.length) {
                             continue;
                         }
                     }
-                    hits.push(Hit { page: index, rects: line_rects(&sel, &page) });
+                    hits.push(Hit {
+                        page: index,
+                        rects: line_rects(&sel, &page),
+                    });
                 }
             }
             hits
@@ -294,16 +374,26 @@ impl Document {
     /// `from` to `to` selects it) and the rectangles to highlight.
     pub fn selection(&self, page: usize, from: (f64, f64), to: (f64, f64)) -> Selection {
         autoreleasepool(|_| {
-            let Ok(p) = self.page(page) else { return Selection::default() };
+            let Ok(p) = self.page(page) else {
+                return Selection::default();
+            };
             let g = Self::geom(&p);
             let (a, b) = (g.to_page(from.0, from.1), g.to_page(to.0, to.1));
             // SAFETY: owned, plain; one thread.
-            let Some(sel) = (unsafe { p.selectionFromPoint_toPoint(NSPoint::new(a.0, a.1), NSPoint::new(b.0, b.1)) }) else {
+            let Some(sel) = (unsafe {
+                p.selectionFromPoint_toPoint(NSPoint::new(a.0, a.1), NSPoint::new(b.0, b.1))
+            }) else {
                 return Selection::default();
             };
             // SAFETY: owned; one thread.
-            let text = unsafe { sel.string() }.map(|s| s.to_string()).unwrap_or_default();
-            let rects = if text.is_empty() { Vec::new() } else { line_rects(&sel, &p) };
+            let text = unsafe { sel.string() }
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            let rects = if text.is_empty() {
+                Vec::new()
+            } else {
+                line_rects(&sel, &p)
+            };
             Selection { text, rects }
         })
     }
@@ -325,29 +415,48 @@ impl Document {
     /// no API for them, so this reads the document's objects through Core
     /// Graphics (`documentRef`).
     pub fn attachments(&self) -> Vec<Attachment> {
-        autoreleasepool(|_| self.with_catalog(|cat, doc| catalog::embedded(cat, doc).into_iter().map(|(a, _)| a).collect()).unwrap_or_default())
+        autoreleasepool(|_| {
+            self.with_catalog(|cat, doc| {
+                catalog::embedded(cat, doc)
+                    .into_iter()
+                    .map(|(a, _)| a)
+                    .collect()
+            })
+            .unwrap_or_default()
+        })
     }
 
     /// The bytes of attachment `i` of [`Document::attachments`].
     pub fn attachment_data(&self, i: usize) -> Result<Vec<u8>> {
         autoreleasepool(|_| {
-            self.with_catalog(|cat, doc| catalog::embedded(cat, doc).into_iter().nth(i).and_then(|(_, stream)| catalog::stream_bytes(stream)))
-                .flatten()
-                .ok_or_else(|| err("the attachment can't be read"))
+            self.with_catalog(|cat, doc| {
+                catalog::embedded(cat, doc)
+                    .into_iter()
+                    .nth(i)
+                    .and_then(|(_, stream)| catalog::stream_bytes(stream))
+            })
+            .flatten()
+            .ok_or_else(|| err("the attachment can't be read"))
         })
     }
 
     /// The optional content groups ("layers") and whether the default
     /// configuration shows each.
     pub fn layers(&self) -> Vec<Layer> {
-        autoreleasepool(|_| self.with_catalog(|cat, _| catalog::layers(cat)).unwrap_or_default())
+        autoreleasepool(|_| {
+            self.with_catalog(|cat, _| catalog::layers(cat))
+                .unwrap_or_default()
+        })
     }
 
     /// The layers list as a tree, from the default configuration's
     /// `/Order` (see [`crate::layer_tree`]); `None` when it has none, and
     /// the list is then flat. Indices are those of [`Document::layers`].
     pub fn layer_tree(&self) -> Option<Vec<LayerNode>> {
-        autoreleasepool(|_| self.with_catalog(|cat, _| catalog::layer_tree(cat)).flatten())
+        autoreleasepool(|_| {
+            self.with_catalog(|cat, _| catalog::layer_tree(cat))
+                .flatten()
+        })
     }
 
     /// Chooses which layers [`Document::render`] and [`Document::thumbnail`]
@@ -372,20 +481,31 @@ impl Document {
             }
             self.patcher = Some(patcher);
         }
-        let tail = self.patcher.as_ref().map(|p| p.update(visible, bytes.len())).unwrap_or_default();
+        let tail = self
+            .patcher
+            .as_ref()
+            .map(|p| p.update(visible, bytes.len()))
+            .unwrap_or_default();
         bytes.extend_from_slice(&tail);
         autoreleasepool(|_| {
             let data = NSData::with_bytes(&bytes);
             // SAFETY: owned; one thread (the copy stays in this `Document`).
-            let copy = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &data) }.ok_or_else(|| err("the PDF's layers can't be switched"))?;
+            let copy = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &data) }
+                .ok_or_else(|| err("the PDF's layers can't be switched"))?;
             // SAFETY: owned; one thread.
-            if unsafe { copy.isLocked() } && !self.password.as_deref().is_some_and(|pw| unsafe { copy.unlockWithPassword(&NSString::from_str(pw)) }) {
+            if unsafe { copy.isLocked() }
+                && !self
+                    .password
+                    .as_deref()
+                    .is_some_and(|pw| unsafe { copy.unlockWithPassword(&NSString::from_str(pw)) })
+            {
                 return Err(err("the PDF's layers can't be switched"));
             }
             // SAFETY: owned; one thread.
             let same_pages = unsafe { copy.pageCount() } == self.count;
             // The engine must read back the configuration just written.
-            let took = catalog_of(&copy, |cat, _| catalog::layers(cat)).is_some_and(|l| l.iter().map(|l| l.visible).eq(visible.iter().copied()));
+            let took = catalog_of(&copy, |cat, _| catalog::layers(cat))
+                .is_some_and(|l| l.iter().map(|l| l.visible).eq(visible.iter().copied()));
             if !same_pages || !took {
                 return Err(err("the PDF's layers can't be switched"));
             }
@@ -404,7 +524,9 @@ impl Document {
     /// of this document or a URL). Links to other files are left out.
     pub fn links(&self, i: usize) -> Vec<Link> {
         autoreleasepool(|_| {
-            let Ok(page) = self.page(i) else { return Vec::new() };
+            let Ok(page) = self.page(i) else {
+                return Vec::new();
+            };
             let g = Self::geom(&page);
             let mut out = Vec::new();
             // SAFETY: owned; one thread.
@@ -412,22 +534,44 @@ impl Document {
             for a in annotations.iter() {
                 // SAFETY: owned; one thread.
                 let (kind, b) = unsafe { (a.r#type(), a.bounds()) };
-                if kind.is_none_or(|k| k.to_string() != "Link") || b.size.width <= 0.0 || b.size.height <= 0.0 {
+                if kind.is_none_or(|k| k.to_string() != "Link")
+                    || b.size.width <= 0.0
+                    || b.size.height <= 0.0
+                {
                     continue;
                 }
                 // The annotation's own URL or destination, else its action's.
                 // SAFETY: owned; one thread.
                 let (url, dest, action) = unsafe { (a.URL(), a.destination(), a.action()) };
-                let url = url.or_else(|| action.clone().and_then(|act| act.downcast::<PDFActionURL>().ok()).and_then(|u| unsafe { u.URL() }));
+                let url = url.or_else(|| {
+                    action
+                        .clone()
+                        .and_then(|act| act.downcast::<PDFActionURL>().ok())
+                        .and_then(|u| unsafe { u.URL() })
+                });
                 // SAFETY: owned; one thread.
-                let dest = dest.or_else(|| action.and_then(|act| act.downcast::<PDFActionGoTo>().ok()).map(|go| unsafe { go.destination() }));
-                let target = if let Some(text) = url.and_then(|u| u.absoluteString()).map(|s| s.to_string()) {
+                let dest = dest.or_else(|| {
+                    action
+                        .and_then(|act| act.downcast::<PDFActionGoTo>().ok())
+                        .map(|go| unsafe { go.destination() })
+                });
+                let target = if let Some(text) =
+                    url.and_then(|u| u.absoluteString()).map(|s| s.to_string())
+                {
                     Some(LinkTarget::Url(text))
                 } else {
                     dest.and_then(|d| self.destination(&d))
                 };
                 if let Some(target) = target {
-                    out.push(Link { rect: g.rect_to_display(b.origin.x, b.origin.y, b.size.width, b.size.height), target });
+                    out.push(Link {
+                        rect: g.rect_to_display(
+                            b.origin.x,
+                            b.origin.y,
+                            b.size.width,
+                            b.size.height,
+                        ),
+                        target,
+                    });
                 }
             }
             out
@@ -444,7 +588,8 @@ impl Document {
         }
         // PDFKit marks an unspecified coordinate with a huge value.
         let known = |v: f64| v.is_finite() && v.abs() < 1e7;
-        let point = (known(point.x) && known(point.y)).then(|| Self::geom(&page).to_display(point.x, point.y));
+        let point = (known(point.x) && known(point.y))
+            .then(|| Self::geom(&page).to_display(point.x, point.y));
         Some(LinkTarget::Page { page: index, point })
     }
 
@@ -456,9 +601,15 @@ impl Document {
         // SAFETY: owned, plain (child index below numberOfChildren); one thread.
         unsafe {
             for n in 0..node.numberOfChildren() {
-                let Some(child) = node.childAtIndex(n) else { continue };
+                let Some(child) = node.childAtIndex(n) else {
+                    continue;
+                };
                 let title = child.label().map(|s| s.to_string()).unwrap_or_default();
-                let page = child.destination().and_then(|d| d.page()).map(|p| self.doc.indexForPage(&p)).filter(|&i| i < self.count);
+                let page = child
+                    .destination()
+                    .and_then(|d| d.page())
+                    .map(|p| self.doc.indexForPage(&p))
+                    .filter(|&i| i < self.count);
                 out.push(OutlineEntry { title, depth, page });
                 self.walk(&child, depth + 1, out);
             }
@@ -469,7 +620,11 @@ impl Document {
 /// Opens the PDF at `path` as [`print`] prints it: showing `layers` (one
 /// flag per entry of [`Document::layers`]) when given. The file on disk is
 /// not changed.
-pub fn open_for_print(path: &Path, password: Option<&str>, layers: Option<&[bool]>) -> Result<Document> {
+pub fn open_for_print(
+    path: &Path,
+    password: Option<&str>,
+    layers: Option<&[bool]>,
+) -> Result<Document> {
     let mut doc = Document::open_with_password(path, password)?;
     if let Some(visible) = layers {
         doc.set_layers(visible)?;
@@ -486,8 +641,14 @@ pub fn open_for_print(path: &Path, password: Option<&str>, layers: Option<&[bool
 /// it. Returns whether it printed (false if cancelled). Fails off the main
 /// thread, for an unreadable file, when the layers can't be switched, or
 /// when the PDF forbids printing.
-pub fn print(path: &Path, password: Option<&str>, title: &str, layers: Option<&[bool]>) -> Result<bool> {
-    let mtm = objc2::MainThreadMarker::new().ok_or_else(|| err("printing needs the main thread"))?;
+pub fn print(
+    path: &Path,
+    password: Option<&str>,
+    title: &str,
+    layers: Option<&[bool]>,
+) -> Result<bool> {
+    let mtm =
+        objc2::MainThreadMarker::new().ok_or_else(|| err("printing needs the main thread"))?;
     let doc = open_for_print(path, password, layers)?;
     autoreleasepool(|_| {
         // SAFETY: owned; this (main) thread opened the document just now.
@@ -496,8 +657,18 @@ pub fn print(path: &Path, password: Option<&str>, title: &str, layers: Option<&[
         }
         let info = objc2_app_kit::NSPrintInfo::sharedPrintInfo();
         // SAFETY: owned, plain; main thread (`mtm`).
-        let op = unsafe { doc.switched.as_ref().unwrap_or(&doc.doc).printOperationForPrintInfo_scalingMode_autoRotate(Some(&info), objc2_pdf_kit::PDFPrintScalingMode::PageScaleDownToFit, true, mtm) }
-            .ok_or_else(|| err("PDFKit made no print job"))?;
+        let op = unsafe {
+            doc.switched
+                .as_ref()
+                .unwrap_or(&doc.doc)
+                .printOperationForPrintInfo_scalingMode_autoRotate(
+                    Some(&info),
+                    objc2_pdf_kit::PDFPrintScalingMode::PageScaleDownToFit,
+                    true,
+                    mtm,
+                )
+        }
+        .ok_or_else(|| err("PDFKit made no print job"))?;
         op.setJobTitle(Some(&NSString::from_str(title)));
         op.setShowsPrintPanel(true);
         op.setShowsProgressPanel(true);
@@ -512,7 +683,10 @@ fn text_of(v: &AnyObject) -> Option<String> {
         s.to_string()
     } else {
         let list = v.downcast_ref::<NSArray>()?;
-        list.iter().filter_map(|x| x.downcast_ref::<NSString>().map(|s| s.to_string())).collect::<Vec<_>>().join(", ")
+        list.iter()
+            .filter_map(|x| x.downcast_ref::<NSString>().map(|s| s.to_string()))
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let s = s.trim().to_string();
     (!s.is_empty()).then_some(s)
@@ -556,11 +730,19 @@ mod tests {
             out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", k + 1).as_bytes());
         }
         let xref = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
         for o in offsets {
             out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
         }
-        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R /Info 4 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R /Info 4 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
         std::fs::write(path, out).unwrap();
     }
 
@@ -582,7 +764,10 @@ mod tests {
             unsafe {
                 let doc = PDFDocument::initWithURL(PDFDocument::alloc(), &url).unwrap();
                 let (user, owner) = (NSString::from_str("secret"), NSString::from_str("owner"));
-                let keys = [PDFDocumentUserPasswordOption, PDFDocumentOwnerPasswordOption];
+                let keys = [
+                    PDFDocumentUserPasswordOption,
+                    PDFDocumentOwnerPasswordOption,
+                ];
                 let options = NSDictionary::from_slices(&keys, &[user.as_ref(), owner.as_ref()]);
                 let out = NSURL::fileURLWithPath(&NSString::from_str(locked.to_str().unwrap()));
                 assert!(doc.writeToURL_withOptions(&out, Some(&options)));
@@ -591,7 +776,9 @@ mod tests {
         let e = Document::open(&locked).err().unwrap();
         assert_eq!(e.0, NEEDS_PASSWORD);
         assert!(e.needs_password());
-        let e = Document::open_with_password(&locked, Some("nope")).err().unwrap();
+        let e = Document::open_with_password(&locked, Some("nope"))
+            .err()
+            .unwrap();
         assert_eq!(e.0, WRONG_PASSWORD);
         assert!(e.needs_password());
         let doc = Document::open_with_password(&locked, Some("secret")).unwrap();
@@ -624,8 +811,9 @@ mod catalog {
     use std::ptr::{self, NonNull};
 
     use objc2_core_graphics::{
-        CGPDFArray, CGPDFArrayRef, CGPDFDataFormat, CGPDFDictionary, CGPDFDictionaryRef, CGPDFDocument, CGPDFInteger, CGPDFPage, CGPDFStream,
-        CGPDFStreamRef, CGPDFString, CGPDFStringRef,
+        CGPDFArray, CGPDFArrayRef, CGPDFDataFormat, CGPDFDictionary, CGPDFDictionaryRef,
+        CGPDFDocument, CGPDFInteger, CGPDFPage, CGPDFStream, CGPDFStreamRef, CGPDFString,
+        CGPDFStringRef,
     };
 
     use crate::{Attachment, Layer, LayerNode, OrderItem, layer_tree as build_tree};
@@ -643,7 +831,8 @@ mod catalog {
         let mut out: Dict = ptr::null_mut();
         // SAFETY: `d` is a live dictionary (see the module notes); `out` is
         // a local the call writes.
-        (unsafe { CGPDFDictionary::dictionary(d, key(k), &mut out) } && !out.is_null()).then_some(out)
+        (unsafe { CGPDFDictionary::dictionary(d, key(k), &mut out) } && !out.is_null())
+            .then_some(out)
     }
 
     fn array(d: Dict, k: &CStr) -> Option<CGPDFArrayRef> {
@@ -668,18 +857,29 @@ mod catalog {
         let mut out: *const std::ffi::c_char = ptr::null();
         // SAFETY: as `dict`; a name is a NUL-terminated string owned by the
         // document.
-        (unsafe { CGPDFDictionary::name(d, key(k), &mut out) } && !out.is_null()).then(|| unsafe { CStr::from_ptr(out) }.to_string_lossy().into_owned())
+        (unsafe { CGPDFDictionary::name(d, key(k), &mut out) } && !out.is_null()).then(|| {
+            unsafe { CStr::from_ptr(out) }
+                .to_string_lossy()
+                .into_owned()
+        })
     }
 
     fn text(s: CGPDFStringRef) -> Option<String> {
         // SAFETY: `s` is a live string object of the document, or null.
-        (!s.is_null()).then(|| unsafe { CGPDFString::text_string(s) }).flatten().map(|cf| cf.to_string())
+        (!s.is_null())
+            .then(|| unsafe { CGPDFString::text_string(s) })
+            .flatten()
+            .map(|cf| cf.to_string())
     }
 
     fn string(d: Dict, k: &CStr) -> Option<String> {
         let mut out: CGPDFStringRef = ptr::null_mut();
         // SAFETY: as `dict`.
-        if unsafe { CGPDFDictionary::string(d, key(k), &mut out) } { text(out) } else { None }
+        if unsafe { CGPDFDictionary::string(d, key(k), &mut out) } {
+            text(out)
+        } else {
+            None
+        }
     }
 
     fn len(a: CGPDFArrayRef) -> usize {
@@ -696,7 +896,11 @@ mod catalog {
     fn array_string(a: CGPDFArrayRef, i: usize) -> Option<String> {
         let mut out: CGPDFStringRef = ptr::null_mut();
         // SAFETY: as `array_dict`.
-        if unsafe { CGPDFArray::string(a, i, &mut out) } { text(out) } else { None }
+        if unsafe { CGPDFArray::string(a, i, &mut out) } {
+            text(out)
+        } else {
+            None
+        }
     }
 
     /// A file specification's attachment: its name, size and description,
@@ -704,11 +908,23 @@ mod catalog {
     fn file_spec(spec: Dict, fallback: Option<String>) -> Option<(Attachment, CGPDFStreamRef)> {
         let ef = dict(spec, c"EF")?;
         let data = stream(ef, c"UF").or_else(|| stream(ef, c"F"))?;
-        let name = string(spec, c"UF").or_else(|| string(spec, c"F")).or(fallback).unwrap_or_else(|| "attachment".into());
+        let name = string(spec, c"UF")
+            .or_else(|| string(spec, c"F"))
+            .or(fallback)
+            .unwrap_or_else(|| "attachment".into());
         // SAFETY: `data` is a live stream of the document.
         let params = dict(unsafe { CGPDFStream::dictionary(data) }, c"Params");
-        let size = params.and_then(|p| integer(p, c"Size")).and_then(|n| u64::try_from(n).ok());
-        Some((Attachment { name, size, description: string(spec, c"Desc") }, data))
+        let size = params
+            .and_then(|p| integer(p, c"Size"))
+            .and_then(|n| u64::try_from(n).ok());
+        Some((
+            Attachment {
+                name,
+                size,
+                description: string(spec, c"Desc"),
+            },
+            data,
+        ))
     }
 
     /// One node of the EmbeddedFiles name tree and its kids.
@@ -742,12 +958,16 @@ mod catalog {
             name_tree(tree, 0, &mut out);
         }
         for n in 1..=CGPDFDocument::number_of_pages(Some(doc)) {
-            let Some(page) = CGPDFDocument::page(Some(doc), n) else { continue };
+            let Some(page) = CGPDFDocument::page(Some(doc), n) else {
+                continue;
+            };
             let pd = CGPDFPage::dictionary(Some(&page));
             if pd.is_null() {
                 continue;
             }
-            let Some(annots) = array(pd, c"Annots") else { continue };
+            let Some(annots) = array(pd, c"Annots") else {
+                continue;
+            };
             for i in 0..len(annots) {
                 if out.len() >= MAX_ITEMS {
                     return out;
@@ -779,7 +999,12 @@ mod catalog {
 
     /// `/Order` as items. The walk is capped in depth and in count, since
     /// an array may reach itself through an indirect object.
-    fn order_items(a: CGPDFArrayRef, groups: &[Dict], depth: usize, budget: &mut usize) -> Vec<OrderItem> {
+    fn order_items(
+        a: CGPDFArrayRef,
+        groups: &[Dict],
+        depth: usize,
+        budget: &mut usize,
+    ) -> Vec<OrderItem> {
         let mut out = Vec::new();
         if depth > MAX_DEPTH {
             return out;
@@ -790,7 +1015,10 @@ mod catalog {
             }
             *budget -= 1;
             out.push(if let Some(g) = array_dict(a, i) {
-                groups.iter().position(|&x| x == g).map_or(OrderItem::Other, OrderItem::Group)
+                groups
+                    .iter()
+                    .position(|&x| x == g)
+                    .map_or(OrderItem::Other, OrderItem::Group)
             } else if let Some(inner) = array_array(a, i) {
                 OrderItem::Array(order_items(inner, groups, depth + 1, budget))
             } else if let Some(t) = array_string(a, i) {
@@ -809,10 +1037,15 @@ mod catalog {
     pub fn layer_tree(cat: Dict) -> Option<Vec<LayerNode>> {
         let props = dict(cat, c"OCProperties")?;
         let groups_array = array(props, c"OCGs")?;
-        let groups: Vec<Dict> = (0..len(groups_array)).filter_map(|i| array_dict(groups_array, i)).collect();
+        let groups: Vec<Dict> = (0..len(groups_array))
+            .filter_map(|i| array_dict(groups_array, i))
+            .collect();
         let order = array(dict(props, c"D")?, c"Order")?;
         let mut budget = MAX_ITEMS;
-        Some(build_tree(&order_items(order, &groups, 0, &mut budget), groups.len()))
+        Some(build_tree(
+            &order_items(order, &groups, 0, &mut budget),
+            groups.len(),
+        ))
     }
 
     /// The optional content groups, in the document's order, each visible
@@ -820,19 +1053,36 @@ mod catalog {
     /// its ON and OFF lists). Groups are matched by object identity: Core
     /// Graphics hands out one dictionary per indirect object.
     pub fn layers(cat: Dict) -> Vec<Layer> {
-        let Some(props) = dict(cat, c"OCProperties") else { return Vec::new() };
-        let Some(groups) = array(props, c"OCGs") else { return Vec::new() };
+        let Some(props) = dict(cat, c"OCProperties") else {
+            return Vec::new();
+        };
+        let Some(groups) = array(props, c"OCGs") else {
+            return Vec::new();
+        };
         let config = dict(props, c"D");
-        let base_on = config.and_then(|d| name(d, c"BaseState")).is_none_or(|s| s != "OFF");
-        let listed = |k: &CStr| -> Vec<Dict> { config.and_then(|d| array(d, k)).map(|a| (0..len(a)).filter_map(|i| array_dict(a, i)).collect()).unwrap_or_default() };
+        let base_on = config
+            .and_then(|d| name(d, c"BaseState"))
+            .is_none_or(|s| s != "OFF");
+        let listed = |k: &CStr| -> Vec<Dict> {
+            config
+                .and_then(|d| array(d, k))
+                .map(|a| (0..len(a)).filter_map(|i| array_dict(a, i)).collect())
+                .unwrap_or_default()
+        };
         let (on, off) = (listed(c"ON"), listed(c"OFF"));
         (0..len(groups))
             .filter_map(|i| array_dict(groups, i))
             .map(|g| {
-                let visible = if base_on { !off.contains(&g) } else { on.contains(&g) };
-                Layer { name: string(g, c"Name").unwrap_or_default(), visible }
+                let visible = if base_on {
+                    !off.contains(&g)
+                } else {
+                    on.contains(&g)
+                };
+                Layer {
+                    name: string(g, c"Name").unwrap_or_default(),
+                    visible,
+                }
             })
             .collect()
     }
 }
-

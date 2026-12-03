@@ -41,7 +41,10 @@ fn check(v: &Value, schema: &Value, at: &str) -> Result<(), String> {
     match v {
         Value::Object(map) => {
             let empty = serde_json::Map::new();
-            let props = schema.get("properties").and_then(Value::as_object).unwrap_or(&empty);
+            let props = schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .unwrap_or(&empty);
             if let Some(required) = schema.get("required").and_then(Value::as_array) {
                 for key in required.iter().filter_map(Value::as_str) {
                     if !map.contains_key(key) {
@@ -52,7 +55,9 @@ fn check(v: &Value, schema: &Value, at: &str) -> Result<(), String> {
             for (key, value) in map {
                 match props.get(key) {
                     Some(sub) => check(value, sub, &format!("{at}.{key}"))?,
-                    None if schema.get("additionalProperties") == Some(&Value::Bool(false)) => return Err(format!("{at}: unexpected field {key}")),
+                    None if schema.get("additionalProperties") == Some(&Value::Bool(false)) => {
+                        return Err(format!("{at}: unexpected field {key}"));
+                    }
                     None => {}
                 }
             }
@@ -106,7 +111,10 @@ mod tests {
             (json!({}), "$: missing tags"),
             (json!({"tags":"a"}), "$.tags: expected array"),
             (json!({"tags":["a",3]}), "$.tags[1]: expected string"),
-            (json!({"tags":["a"],"run":"delete"}), "$: unexpected field run"),
+            (
+                json!({"tags":["a"],"run":"delete"}),
+                "$: unexpected field run",
+            ),
             (json!({"tags":["a","b","c"]}), "$.tags: too many items"),
             (json!({"tags":[""]}), "$.tags[0]: too short"),
         ] {

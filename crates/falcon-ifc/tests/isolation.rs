@@ -27,7 +27,9 @@ fn product(items: &str) -> String {
 }
 
 fn good() -> String {
-    product("#30=IFCRECTANGLEPROFILEDEF(.AREA.,$,#21,4.,0.2);\n#31=IFCEXTRUDEDAREASOLID(#30,#4,#22,3.);\n")
+    product(
+        "#30=IFCRECTANGLEPROFILEDEF(.AREA.,$,#21,4.,0.2);\n#31=IFCEXTRUDEDAREASOLID(#30,#4,#22,3.);\n",
+    )
 }
 
 /// A mapped item that contains itself: web-ifc recurses until its stack ends.
@@ -41,7 +43,10 @@ fn crashing() -> String {
 fn check_good() {
     let scene = read(good().as_bytes(), Limits::default()).unwrap();
     assert_eq!(scene.triangle_count(), 12);
-    assert_eq!(scene.products.iter().filter(|p| p.geometries > 0).count(), 1);
+    assert_eq!(
+        scene.products.iter().filter(|p| p.geometries > 0).count(),
+        1
+    );
 }
 
 #[test]
@@ -56,14 +61,20 @@ fn a_crash_ends_only_the_worker() {
     if !falcon_ifc::available() {
         return;
     }
-    assert_eq!(read(crashing().as_bytes(), Limits::default()), Err(Error::Crashed));
+    assert_eq!(
+        read(crashing().as_bytes(), Limits::default()),
+        Err(Error::Crashed)
+    );
     check_good();
 }
 
 /// A conversion-based length unit whose measure is missing: web-ifc spins
 /// with memory climbing.
 fn hanging() -> String {
-    good().replace("#3=IFCUNITASSIGNMENT((#5));", "#3=IFCUNITASSIGNMENT((#7));\n#7=IFCCONVERSIONBASEDUNIT(#8,.LENGTHUNIT.,'inch',#999);")
+    good().replace(
+        "#3=IFCUNITASSIGNMENT((#5));",
+        "#3=IFCUNITASSIGNMENT((#7));\n#7=IFCCONVERSIONBASEDUNIT(#8,.LENGTHUNIT.,'inch',#999);",
+    )
 }
 
 #[test]
@@ -71,7 +82,10 @@ fn a_timeout_ends_the_worker() {
     if !falcon_ifc::available() {
         return;
     }
-    let limits = Limits { timeout: Duration::from_secs(1), ..Limits::default() };
+    let limits = Limits {
+        timeout: Duration::from_secs(1),
+        ..Limits::default()
+    };
     let start = std::time::Instant::now();
     assert_eq!(read(hanging().as_bytes(), limits), Err(Error::TimedOut));
     assert!(start.elapsed() < Duration::from_secs(10));
@@ -83,7 +97,10 @@ fn a_memory_limit_ends_the_worker() {
     if !falcon_ifc::available() {
         return;
     }
-    let limits = Limits { max_memory: 1 << 10, ..Limits::default() };
+    let limits = Limits {
+        max_memory: 1 << 10,
+        ..Limits::default()
+    };
     assert_eq!(read(hanging().as_bytes(), limits), Err(Error::OutOfMemory));
     check_good();
 }
@@ -93,7 +110,12 @@ fn garbage_is_an_error_or_an_empty_scene() {
     if !falcon_ifc::available() {
         return;
     }
-    for bytes in [&b""[..], b"\0\xff\xfe garbage \x01\x02", b"ISO-10303-21; DATA; #1=(;", &[0xAB; 4096]] {
+    for bytes in [
+        &b""[..],
+        b"\0\xff\xfe garbage \x01\x02",
+        b"ISO-10303-21; DATA; #1=(;",
+        &[0xAB; 4096],
+    ] {
         if let Ok(scene) = read(bytes, Limits::default()) {
             assert_eq!(scene.triangle_count(), 0);
         }
@@ -103,7 +125,11 @@ fn garbage_is_an_error_or_an_empty_scene() {
 /// Reads damaged copies of the file: dropped lines, changed references and
 /// flipped characters. Whatever comes back must be well formed.
 fn fuzz(source: &[u8], rounds: usize, seed: u64) {
-    let limits = Limits { timeout: Duration::from_secs(5), max_memory: 4 << 30, ..Limits::default() };
+    let limits = Limits {
+        timeout: Duration::from_secs(5),
+        max_memory: 4 << 30,
+        ..Limits::default()
+    };
     let lines: Vec<&[u8]> = source.split(|&c| c == b'\n').collect();
     let mut state = seed;
     let mut next = move |below: usize| {
@@ -157,11 +183,16 @@ fn damaged_files_never_reach_the_caller() {
 /// it does nothing.
 #[test]
 fn damaged_sample_files() {
-    let Some(dir) = std::env::var_os("FALCON_IFC_FUZZ_DIR") else { return };
+    let Some(dir) = std::env::var_os("FALCON_IFC_FUZZ_DIR") else {
+        return;
+    };
     if !falcon_ifc::available() {
         return;
     }
-    let rounds = std::env::var("FALCON_IFC_FUZZ_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
+    let rounds = std::env::var("FALCON_IFC_FUZZ_ROUNDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5);
     let mut stack = vec![std::path::PathBuf::from(dir)];
     let mut files = 0;
     while let Some(d) = stack.pop() {
@@ -169,7 +200,9 @@ fn damaged_sample_files() {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ifc")) && e.metadata().is_ok_and(|m| m.len() <= 400_000) {
+            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ifc"))
+                && e.metadata().is_ok_and(|m| m.len() <= 400_000)
+            {
                 fuzz(&std::fs::read(&p).unwrap(), rounds, files);
                 files += 1;
             }

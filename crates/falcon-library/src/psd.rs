@@ -67,7 +67,9 @@ impl std::fmt::Display for PsdError {
         match self {
             PsdError::NoComposite => write!(f, "saved without a merged image"),
             PsdError::Compression(n) => write!(f, "merged image compression {n} is not handled"),
-            PsdError::Mode { mode, depth } => write!(f, "colour mode {mode} at {depth} bits is not handled"),
+            PsdError::Mode { mode, depth } => {
+                write!(f, "colour mode {mode} at {depth} bits is not handled")
+            }
             PsdError::Damaged(why) => write!(f, "damaged file: {why}"),
         }
     }
@@ -80,7 +82,11 @@ fn damaged(why: impl Into<String>) -> PsdError {
 }
 
 fn io(e: std::io::Error) -> PsdError {
-    if e.kind() == ErrorKind::UnexpectedEof { damaged("the file ends early") } else { damaged(e.to_string()) }
+    if e.kind() == ErrorKind::UnexpectedEof {
+        damaged("the file ends early")
+    } else {
+        damaged(e.to_string())
+    }
 }
 
 /// The image's size after its orientation, from the merged image when it
@@ -125,7 +131,10 @@ impl Source {
     fn open(path: &Path) -> Result<Self, PsdError> {
         let file = File::open(path).map_err(io)?;
         let len = file.metadata().map_err(io)?.len();
-        Ok(Source { r: BufReader::new(file), len })
+        Ok(Source {
+            r: BufReader::new(file),
+            len,
+        })
     }
 
     fn pos(&mut self) -> Result<u64, PsdError> {
@@ -157,7 +166,11 @@ impl Source {
 
     /// A section length: 32 bits in a PSD, 64 in a PSB.
     fn length(&mut self, psb: bool) -> Result<u64, PsdError> {
-        if psb { self.array().map(u64::from_be_bytes) } else { self.u32().map(u64::from) }
+        if psb {
+            self.array().map(u64::from_be_bytes)
+        } else {
+            self.u32().map(u64::from)
+        }
     }
 
     /// `n` bytes from here; the length is checked against the file first.
@@ -192,7 +205,8 @@ impl Header {
             v => return Err(damaged(format!("unknown version {v}"))),
         };
         src.array::<6>()?;
-        let (channels, height, width, depth, mode) = (src.u16()?, src.u32()?, src.u32()?, src.u16()?, src.u16()?);
+        let (channels, height, width, depth, mode) =
+            (src.u16()?, src.u32()?, src.u32()?, src.u16()?, src.u16()?);
         let max = if psb { MAX_SIDE_PSB } else { MAX_SIDE_PSD };
         if width == 0 || height == 0 || width > max || height > max {
             return Err(damaged(format!("impossible size {width} x {height}")));
@@ -200,11 +214,21 @@ impl Header {
         if !(1..=56).contains(&channels) {
             return Err(damaged(format!("impossible channel count {channels}")));
         }
-        Ok(Header { psb, channels, height, width, depth, mode })
+        Ok(Header {
+            psb,
+            channels,
+            height,
+            width,
+            depth,
+            mode,
+        })
     }
 
     fn colour(&self) -> Result<Mode, PsdError> {
-        let refused = PsdError::Mode { mode: self.mode, depth: self.depth };
+        let refused = PsdError::Mode {
+            mode: self.mode,
+            depth: self.depth,
+        };
         let mode = match (self.mode, self.depth) {
             (0, 1) => Mode::Bitmap,
             (1, 8 | 16 | 32) => Mode::Gray,
@@ -255,7 +279,9 @@ impl Resources {
                 1058 if size <= MAX_EXIF_BYTES => {
                     let data = src.bytes(size.into())?;
                     let tiff = data.strip_prefix(b"Exif\0\0").unwrap_or(&data);
-                    out.orientation = crate::exif::orientation(tiff).and_then(|v| u8::try_from(v).ok()).and_then(Orientation::from_exif);
+                    out.orientation = crate::exif::orientation(tiff)
+                        .and_then(|v| u8::try_from(v).ok())
+                        .and_then(Orientation::from_exif);
                 }
                 _ => {}
             }
@@ -297,7 +323,23 @@ fn merged_transparency(src: &mut Source, psb: bool, end: u64) -> Result<bool, Ps
             }
         }
         let key = src.array::<4>()?;
-        let long = psb && matches!(&key, b"LMsk" | b"Lr16" | b"Lr32" | b"Layr" | b"Mt16" | b"Mt32" | b"Mtrn" | b"Alph" | b"FMsk" | b"lnk2" | b"FEid" | b"FXid" | b"PxSD");
+        let long = psb
+            && matches!(
+                &key,
+                b"LMsk"
+                    | b"Lr16"
+                    | b"Lr32"
+                    | b"Layr"
+                    | b"Mt16"
+                    | b"Mt32"
+                    | b"Mtrn"
+                    | b"Alph"
+                    | b"FMsk"
+                    | b"lnk2"
+                    | b"FEid"
+                    | b"FXid"
+                    | b"PxSD"
+            );
         let len = src.length(long)?;
         let at = src.pos()?;
         match &key {
@@ -312,9 +354,13 @@ fn merged_transparency(src: &mut Source, psb: bool, end: u64) -> Result<bool, Ps
 
 /// Where each row of each channel in use lies in the file.
 enum Rows {
-    Raw { start: u64 },
+    Raw {
+        start: u64,
+    },
     /// `(height + 1)` offsets per channel in use.
-    Rle { offsets: Vec<u64> },
+    Rle {
+        offsets: Vec<u64>,
+    },
 }
 
 /// An open merged image. Reading it doesn't hold the file in memory.
@@ -384,17 +430,25 @@ impl Composite {
         let alpha = alpha && all > needed;
         let used = needed + usize::from(alpha);
         let (width, height) = (h.width as usize, h.height as usize);
-        let row_bytes = if h.depth == 1 { width.div_ceil(8) } else { width * usize::from(h.depth) / 8 };
+        let row_bytes = if h.depth == 1 {
+            width.div_ceil(8)
+        } else {
+            width * usize::from(h.depth) / 8
+        };
         let rest = src.len - src.pos()?;
         let rows = if compression == 0 {
-            let total = (row_bytes as u64).saturating_mul(height as u64).saturating_mul(all as u64);
+            let total = (row_bytes as u64)
+                .saturating_mul(height as u64)
+                .saturating_mul(all as u64);
             if total > rest {
                 return Err(damaged("the file ends before the merged image does"));
             }
             Rows::Raw { start: src.pos()? }
         } else {
             let entry = if h.psb { 4u64 } else { 2 };
-            let table = (height as u64).saturating_mul(all as u64).saturating_mul(entry);
+            let table = (height as u64)
+                .saturating_mul(all as u64)
+                .saturating_mul(entry);
             if table > rest {
                 return Err(damaged("the file ends inside the row table"));
             }
@@ -404,7 +458,11 @@ impl Composite {
             let mut at = data;
             for channel in 0..all {
                 for _ in 0..height {
-                    let n = if h.psb { u64::from(src.u32()?) } else { u64::from(src.u16()?) };
+                    let n = if h.psb {
+                        u64::from(src.u32()?)
+                    } else {
+                        u64::from(src.u16()?)
+                    };
                     if n > longest {
                         return Err(damaged("a compressed row longer than any row can be"));
                     }
@@ -446,14 +504,26 @@ impl Composite {
     }
 
     fn swaps_sides(&self) -> bool {
-        matches!(self.orientation, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH)
+        matches!(
+            self.orientation,
+            Orientation::Rotate90
+                | Orientation::Rotate270
+                | Orientation::Rotate90FlipH
+                | Orientation::Rotate270FlipH
+        )
     }
 
     /// The rectangle `[x0, y0, x1, y1]` of the upright picture in the file's
     /// own pixels, clamped to the picture. Empty if outside it.
     fn to_file_rect(&self, rect: [u32; 4]) -> [usize; 4] {
         let (uw, uh) = self.size();
-        let [ux0, uy0, ux1, uy1] = [rect[0].min(uw), rect[1].min(uh), rect[2].min(uw), rect[3].min(uh)].map(|v| v as usize);
+        let [ux0, uy0, ux1, uy1] = [
+            rect[0].min(uw),
+            rect[1].min(uh),
+            rect[2].min(uw),
+            rect[3].min(uh),
+        ]
+        .map(|v| v as usize);
         let (sw, sh) = (self.width, self.height);
         let map = |u: usize, v: usize| match self.orientation {
             Orientation::NoTransforms => (u, v),
@@ -484,7 +554,10 @@ impl Composite {
     /// pixels at 4 bytes each, plus what the module notes describe.
     pub fn read_rects(&mut self, rects: &[[u32; 4]]) -> Result<Vec<RgbaImage>, PsdError> {
         let spans: Vec<[usize; 4]> = rects.iter().map(|r| self.to_file_rect(*r)).collect();
-        let mut out: Vec<RgbaImage> = spans.iter().map(|s| RgbaImage::new((s[2] - s[0]) as u32, (s[3] - s[1]) as u32)).collect();
+        let mut out: Vec<RgbaImage> = spans
+            .iter()
+            .map(|s| RgbaImage::new((s[2] - s[0]) as u32, (s[3] - s[1]) as u32))
+            .collect();
         let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
         for s in spans.iter().filter(|s| s[2] > s[0] && s[3] > s[1]) {
             (x0, y0, x1, y1) = (x0.min(s[0]), y0.min(s[1]), x1.max(s[2]), y1.max(s[3]));
@@ -538,7 +611,13 @@ impl Composite {
             }
             let buf: &mut [u8] = out;
             let row = &mut buf[at * ow * 4..(at + 1) * ow * 4];
-            for ((px, s), w) in row.as_chunks_mut::<4>().0.iter_mut().zip(sums.iter_mut()).zip(&weight) {
+            for ((px, s), w) in row
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(sums.iter_mut())
+                .zip(&weight)
+            {
                 match s[3] {
                     0 => {}
                     a => {
@@ -584,7 +663,12 @@ impl Composite {
 
     /// Calls `f` with each `stride`-th row of `rect` (in the file's own
     /// pixels) as straight-alpha 8-bit sRGB.
-    fn for_each_row(&mut self, rect: [usize; 4], stride: usize, f: impl FnMut(usize, &[u8])) -> Result<(), PsdError> {
+    fn for_each_row(
+        &mut self,
+        rect: [usize; 4],
+        stride: usize,
+        f: impl FnMut(usize, &[u8]),
+    ) -> Result<(), PsdError> {
         match self.depth {
             16 => self.rows_of::<u16>(rect, stride, f),
             32 => self.rows_of::<f32>(rect, stride, f),
@@ -592,7 +676,12 @@ impl Composite {
         }
     }
 
-    fn rows_of<T: Sample>(&mut self, rect: [usize; 4], stride: usize, mut f: impl FnMut(usize, &[u8])) -> Result<(), PsdError> {
+    fn rows_of<T: Sample>(
+        &mut self,
+        rect: [usize; 4],
+        stride: usize,
+        mut f: impl FnMut(usize, &[u8]),
+    ) -> Result<(), PsdError> {
         let [x0, y0, x1, y1] = rect;
         let n = x1 - x0;
         let colour = self.mode.channels();
@@ -615,7 +704,11 @@ impl Composite {
                 if self.mode == Mode::Bitmap {
                     // 1 is black.
                     for (x, p) in plane.iter_mut().enumerate() {
-                        *p = if unpacked[x / 8] & (0x80 >> (x % 8)) != 0 { 0 } else { 255 };
+                        *p = if unpacked[x / 8] & (0x80 >> (x % 8)) != 0 {
+                            0
+                        } else {
+                            255
+                        };
                     }
                 } else {
                     plane.copy_from_slice(&unpacked);
@@ -631,7 +724,14 @@ impl Composite {
 
     /// The bytes of row `y` of a channel in use, from its chunk, which is
     /// read when it doesn't hold them.
-    fn read_row<'c>(&mut self, chunk: &'c mut Chunk, channel: usize, y: usize, end: usize, stride: usize) -> Result<&'c [u8], PsdError> {
+    fn read_row<'c>(
+        &mut self,
+        chunk: &'c mut Chunk,
+        channel: usize,
+        y: usize,
+        end: usize,
+        stride: usize,
+    ) -> Result<&'c [u8], PsdError> {
         let span = |r: usize| -> (u64, u64) {
             match &self.rows {
                 Rows::Raw { start } => {
@@ -666,7 +766,12 @@ impl Composite {
     }
 
     /// Turns the loaded samples in `work` into RGBA.
-    fn convert<T: Sample>(&self, conv: &Converter<T>, work: &mut Work<T>, rgba: &mut [u8]) -> Result<(), PsdError> {
+    fn convert<T: Sample>(
+        &self,
+        conv: &Converter<T>,
+        work: &mut Work<T>,
+        rgba: &mut [u8],
+    ) -> Result<(), PsdError> {
         let n = work.alpha.len();
         // The file's samples are blended over white; in every mode but Lab
         // full-scale is white (CMYK is stored inverted: full scale, no ink).
@@ -676,11 +781,15 @@ impl Composite {
         let encoded = conv.transform.is_some();
         match self.mode {
             Mode::Rgb => match &conv.transform {
-                Some(t) => t.transform(&work.colour, &mut work.rgb).map_err(|e| damaged(e.to_string()))?,
+                Some(t) => t
+                    .transform(&work.colour, &mut work.rgb)
+                    .map_err(|e| damaged(e.to_string()))?,
                 None => work.rgb.copy_from_slice(&work.colour),
             },
             Mode::Gray | Mode::Duotone | Mode::Bitmap => match &conv.transform {
-                Some(t) => t.transform(&work.colour, &mut work.rgb).map_err(|e| damaged(e.to_string()))?,
+                Some(t) => t
+                    .transform(&work.colour, &mut work.rgb)
+                    .map_err(|e| damaged(e.to_string()))?,
                 None => {
                     for (px, v) in work.rgb.as_chunks_mut::<3>().0.iter_mut().zip(&work.colour) {
                         px.fill(*v);
@@ -689,12 +798,24 @@ impl Composite {
             },
             Mode::Indexed => {
                 // Only 8-bit: the sample is the index.
-                for (px, v) in work.indexed.as_chunks_mut::<3>().0.iter_mut().zip(&work.colour) {
+                for (px, v) in work
+                    .indexed
+                    .as_chunks_mut::<3>()
+                    .0
+                    .iter_mut()
+                    .zip(&work.colour)
+                {
                     let i = usize::from(v.to_u8());
-                    px.copy_from_slice(&[T::from_u8(self.palette[i]), T::from_u8(self.palette[256 + i]), T::from_u8(self.palette[512 + i])]);
+                    px.copy_from_slice(&[
+                        T::from_u8(self.palette[i]),
+                        T::from_u8(self.palette[256 + i]),
+                        T::from_u8(self.palette[512 + i]),
+                    ]);
                 }
                 match &conv.transform {
-                    Some(t) => t.transform(&work.indexed, &mut work.rgb).map_err(|e| damaged(e.to_string()))?,
+                    Some(t) => t
+                        .transform(&work.indexed, &mut work.rgb)
+                        .map_err(|e| damaged(e.to_string()))?,
                     None => work.rgb.copy_from_slice(&work.indexed),
                 }
             }
@@ -704,17 +825,34 @@ impl Composite {
                     for v in &mut work.colour {
                         *v = T::from_unit(1.0 - v.unit());
                     }
-                    t.transform(&work.colour, &mut work.rgb).map_err(|e| damaged(e.to_string()))?;
+                    t.transform(&work.colour, &mut work.rgb)
+                        .map_err(|e| damaged(e.to_string()))?;
                 }
                 None => {
-                    for (px, s) in work.rgb.as_chunks_mut::<3>().0.iter_mut().zip(work.colour.as_chunks::<4>().0) {
+                    for (px, s) in work
+                        .rgb
+                        .as_chunks_mut::<3>()
+                        .0
+                        .iter_mut()
+                        .zip(work.colour.as_chunks::<4>().0)
+                    {
                         let k = s[3].unit();
-                        px.copy_from_slice(&[T::from_unit(s[0].unit() * k), T::from_unit(s[1].unit() * k), T::from_unit(s[2].unit() * k)]);
+                        px.copy_from_slice(&[
+                            T::from_unit(s[0].unit() * k),
+                            T::from_unit(s[1].unit() * k),
+                            T::from_unit(s[2].unit() * k),
+                        ]);
                     }
                 }
             },
             Mode::Lab => {
-                for (px, s) in work.rgb.as_chunks_mut::<3>().0.iter_mut().zip(work.colour.as_chunks::<3>().0) {
+                for (px, s) in work
+                    .rgb
+                    .as_chunks_mut::<3>()
+                    .0
+                    .iter_mut()
+                    .zip(work.colour.as_chunks::<3>().0)
+                {
                     let [r, g, b] = lab_to_srgb(s[0].unit() * 100.0, s[1].lab_ab(), s[2].lab_ab());
                     px.copy_from_slice(&[T::from_unit(r), T::from_unit(g), T::from_unit(b)]);
                 }
@@ -730,7 +868,9 @@ impl Composite {
             }
             px[3] = if self.alpha {
                 work.alpha[i].to_u8()
-            } else if self.mode == Mode::Indexed && self.transparent_index == Some(work.colour[i].to_u8()) {
+            } else if self.mode == Mode::Indexed
+                && self.transparent_index == Some(work.colour[i].to_u8())
+            {
                 0
             } else {
                 255
@@ -753,22 +893,32 @@ struct Chunk {
 fn unpack(src: &[u8], dst: &mut [u8]) -> Result<(), PsdError> {
     let (mut i, mut o) = (0, 0);
     while o < dst.len() {
-        let &n = src.get(i).ok_or_else(|| damaged("a compressed row ends early"))?;
+        let &n = src
+            .get(i)
+            .ok_or_else(|| damaged("a compressed row ends early"))?;
         i += 1;
         if n == 128 {
             continue;
         }
         if n < 128 {
             let len = usize::from(n) + 1;
-            let run = src.get(i..i + len).ok_or_else(|| damaged("a compressed row ends early"))?;
-            dst.get_mut(o..o + len).ok_or_else(|| damaged("a compressed row is too long"))?.copy_from_slice(run);
+            let run = src
+                .get(i..i + len)
+                .ok_or_else(|| damaged("a compressed row ends early"))?;
+            dst.get_mut(o..o + len)
+                .ok_or_else(|| damaged("a compressed row is too long"))?
+                .copy_from_slice(run);
             i += len;
             o += len;
         } else {
             let len = 257 - usize::from(n);
-            let &v = src.get(i).ok_or_else(|| damaged("a compressed row ends early"))?;
+            let &v = src
+                .get(i)
+                .ok_or_else(|| damaged("a compressed row ends early"))?;
             i += 1;
-            dst.get_mut(o..o + len).ok_or_else(|| damaged("a compressed row is too long"))?.fill(v);
+            dst.get_mut(o..o + len)
+                .ok_or_else(|| damaged("a compressed row is too long"))?
+                .fill(v);
             o += len;
         }
     }
@@ -791,7 +941,13 @@ fn unmatte<T: Sample>(colour: &mut [T], alpha: &[T], channels: usize) {
 fn lab_to_srgb(l: f32, a: f32, b: f32) -> [f32; 3] {
     let fy = (l + 16.0) / 116.0;
     let (fx, fz) = (fy + a / 500.0, fy - b / 200.0);
-    let inv = |t: f32| if t > 6.0 / 29.0 { t * t * t } else { 3.0 * (6.0f32 / 29.0).powi(2) * (t - 4.0 / 29.0) };
+    let inv = |t: f32| {
+        if t > 6.0 / 29.0 {
+            t * t * t
+        } else {
+            3.0 * (6.0f32 / 29.0).powi(2) * (t - 4.0 / 29.0)
+        }
+    };
     let (x, y, z) = (0.9642 * inv(fx), inv(fy), 0.8249 * inv(fz));
     // XYZ (D50) to linear sRGB, Bradford adapted.
     let r = 3.133856 * x - 1.616867 * y - 0.490615 * z;
@@ -802,7 +958,11 @@ fn lab_to_srgb(l: f32, a: f32, b: f32) -> [f32; 3] {
 
 fn srgb_encode(v: f32) -> f32 {
     let v = v.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    if v <= 0.003_130_8 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 type Executor<T> = Arc<dyn TransformExecutor<T> + Send + Sync>;
@@ -847,7 +1007,10 @@ impl Sample for u8 {
         f32::from(self) - 128.0
     }
     fn executor(profile: &ColorProfile, src: Layout, dst: &ColorProfile) -> Option<Executor<Self>> {
-        profile.create_transform_8bit(src, dst, Layout::Rgb, TransformOptions::default()).ok().map(|t| t as Executor<Self>)
+        profile
+            .create_transform_8bit(src, dst, Layout::Rgb, TransformOptions::default())
+            .ok()
+            .map(|t| t as Executor<Self>)
     }
 }
 
@@ -872,7 +1035,9 @@ impl Sample for u16 {
         f32::from(self) / 256.0 - 128.0
     }
     fn executor(profile: &ColorProfile, src: Layout, dst: &ColorProfile) -> Option<Executor<Self>> {
-        profile.create_transform_16bit(src, dst, Layout::Rgb, TransformOptions::default()).ok()
+        profile
+            .create_transform_16bit(src, dst, Layout::Rgb, TransformOptions::default())
+            .ok()
     }
 }
 
@@ -902,7 +1067,9 @@ impl Sample for f32 {
         self * 255.0 - 128.0
     }
     fn executor(profile: &ColorProfile, src: Layout, dst: &ColorProfile) -> Option<Executor<Self>> {
-        profile.create_transform_f32(src, dst, Layout::Rgb, TransformOptions::default()).ok()
+        profile
+            .create_transform_f32(src, dst, Layout::Rgb, TransformOptions::default())
+            .ok()
     }
 }
 
@@ -928,7 +1095,9 @@ impl<T: Sample> Converter<T> {
         };
         let transform = layout.zip(icc).and_then(|(layout, icc)| {
             let profile = ColorProfile::new_from_slice(icc).ok()?;
-            (profile.color_space == space).then(|| T::executor(&profile, layout, &ColorProfile::new_srgb())).flatten()
+            (profile.color_space == space)
+                .then(|| T::executor(&profile, layout, &ColorProfile::new_srgb()))
+                .flatten()
         });
         Converter { transform }
     }
@@ -944,7 +1113,12 @@ struct Work<T> {
 
 impl<T: Sample> Work<T> {
     fn new(n: usize, channels: usize) -> Self {
-        Work { colour: vec![T::default(); n * channels], alpha: vec![T::default(); n], indexed: vec![T::default(); n * 3], rgb: vec![T::default(); n * 3] }
+        Work {
+            colour: vec![T::default(); n * channels],
+            alpha: vec![T::default(); n],
+            indexed: vec![T::default(); n * 3],
+            rgb: vec![T::default(); n * 3],
+        }
     }
 
     fn load(&mut self, planes: &[Vec<u8>], x0: usize, n: usize, alpha: bool, channels: usize) {
@@ -955,7 +1129,8 @@ impl<T: Sample> Work<T> {
             }
         }
         if alpha {
-            let samples = planes[channels][x0 * T::BYTES..(x0 + n) * T::BYTES].chunks_exact(T::BYTES);
+            let samples =
+                planes[channels][x0 * T::BYTES..(x0 + n) * T::BYTES].chunks_exact(T::BYTES);
             for (v, s) in self.alpha.iter_mut().zip(samples) {
                 *v = T::be(s);
             }

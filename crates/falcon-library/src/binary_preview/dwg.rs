@@ -9,9 +9,11 @@ use std::path::Path;
 
 use image::DynamicImage;
 
-use super::{decode, le32, read_at, read_head, MAX_ITEM};
+use super::{MAX_ITEM, decode, le32, read_at, read_head};
 
-const SENTINEL: [u8; 16] = [0x1F, 0x25, 0x6D, 0x07, 0xD4, 0x36, 0x28, 0x28, 0x9D, 0x57, 0xCA, 0x3F, 0x9D, 0x44, 0x10, 0x2B];
+const SENTINEL: [u8; 16] = [
+    0x1F, 0x25, 0x6D, 0x07, 0xD4, 0x36, 0x28, 0x28, 0x9D, 0x57, 0xCA, 0x3F, 0x9D, 0x44, 0x10, 0x2B,
+];
 const PNG_MAGIC: &[u8] = b"\x89PNG";
 /// The sentinel, the size, the count and the most entries a count can hold.
 const SECTION_MAX: u64 = 16 + 4 + 1 + 9 * 255;
@@ -23,21 +25,37 @@ pub(super) fn read(mut file: File, _path: &Path) -> Option<DynamicImage> {
         return None;
     }
     let seeker = u64::from(le32(&head, 0x0D)?);
-    let section = read_at(&mut file, len, seeker, len.checked_sub(seeker)?.min(SECTION_MAX), MAX_ITEM)?;
+    let section = read_at(
+        &mut file,
+        len,
+        seeker,
+        len.checked_sub(seeker)?.min(SECTION_MAX),
+        MAX_ITEM,
+    )?;
     if section.get(..16)? != SENTINEL {
         return None;
     }
     let count = usize::from(*section.get(20)?);
     for i in 0..count {
         let at = 21 + i * 9;
-        let (Some(&code), Some(start), Some(size)) = (section.get(at), le32(&section, at + 1), le32(&section, at + 5)) else {
+        let (Some(&code), Some(start), Some(size)) = (
+            section.get(at),
+            le32(&section, at + 1),
+            le32(&section, at + 5),
+        ) else {
             break;
         };
         if code != 2 && code != 6 {
             continue;
         }
-        let Some(bytes) = read_at(&mut file, len, start.into(), size.into(), MAX_ITEM) else { continue };
-        let img = if bytes.starts_with(PNG_MAGIC) { decode(&bytes) } else { dib(&bytes) };
+        let Some(bytes) = read_at(&mut file, len, start.into(), size.into(), MAX_ITEM) else {
+            continue;
+        };
+        let img = if bytes.starts_with(PNG_MAGIC) {
+            decode(&bytes)
+        } else {
+            dib(&bytes)
+        };
         if img.is_some() {
             return img;
         }
@@ -67,7 +85,10 @@ fn dib(d: &[u8]) -> Option<DynamicImage> {
         1..=8 => used.min(1usize << bits),
         _ => used,
     };
-    let offset = 14usize.checked_add(header)?.checked_add(masks)?.checked_add(colors.checked_mul(4)?)?;
+    let offset = 14usize
+        .checked_add(header)?
+        .checked_add(masks)?
+        .checked_add(colors.checked_mul(4)?)?;
     if offset - 14 > d.len() {
         return None;
     }
@@ -89,14 +110,21 @@ mod tests {
 
     fn encoded(img: DynamicImage, fmt: image::ImageFormat) -> Vec<u8> {
         let mut out = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut out), fmt).unwrap();
+        img.write_to(&mut std::io::Cursor::new(&mut out), fmt)
+            .unwrap();
         out
     }
     fn png(w: u32, h: u32) -> Vec<u8> {
-        encoded(DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([10, 200, 30]))), image::ImageFormat::Png)
+        encoded(
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([10, 200, 30]))),
+            image::ImageFormat::Png,
+        )
     }
     fn dib_of(w: u32, h: u32) -> Vec<u8> {
-        let bmp = encoded(DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([1, 2, 3]))), image::ImageFormat::Bmp);
+        let bmp = encoded(
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([1, 2, 3]))),
+            image::ImageFormat::Bmp,
+        );
         bmp[14..].to_vec()
     }
     /// An 8-bit indexed DIB with a 256-entry palette.
@@ -143,7 +171,10 @@ mod tests {
 
     #[test]
     fn reads_a_dib_preview() {
-        assert_eq!(size_of(&dwg_file(&[(1, vec![0; 80]), (2, dib_of(16, 9))])), Some((16, 9)));
+        assert_eq!(
+            size_of(&dwg_file(&[(1, vec![0; 80]), (2, dib_of(16, 9))])),
+            Some((16, 9))
+        );
     }
 
     #[test]
@@ -153,7 +184,14 @@ mod tests {
 
     #[test]
     fn reads_a_png_preview_and_skips_a_wmf() {
-        assert_eq!(size_of(&dwg_file(&[(1, vec![0; 80]), (3, vec![1; 50]), (6, png(20, 30))])), Some((20, 30)));
+        assert_eq!(
+            size_of(&dwg_file(&[
+                (1, vec![0; 80]),
+                (3, vec![1; 50]),
+                (6, png(20, 30))
+            ])),
+            Some((20, 30))
+        );
     }
 
     #[test]

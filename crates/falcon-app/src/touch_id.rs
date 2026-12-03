@@ -34,9 +34,9 @@ mod imp {
     use std::time::{Duration, Instant};
 
     use block2::RcBlock;
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2::msg_send;
     use objc2_foundation::NSString;
 
     #[link(name = "LocalAuthentication", kind = "framework")]
@@ -70,7 +70,9 @@ mod imp {
     fn can_evaluate(ctx: &AnyObject) -> bool {
         // SAFETY: canEvaluatePolicy:error: takes an LAPolicy (NSInteger)
         // and an optional NSError** out parameter, and returns a BOOL.
-        let ok: Bool = unsafe { msg_send![ctx, canEvaluatePolicy: BIOMETRICS, error: std::ptr::null_mut::<*mut AnyObject>()] };
+        let ok: Bool = unsafe {
+            msg_send![ctx, canEvaluatePolicy: BIOMETRICS, error: std::ptr::null_mut::<*mut AnyObject>()]
+        };
         ok.as_bool()
     }
 
@@ -106,7 +108,13 @@ mod imp {
         unsafe {
             let _: () = msg_send![&*la, evaluatePolicy: BIOMETRICS, localizedReason: &*reason, reply: &*reply];
         }
-        PENDING.with(|p| *p.borrow_mut() = Some(Pending { ticket, _context: la, answer }));
+        PENDING.with(|p| {
+            *p.borrow_mut() = Some(Pending {
+                ticket,
+                _context: la,
+                answer,
+            })
+        });
         Some(ticket)
     }
 

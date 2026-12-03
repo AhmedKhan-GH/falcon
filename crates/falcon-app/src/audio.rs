@@ -62,7 +62,18 @@ pub const MENU_RATES: [f32; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 impl Default for Audio {
     fn default() -> Self {
-        Audio { device: None, opening: None, track: None, looping: true, volume: 1.0, error: None, speed: 1.0, duration: 0.0, tip_seen: None, tip_until: 0.0 }
+        Audio {
+            device: None,
+            opening: None,
+            track: None,
+            looping: true,
+            volume: 1.0,
+            error: None,
+            speed: 1.0,
+            duration: 0.0,
+            tip_seen: None,
+            tip_until: 0.0,
+        }
     }
 }
 
@@ -86,7 +97,13 @@ struct Stream {
 impl Stream {
     fn open(path: &Path, ext: &str) -> Result<Stream, String> {
         let source = falcon_library::audio::open(path, ext).map_err(|e| e.to_string())?;
-        let mut s = Stream { source, block: Vec::new(), at: 0, channels: NonZero::<u16>::MIN, rate: NonZero::<u32>::MIN };
+        let mut s = Stream {
+            source,
+            block: Vec::new(),
+            at: 0,
+            channels: NonZero::<u16>::MIN,
+            rate: NonZero::<u32>::MIN,
+        };
         s.refill();
         Ok(s)
     }
@@ -134,7 +151,9 @@ impl rodio::Source for Stream {
     }
 
     fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
-        self.source.seek(pos.as_secs_f64()).map_err(|e| rodio::source::SeekError::Other(Arc::new(e)))?;
+        self.source
+            .seek(pos.as_secs_f64())
+            .map_err(|e| rodio::source::SeekError::Other(Arc::new(e)))?;
         self.refill();
         Ok(())
     }
@@ -175,7 +194,13 @@ impl Audio {
         }
         let duration = source.source.duration();
         player.append(source);
-        self.track = Some(Track { id: id.to_string(), path: path.to_path_buf(), ext: ext.to_string(), player, duration });
+        self.track = Some(Track {
+            id: id.to_string(),
+            path: path.to_path_buf(),
+            ext: ext.to_string(),
+            player,
+            duration,
+        });
     }
 
     /// Opens the default output stream unless it is open (waiting for one
@@ -216,7 +241,11 @@ impl Audio {
     /// is under way is dropped.
     pub fn play_clip(&mut self, rate: u32, samples: &[f32]) -> Result<(), String> {
         let rate = std::num::NonZero::new(rate).ok_or("no sample rate")?;
-        let clip = rodio::buffer::SamplesBuffer::new(std::num::NonZero::<u16>::MIN, rate, samples.to_vec());
+        let clip = rodio::buffer::SamplesBuffer::new(
+            std::num::NonZero::<u16>::MIN,
+            rate,
+            samples.to_vec(),
+        );
         self.adopt(false);
         if let Some(device) = &self.device {
             device.mixer().add(clip);
@@ -261,7 +290,9 @@ impl Audio {
     }
 
     pub fn is_playing(&self) -> bool {
-        self.track.as_ref().is_some_and(|t| !t.player.is_paused() && !t.player.empty())
+        self.track
+            .as_ref()
+            .is_some_and(|t| !t.player.is_paused() && !t.player.empty())
     }
 
     /// Play or pause; at the end, plays again from the top.
@@ -279,7 +310,9 @@ impl Audio {
     /// The playback position in seconds of the file. rodio counts in
     /// played time, which runs `speed` times slower than the file's.
     pub fn position(&self) -> f64 {
-        self.track.as_ref().map_or(0.0, |t| t.player.get_pos().as_secs_f64() * f64::from(self.speed))
+        self.track.as_ref().map_or(0.0, |t| {
+            t.player.get_pos().as_secs_f64() * f64::from(self.speed)
+        })
     }
 
     /// Jumps to `secs` of the file. A track that already ended is reloaded
@@ -289,7 +322,9 @@ impl Audio {
             self.restart(false);
         }
         if let Some(t) = &self.track {
-            let _ = t.player.try_seek(Duration::from_secs_f64(secs.max(0.0) / f64::from(self.speed)));
+            let _ = t.player.try_seek(Duration::from_secs_f64(
+                secs.max(0.0) / f64::from(self.speed),
+            ));
         }
     }
 
@@ -303,7 +338,10 @@ impl Audio {
     /// changes the pitch with the speed.
     pub fn set_speed(&mut self, speed: f32) {
         let pos = self.position();
-        self.speed = speed.clamp(falcon_video::RATES[0], falcon_video::RATES[falcon_video::RATES.len() - 1]);
+        self.speed = speed.clamp(
+            falcon_video::RATES[0],
+            falcon_video::RATES[falcon_video::RATES.len() - 1],
+        );
         if let Some(t) = &self.track {
             t.player.set_speed(self.speed);
         }
@@ -360,12 +398,24 @@ pub struct Waveforms {
 impl Waveforms {
     /// The peaks of an item: `None` while they are being computed,
     /// `Some(None)` if the file couldn't be decoded.
-    pub fn get(&mut self, ctx: &egui::Context, id: &str, path: &Path, ext: &str) -> Option<Option<Peaks>> {
+    pub fn get(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        path: &Path,
+        ext: &str,
+    ) -> Option<Option<Peaks>> {
         if let Some(p) = self.done.lock().ok()?.get(id) {
             return Some(p.clone());
         }
         if self.started.insert(id.to_string()) {
-            let (done, ctx, id, path, ext) = (self.done.clone(), ctx.clone(), id.to_string(), path.to_path_buf(), ext.to_string());
+            let (done, ctx, id, path, ext) = (
+                self.done.clone(),
+                ctx.clone(),
+                id.to_string(),
+                path.to_path_buf(),
+                ext.to_string(),
+            );
             std::thread::spawn(move || {
                 let peaks = waveform::peaks(&path, &ext, PEAKS).map(Arc::new);
                 if let Ok(mut m) = done.lock() {
@@ -386,7 +436,11 @@ mod tests {
     /// A mono 16-bit WAV of `secs` seconds of a 440 Hz tone.
     fn wav(path: &Path, secs: u32) {
         let rate = 8000u32;
-        let samples: Vec<i16> = (0..rate * secs).map(|n| ((n as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 12000.0) as i16).collect();
+        let samples: Vec<i16> = (0..rate * secs)
+            .map(|n| {
+                ((n as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 12000.0) as i16
+            })
+            .collect();
         let data_len = samples.len() as u32 * 2;
         let mut b = Vec::new();
         b.extend_from_slice(b"RIFF");
@@ -432,13 +486,21 @@ mod tests {
         d.try_seek(Duration::from_secs_f64(1.5)).unwrap();
         let rest: Vec<f32> = d.by_ref().collect();
         assert_eq!(rest.len(), 4000);
-        let want = (12000.0f32 * (12000.0 * 440.0 * std::f32::consts::TAU / 8000.0).sin()).trunc() / 32768.0;
+        let want = (12000.0f32 * (12000.0 * 440.0 * std::f32::consts::TAU / 8000.0).sin()).trunc()
+            / 32768.0;
         assert!((rest[0] - want).abs() < 1e-3, "{} vs {want}", rest[0]);
         assert!(Stream::open(&dir.path().join("missing.wav"), "wav").is_err());
         // A format with no decoder is refused with a reason, not a panic.
         let junk = dir.path().join("x.ogg");
-        std::fs::write(&junk, [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0, 0, 0, 0]).unwrap();
-        assert_eq!(Stream::open(&junk, "ogg").err().as_deref(), Some("unsupported audio format"));
+        std::fs::write(
+            &junk,
+            [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0, 0, 0, 0],
+        )
+        .unwrap();
+        assert_eq!(
+            Stream::open(&junk, "ogg").err().as_deref(),
+            Some("unsupported audio format")
+        );
         // Nothing is loaded until the viewer asks, so no device is opened here.
         let mut a = Audio::default();
         assert_eq!(a.loaded(), None);

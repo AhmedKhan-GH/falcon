@@ -30,7 +30,10 @@ const STRIKE: f32 = 40.0;
 /// The PNG of `c` in the font's strike nearest `STRIKE` or above.
 pub fn png_for<'a>(font: &FontRef<'a>, c: char) -> Option<&'a [u8]> {
     let gid = font.charmap().map(c)?;
-    match BitmapStrikes::new(font).glyph_for_size(Size::new(STRIKE), gid)?.data {
+    match BitmapStrikes::new(font)
+        .glyph_for_size(Size::new(STRIKE), gid)?
+        .data
+    {
         BitmapData::Png(png) => Some(png),
         _ => None,
     }
@@ -40,15 +43,25 @@ pub fn png_for<'a>(font: &FontRef<'a>, c: char) -> Option<&'a [u8]> {
 pub fn image_for(bytes: &[u8], c: char) -> Option<ColorImage> {
     let font = FontRef::from_index(bytes, 0).ok()?;
     let png = png_for(&font, c)?;
-    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgba8();
-    Some(ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()))
+    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
+    Some(ColorImage::from_rgba_unmultiplied(
+        [img.width() as usize, img.height() as usize],
+        img.as_raw(),
+    ))
 }
 
 /// Reads the font and decodes the curated list. The font bytes are gone
 /// when this returns.
 fn load_all() -> Vec<(char, ColorImage)> {
-    let Ok(bytes) = std::fs::read(FONT) else { return Vec::new() };
-    CURATED.iter().filter_map(|(c, _)| image_for(&bytes, *c).map(|i| (*c, i))).collect()
+    let Ok(bytes) = std::fs::read(FONT) else {
+        return Vec::new();
+    };
+    CURATED
+        .iter()
+        .filter_map(|(c, _)| image_for(&bytes, *c).map(|i| (*c, i)))
+        .collect()
 }
 
 enum Load {
@@ -67,7 +80,11 @@ pub struct FolderEmojis {
 
 impl Default for FolderEmojis {
     fn default() -> Self {
-        Self { store: FolderEmoji::default(), load: Load::NotStarted, textures: HashMap::new() }
+        Self {
+            store: FolderEmoji::default(),
+            load: Load::NotStarted,
+            textures: HashMap::new(),
+        }
     }
 }
 
@@ -88,7 +105,11 @@ impl FolderEmojis {
             Load::Loading(rx) => match rx.try_recv() {
                 Ok(images) => {
                     for (c, img) in images {
-                        let tex = ctx.load_texture(format!("folder-emoji-{}", c as u32), img, TextureOptions::LINEAR);
+                        let tex = ctx.load_texture(
+                            format!("folder-emoji-{}", c as u32),
+                            img,
+                            TextureOptions::LINEAR,
+                        );
                         self.textures.insert(c, tex);
                     }
                     self.load = Load::Done;
@@ -129,7 +150,8 @@ mod tests {
         };
         let font = FontRef::from_index(&bytes, 0).unwrap();
         for (c, name) in CURATED {
-            let png = png_for(&font, *c).unwrap_or_else(|| panic!("{name} ({c}) has no PNG strike"));
+            let png =
+                png_for(&font, *c).unwrap_or_else(|| panic!("{name} ({c}) has no PNG strike"));
             assert!(png.starts_with(b"\x89PNG"), "{name}");
             let img = image_for(&bytes, *c).unwrap_or_else(|| panic!("{name} does not decode"));
             assert!(img.size[0] >= 16 && img.size[1] >= 16, "{name}");
@@ -138,7 +160,9 @@ mod tests {
 
     #[test]
     fn a_missing_glyph_is_none() {
-        let Ok(bytes) = std::fs::read(FONT) else { return };
+        let Ok(bytes) = std::fs::read(FONT) else {
+            return;
+        };
         let font = FontRef::from_index(&bytes, 0).unwrap();
         assert!(png_for(&font, '\u{10FFFF}').is_none());
     }

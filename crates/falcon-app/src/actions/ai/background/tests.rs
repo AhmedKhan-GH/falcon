@@ -35,8 +35,18 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 fn start(ws: &mut Workspace, ctx: &egui::Context, ids: &[String], steps: Vec<Step>, base: &str) {
     let shared = ws.lib.clone().unwrap();
     // Generous limits: these runs are ended by replies or Cancel, not by timeouts.
-    let limits = Limits { connect: Duration::from_secs(5), first_byte: Duration::from_secs(10), idle: Duration::from_secs(10), total: Duration::from_secs(20) };
-    ws.ai_run = Some(BackgroundRun::start(ctx, shared, run(ids, steps), plan_with(base, limits)));
+    let limits = Limits {
+        connect: Duration::from_secs(5),
+        first_byte: Duration::from_secs(10),
+        idle: Duration::from_secs(10),
+        total: Duration::from_secs(20),
+    };
+    ws.ai_run = Some(BackgroundRun::start(
+        ctx,
+        shared,
+        run(ids, steps),
+        plan_with(base, limits),
+    ));
 }
 
 fn wait_done(ws: &Workspace) {
@@ -51,9 +61,15 @@ fn a_run_counts_as_a_task_and_ends_with_its_undo_step_in_the_history() {
     let (base, _) = serve(vec![slow(TAG)]);
     assert!(!tasks_running(&ws));
     start(&mut ws, &ctx, &ids, vec![Step::AutoTag], &base);
-    assert!(tasks_running(&ws), "the switch warning, close and quit see it");
+    assert!(
+        tasks_running(&ws),
+        "the switch warning, close and quit see it"
+    );
     assert!(!ws.op.busy(), "there is no modal to hold the window");
-    assert!(settle(&mut ws, &Place::Shown).is_none(), "nothing to report yet");
+    assert!(
+        settle(&mut ws, &Place::Shown).is_none(),
+        "nothing to report yet"
+    );
     wait_done(&ws);
     assert_eq!(tags(&shared, &ids[0]), ["t"]);
     let ended = settle(&mut ws, &Place::Shown).expect("reported once");
@@ -79,17 +95,30 @@ fn the_library_stays_usable_while_a_run_goes_and_rule_actions_are_their_own_step
         let tx = lib.end_transaction().unwrap();
         ws.undo.push(tx);
     }
-    assert_eq!(tags(&shared, &ids[0]), Vec::<String>::new(), "nothing is written before the end");
+    assert_eq!(
+        tags(&shared, &ids[0]),
+        Vec::<String>::new(),
+        "nothing is written before the end"
+    );
     wait_done(&ws);
     settle(&mut ws, &Place::Shown).unwrap();
-    assert_eq!(ws.undo.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(), ["Rule", "Run Label"]);
+    assert_eq!(
+        ws.undo.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+        ["Rule", "Run Label"]
+    );
     let item = lock(&shared).item(&ids[1]).unwrap().clone();
-    assert_eq!((item.tags, item.extra.get("star")), (vec!["t".to_string()], Some(&json!(2))));
+    assert_eq!(
+        (item.tags, item.extra.get("star")),
+        (vec!["t".to_string()], Some(&json!(2)))
+    );
     // Undo takes back the run and leaves the rating set during it.
     let tx = ws.undo.pop().unwrap();
     lock(&shared).revert(tx).unwrap();
     let item = lock(&shared).item(&ids[1]).unwrap().clone();
-    assert_eq!((item.tags, item.extra.get("star")), (Vec::<String>::new(), Some(&json!(2))));
+    assert_eq!(
+        (item.tags, item.extra.get("star")),
+        (Vec::<String>::new(), Some(&json!(2)))
+    );
 }
 
 #[test]
@@ -99,7 +128,9 @@ fn cancel_stops_it_and_keeps_what_finished() {
     let mut ws = Workspace::new(&ctx, Some(shared.clone()));
     let (base, _) = serve(vec![says(TAG), Reply::Stalls, says(TAG)]);
     start(&mut ws, &ctx, &ids, vec![Step::AutoTag], &base);
-    wait_for("the second item", || ws.ai_run.as_ref().unwrap().counts().0 == 1);
+    wait_for("the second item", || {
+        ws.ai_run.as_ref().unwrap().counts().0 == 1
+    });
     ws.ai_run.as_ref().unwrap().cancel();
     assert!(ws.ai_run.as_ref().unwrap().cancelling());
     wait_done(&ws);
@@ -107,7 +138,11 @@ fn cancel_stops_it_and_keeps_what_finished() {
     assert!(tags(&shared, &ids[1]).is_empty() && tags(&shared, &ids[2]).is_empty());
     let ended = settle(&mut ws, &Place::Shown).unwrap();
     let a = ended.alert.expect("a stopped run has a report");
-    assert!(a.body.contains("Cancel stopped the run before 2 items."), "{}", a.body);
+    assert!(
+        a.body.contains("Cancel stopped the run before 2 items."),
+        "{}",
+        a.body
+    );
     assert_eq!(ws.undo.len(), 1);
 }
 
@@ -122,15 +157,30 @@ fn the_panels_cancel_button_stops_the_run() {
     let run = ws.ai_run.as_ref().unwrap();
     let mut button = None;
     let mut frame = |events: Vec<egui::Event>| {
-        let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
-        ctx.run_ui(input, |ui| button = draw_panel(ui.ctx(), run, "Running Label")).drop_without_applying_deltas();
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            button = draw_panel(ui.ctx(), run, "Running Label")
+        })
+        .drop_without_applying_deltas();
         button
     };
     frame(vec![]);
     let at = frame(vec![]).expect("Cancel shows while the run goes");
     assert!(screen.contains_rect(at), "on the screen: {at:?}");
-    assert!(at.center().x > 700.0 && at.center().y > 600.0, "in the bottom right corner: {at:?}");
-    let press = |pressed| egui::Event::PointerButton { pos: at.center(), button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    assert!(
+        at.center().x > 700.0 && at.center().y > 600.0,
+        "in the bottom right corner: {at:?}"
+    );
+    let press = |pressed| egui::Event::PointerButton {
+        pos: at.center(),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
     frame(vec![egui::Event::PointerMoved(at.center())]);
     frame(vec![press(true)]);
     frame(vec![press(false)]);
@@ -161,7 +211,11 @@ fn switching_away_leaves_the_run_on_its_own_library() {
     let ended = settle(parked, &place).unwrap();
     assert!(!ended.undo_toast, "its Undo would act on the shown library");
     assert_eq!(ended.message, "T: Label changed 1 item");
-    assert_eq!(parked.undo.len(), 1, "the undo step is in its own library's history");
+    assert_eq!(
+        parked.undo.len(),
+        1,
+        "the undo step is in its own library's history"
+    );
     assert!(shown.undo.is_empty());
 }
 
@@ -174,15 +228,28 @@ fn closing_stops_the_run_writes_what_finished_and_reports_without_undo() {
     let mut ws = Workspace::new(&ctx, Some(shared.clone()));
     let (base, _) = serve(vec![says(TAG), Reply::Stalls, says(TAG)]);
     start(&mut ws, &ctx, &ids, vec![Step::AutoTag], &base);
-    wait_for("the second item", || ws.ai_run.as_ref().unwrap().counts().0 == 1);
+    wait_for("the second item", || {
+        ws.ai_run.as_ref().unwrap().counts().0 == 1
+    });
     // The steps `force_close_dialog` goes through.
-    assert_eq!(force_close::step(false, tasks_running(&ws)), force_close::Step::Ask);
+    assert_eq!(
+        force_close::step(false, tasks_running(&ws)),
+        force_close::Step::Ask
+    );
     stop_tasks(&ws);
-    wait_for("the worker to stop", || force_close::step(true, tasks_running(&ws)) == force_close::Step::Close);
+    wait_for("the worker to stop", || {
+        force_close::step(true, tasks_running(&ws)) == force_close::Step::Close
+    });
     let ended = settle_closing(&mut ws).expect("the report outlives the library");
     assert!(ended.undo.is_none() && !ended.undo_toast);
     let a = ended.alert.unwrap();
-    assert!(a.body.contains("Library: T") && a.body.contains("Cancel stopped") && !a.body.contains("Undo"), "{}", a.body);
+    assert!(
+        a.body.contains("Library: T")
+            && a.body.contains("Cancel stopped")
+            && !a.body.contains("Undo"),
+        "{}",
+        a.body
+    );
     // The worker wrote it out itself: no frame flushes a library in the background.
     let back = Library::open(&root).unwrap();
     assert_eq!(back.item(&ids[0]).unwrap().tags, ["t"]);
@@ -212,7 +279,10 @@ fn quitting_asks_stops_every_run_and_then_goes() {
     stop_tasks(&ws);
     wait_done(&ws);
     assert_eq!(menu_quit(tasks_running(&ws)), MenuQuit::Now);
-    assert_eq!(force_close::step(true, tasks_running(&ws)), force_close::Step::Close);
+    assert_eq!(
+        force_close::step(true, tasks_running(&ws)),
+        force_close::Step::Close
+    );
 }
 
 #[test]
@@ -225,7 +295,10 @@ fn a_second_run_is_refused_naming_the_first_and_its_library() {
     let (base, _) = serve(vec![]);
     start(&mut ws, &ctx, &[], vec![Step::AutoTag], &base);
     let message = second_run_message([&other, &ws].into_iter()).expect("refused");
-    assert_eq!(message, "Label is still running in T. Wait for it to finish or cancel it before starting another AI run.");
+    assert_eq!(
+        message,
+        "Label is still running in T. Wait for it to finish or cancel it before starting another AI run."
+    );
     // Until its report is out, so a report can't be overtaken.
     wait_done(&ws);
     assert!(second_run_message([&other, &ws].into_iter()).is_some());
@@ -238,11 +311,23 @@ fn a_crashed_worker_ends_the_run_with_an_error() {
     let ctx = egui::Context::default();
     let (_d, shared, _) = library(&[]);
     let mut ws = Workspace::new(&ctx, Some(shared));
-    let live = Arc::new(Mutex::new(Live { finished: Some(Finished::Crashed), ..Default::default() }));
-    ws.ai_run = Some(BackgroundRun { name: "Label".into(), total: 1, started: Instant::now(), live, cancel: Default::default() });
+    let live = Arc::new(Mutex::new(Live {
+        finished: Some(Finished::Crashed),
+        ..Default::default()
+    }));
+    ws.ai_run = Some(BackgroundRun {
+        name: "Label".into(),
+        total: 1,
+        started: Instant::now(),
+        live,
+        cancel: Default::default(),
+    });
     assert!(!tasks_running(&ws));
     let ended = settle(&mut ws, &Place::Shown).unwrap();
-    assert_eq!(ended.error.as_deref(), Some("Label stopped on an internal error."));
+    assert_eq!(
+        ended.error.as_deref(),
+        Some("Label stopped on an internal error.")
+    );
 }
 
 /// A transaction that sets `text` as the notes of `id`.
@@ -256,7 +341,12 @@ fn notes_edit(shared: &crate::app::Shared, id: &str, text: &str) -> Transaction 
 }
 
 fn buffer(id: &str, notes: &str) -> EditBuf {
-    EditBuf { id: id.into(), name: "typed name".into(), notes: notes.into(), url: "typed url".into() }
+    EditBuf {
+        id: id.into(),
+        name: "typed name".into(),
+        notes: notes.into(),
+        url: "typed url".into(),
+    }
 }
 
 #[test]
@@ -269,7 +359,10 @@ fn the_inspector_follows_the_run_but_keeps_what_was_typed() {
     let tx = notes_edit(&shared, &ids[0], "From the model.");
     follow_notes(&mut ws, &tx);
     let e = ws.edit.as_ref().unwrap();
-    assert_eq!((e.notes.as_str(), e.name.as_str(), e.url.as_str()), ("From the model.", "typed name", "typed url"));
+    assert_eq!(
+        (e.notes.as_str(), e.name.as_str(), e.url.as_str()),
+        ("From the model.", "typed name", "typed url")
+    );
     // Typing under way: it stays.
     ws.edit = Some(buffer(&ids[1], "I am typing"));
     let tx = notes_edit(&shared, &ids[1], "From the model.");
@@ -292,11 +385,19 @@ fn real_ollama_runs_in_the_background_while_the_item_is_edited() {
     let ctx = egui::Context::default();
     let (_d, shared, ids) = library(&["swatch"]);
     let mut ws = Workspace::new(&ctx, Some(shared.clone()));
-    let mut s = Settings { default_vision: "ollama::qwen3.8:27b".into(), ..Default::default() };
+    let mut s = Settings {
+        default_vision: "ollama::qwen3.8:27b".into(),
+        ..Default::default()
+    };
     s.add(ProviderId::Ollama);
     let plan = Plan::new(Client::new(s, Arc::new(MemoryKeys::default()))).unwrap();
     let began = Instant::now();
-    ws.ai_run = Some(BackgroundRun::start(&ctx, shared.clone(), run(&ids, vec![Step::AutoTag, Step::Rating { rating: 3 }]), plan));
+    ws.ai_run = Some(BackgroundRun::start(
+        &ctx,
+        shared.clone(),
+        run(&ids, vec![Step::AutoTag, Step::Rating { rating: 3 }]),
+        plan,
+    ));
     std::thread::sleep(Duration::from_millis(200));
     let waited = Instant::now();
     {
@@ -305,7 +406,10 @@ fn real_ollama_runs_in_the_background_while_the_item_is_edited() {
         item.name = "renamed during the run".into();
         lib.update_item(item).unwrap();
     }
-    println!("the lock took {:?} while the model worked", waited.elapsed());
+    println!(
+        "the lock took {:?} while the model worked",
+        waited.elapsed()
+    );
     assert!(waited.elapsed() < Duration::from_secs(1));
     assert!(tasks_running(&ws));
     let until = Instant::now() + Duration::from_secs(600);
@@ -315,7 +419,11 @@ fn real_ollama_runs_in_the_background_while_the_item_is_edited() {
     }
     println!("the run took {:?}", began.elapsed());
     let ended = settle(&mut ws, &Place::Shown).unwrap();
-    println!("{} / {:?}", ended.message, ended.alert.as_ref().map(|a| a.body.clone()));
+    println!(
+        "{} / {:?}",
+        ended.message,
+        ended.alert.as_ref().map(|a| a.body.clone())
+    );
     assert!(ended.alert.is_none(), "a clean run");
     let item = lock(&shared).item(&ids[0]).unwrap().clone();
     println!("tags: {:?}", item.tags);
@@ -325,5 +433,8 @@ fn real_ollama_runs_in_the_background_while_the_item_is_edited() {
     let tx = ws.undo.pop().unwrap();
     lock(&shared).revert(tx).unwrap();
     let item = lock(&shared).item(&ids[0]).unwrap().clone();
-    assert_eq!((item.name.as_str(), item.tags.len()), ("renamed during the run", 0));
+    assert_eq!(
+        (item.name.as_str(), item.tags.len()),
+        ("renamed during the run", 0)
+    );
 }

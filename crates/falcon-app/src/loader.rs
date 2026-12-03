@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use eframe::egui::{Color32, ColorImage, Context, Pos2, Rect, TextureHandle, TextureOptions};
@@ -101,8 +101,18 @@ pub struct Patch {
 /// most `tile` pixels (see `logic::tile_side`).
 pub fn original_job(item: &Item, root: &std::path::Path, tile: usize) -> Option<Job> {
     let ext = item.ext.to_lowercase();
-    crate::logic::full_resolution(&ext)
-        .then(|| Job { key: (item.id.clone(), Tier::Original), path: item.original_path(root), svg: false, quicklook: false, tile, region: None, raw: falcon_library::exif::is_raw(&ext), page: 0, hdr: falcon_library::hdr::is_hdr(&ext), deferred: false })
+    crate::logic::full_resolution(&ext).then(|| Job {
+        key: (item.id.clone(), Tier::Original),
+        path: item.original_path(root),
+        svg: false,
+        quicklook: false,
+        tile,
+        region: None,
+        raw: falcon_library::exif::is_raw(&ext),
+        page: 0,
+        hdr: falcon_library::hdr::is_hdr(&ext),
+        deferred: false,
+    })
 }
 
 /// The job asking QuickLook (PDFKit for a PDF-compatible AI) for the visible
@@ -111,23 +121,56 @@ pub fn original_job(item: &Item, root: &std::path::Path, tile: usize) -> Option<
 /// the full tier, as an SVG region does.
 pub fn quicklook_region_job(item: &Item, root: &std::path::Path) -> Option<Job> {
     let ext = item.ext.to_lowercase();
-    (crate::logic::hires_quicklook(&ext) && (cfg!(target_os = "macos") || falcon_library::psd::handles(&ext)))
-        .then(|| Job { key: (item.id.clone(), Tier::Full), path: item.original_path(root), svg: false, quicklook: true, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false })
+    (crate::logic::hires_quicklook(&ext)
+        && (cfg!(target_os = "macos") || falcon_library::psd::handles(&ext)))
+    .then(|| Job {
+        key: (item.id.clone(), Tier::Full),
+        path: item.original_path(root),
+        svg: false,
+        quicklook: true,
+        tile: 0,
+        region: None,
+        raw: false,
+        page: 0,
+        hdr: false,
+        deferred: false,
+    })
 }
 
 /// The job decoding page `page` (0-based, above 0) of a multi-page TIFF at
 /// the full tier, kept under the key `<id>#page<n>`.
 pub fn tiff_page_job(item: &Item, root: &std::path::Path, page: usize) -> Job {
     let key = (format!("{}#page{page}", item.id), Tier::Full);
-    Job { key, path: item.original_path(root), svg: false, quicklook: false, tile: 0, region: None, raw: false, page, hdr: false, deferred: false }
+    Job {
+        key,
+        path: item.original_path(root),
+        svg: false,
+        quicklook: false,
+        tile: 0,
+        region: None,
+        raw: false,
+        page,
+        hdr: false,
+        deferred: false,
+    }
 }
 
 /// The job decoding `item`'s original for a large grid card, for the
 /// formats Eagle swaps in (`logic::quality_card_format`).
 pub fn card_job(item: &Item, root: &std::path::Path) -> Option<Job> {
     let ext = item.ext.to_lowercase();
-    crate::logic::quality_card_format(&ext)
-        .then(|| Job { key: (item.id.clone(), Tier::Card), path: item.original_path(root), svg: false, quicklook: false, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false })
+    crate::logic::quality_card_format(&ext).then(|| Job {
+        key: (item.id.clone(), Tier::Card),
+        path: item.original_path(root),
+        svg: false,
+        quicklook: false,
+        tile: 0,
+        region: None,
+        raw: false,
+        page: 0,
+        hdr: false,
+        deferred: false,
+    })
 }
 
 /// Picks the file to decode for `item`: the thumbnail when it exists (unless
@@ -138,38 +181,109 @@ pub fn job_for(item: &Item, root: &std::path::Path, tier: Tier) -> Option<Job> {
     let original = supported.then(|| item.original_path(root));
     if tier == Tier::Full && falcon_library::exif::is_raw(&ext) {
         let quicklook = cfg!(target_os = "macos") && !quicklook_hung(&ext);
-        return Some(Job { key: (item.id.clone(), tier), path: item.original_path(root), svg: false, quicklook, tile: 0, region: None, raw: true, page: 0, hdr: false, deferred: false });
+        return Some(Job {
+            key: (item.id.clone(), tier),
+            path: item.original_path(root),
+            svg: false,
+            quicklook,
+            tile: 0,
+            region: None,
+            raw: true,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        });
     }
     if tier == Tier::Full && (ext == "tga" || falcon_library::hdr::is_hdr(&ext)) {
         // Decoded by falcon itself (HDR and EXR tone mapped), not QuickLook.
-        return Some(Job { key: (item.id.clone(), tier), path: item.original_path(root), svg: false, quicklook: false, tile: 0, region: None, raw: false, page: 0, hdr: falcon_library::hdr::is_hdr(&ext), deferred: false });
+        return Some(Job {
+            key: (item.id.clone(), tier),
+            path: item.original_path(root),
+            svg: false,
+            quicklook: false,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: falcon_library::hdr::is_hdr(&ext),
+            deferred: false,
+        });
     }
     // A custom thumbnail stands for a format with no picture of its own.
     if tier == Tier::Full
         && crate::logic::custom_thumbnail_is_picture(&ext, thumbnail::has_custom_thumbnail(item))
         && let Some(t) = item.thumbnail_path(root)
     {
-        return Some(Job { key: (item.id.clone(), tier), path: t, svg: false, quicklook: false, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false });
+        return Some(Job {
+            key: (item.id.clone(), tier),
+            path: t,
+            svg: false,
+            quicklook: false,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        });
     }
     if tier == Tier::Full && falcon_library::psd::handles(&ext) {
         // The merged image, QuickLook where it can't be read and exists.
-        return Some(Job { key: (item.id.clone(), tier), path: item.original_path(root), svg: false, quicklook: cfg!(target_os = "macos") && !quicklook_hung(&ext), tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false });
+        return Some(Job {
+            key: (item.id.clone(), tier),
+            path: item.original_path(root),
+            svg: false,
+            quicklook: cfg!(target_os = "macos") && !quicklook_hung(&ext),
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        });
     }
     // Once QuickLook has hung on the format, the full tier is the thumbnail
     // unless falcon can extract a preview from the file itself.
     let embedded = has_embedded_preview(&ext);
-    if tier == Tier::Full && !supported && (embedded || (cfg!(target_os = "macos") && !quicklook_hung(&ext))) {
+    if tier == Tier::Full
+        && !supported
+        && (embedded || (cfg!(target_os = "macos") && !quicklook_hung(&ext)))
+    {
         let quicklook = cfg!(target_os = "macos") && !quicklook_hung(&ext);
-        return Some(Job { key: (item.id.clone(), tier), path: item.original_path(root), svg: false, quicklook, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false });
+        return Some(Job {
+            key: (item.id.clone(), tier),
+            path: item.original_path(root),
+            svg: false,
+            quicklook,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        });
     }
     let (path, svg) = match (tier, item.thumbnail_path(root), original) {
         (Tier::Full, _, Some(o)) => (o, ext == "svg"),
         (_, Some(t), _) => (t, false),
         (_, None, Some(o)) => (o, ext == "svg"),
-        (Tier::Grid | Tier::Preview, None, None) if is_affinity(&ext) => (item.original_path(root), false),
+        (Tier::Grid | Tier::Preview, None, None) if is_affinity(&ext) => {
+            (item.original_path(root), false)
+        }
         (_, None, None) => return None,
     };
-    Some(Job { key: (item.id.clone(), tier), path, svg, quicklook: false, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false })
+    Some(Job {
+        key: (item.id.clone(), tier),
+        path,
+        svg,
+        quicklook: false,
+        tile: 0,
+        region: None,
+        raw: false,
+        page: 0,
+        hdr: false,
+        deferred: false,
+    })
 }
 
 /// The job for the thumbnail the viewer draws in place of the full render:
@@ -180,7 +294,9 @@ pub fn job_for(item: &Item, root: &std::path::Path, tier: Tier) -> Option<Job> {
 /// QuickLook run can hold it up (see [`next_job`]).
 pub fn stand_in_job(item: &Item, root: &std::path::Path, full_failed: bool) -> Option<Job> {
     let waiting_for_quicklook = job_for(item, root, Tier::Full).is_some_and(|j| j.quicklook);
-    (full_failed || waiting_for_quicklook).then(|| job_for(item, root, Tier::Preview)).flatten()
+    (full_failed || waiting_for_quicklook)
+        .then(|| job_for(item, root, Tier::Preview))
+        .flatten()
 }
 
 /// How long the formats that rarely have a QuickLook generator
@@ -196,15 +312,30 @@ static QUICKLOOK_HUNG: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 /// Whether QuickLook has timed out on `ext` (lowercase) in this run.
 fn quicklook_hung(ext: &str) -> bool {
-    QUICKLOOK_HUNG.lock().unwrap_or_else(|p| p.into_inner()).contains(&falcon_library::alias::canonical(ext))
+    QUICKLOOK_HUNG
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains(&falcon_library::alias::canonical(ext))
 }
 
 fn path_ext(path: &std::path::Path) -> String {
-    path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase()
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_lowercase()
 }
 
 /// Runs QuickLook: `thumbnail::quicklook_until`, or a stand-in in tests.
-type Runner = Arc<dyn Fn(&std::path::Path, u32, Duration, &AtomicBool) -> Result<image::DynamicImage, QuickLookStop> + Send + Sync>;
+type Runner = Arc<
+    dyn Fn(
+            &std::path::Path,
+            u32,
+            Duration,
+            &AtomicBool,
+        ) -> Result<image::DynamicImage, QuickLookStop>
+        + Send
+        + Sync,
+>;
 
 /// A decode's way to QuickLook. On a fast worker the decode only notes that
 /// it needs it, and the job moves to the QuickLook worker.
@@ -223,11 +354,18 @@ impl Lane<'_> {
             self.deferred.set(true);
             return None;
         };
-        let timeout = if falcon_library::import::embedded_first(&ext) { RARE_QUICKLOOK_TIMEOUT } else { thumbnail::QUICKLOOK_TIMEOUT };
+        let timeout = if falcon_library::import::embedded_first(&ext) {
+            RARE_QUICKLOOK_TIMEOUT
+        } else {
+            thumbnail::QUICKLOOK_TIMEOUT
+        };
         match run(path, size, timeout, cancel) {
             Ok(img) => Some(img),
             Err(QuickLookStop::TimedOut) => {
-                QUICKLOOK_HUNG.lock().unwrap_or_else(|p| p.into_inner()).insert(falcon_library::alias::canonical(&ext));
+                QUICKLOOK_HUNG
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(falcon_library::alias::canonical(&ext));
                 None
             }
             Err(_) => None,
@@ -292,9 +430,17 @@ fn work(shared: &Shared, tx: &std::sync::mpsc::Sender<Decoded>, ctx: &Context, q
                 if shared.closed.load(Ordering::Relaxed) {
                     return;
                 }
-                if let Some(j) = next_job(&mut q, shared.region_busy.load(Ordering::Relaxed), quicklook) {
+                if let Some(j) = next_job(
+                    &mut q,
+                    shared.region_busy.load(Ordering::Relaxed),
+                    quicklook,
+                ) {
                     if quicklook {
-                        *shared.running.lock().unwrap() = Some(Running { key: j.key.clone(), region: j.region.is_some(), cancel: cancel.clone() });
+                        *shared.running.lock().unwrap() = Some(Running {
+                            key: j.key.clone(),
+                            region: j.region.is_some(),
+                            cancel: cancel.clone(),
+                        });
                     } else if j.region.is_some() {
                         shared.region_busy.store(true, Ordering::Relaxed);
                     }
@@ -305,8 +451,17 @@ fn work(shared: &Shared, tx: &std::sync::mpsc::Sender<Decoded>, ctx: &Context, q
         };
         let gray = grays(job.key.1) && shared.gray.load(Ordering::Relaxed);
         let exposure = shared.exposure.load(Ordering::Relaxed);
-        let lane = Lane { turn: quicklook.then_some((&shared.quicklook, &*cancel)), deferred: Default::default() };
-        let mut image = decode(&job, f32::from_bits(exposure), &shared.linear, &shared.rendered, &lane);
+        let lane = Lane {
+            turn: quicklook.then_some((&shared.quicklook, &*cancel)),
+            deferred: Default::default(),
+        };
+        let mut image = decode(
+            &job,
+            f32::from_bits(exposure),
+            &shared.linear,
+            &shared.rendered,
+            &lane,
+        );
         if quicklook {
             *shared.running.lock().unwrap() = None;
         } else if job.region.is_some() {
@@ -334,7 +489,16 @@ fn work(shared: &Shared, tx: &std::sync::mpsc::Sender<Decoded>, ctx: &Context, q
         if gray && let Some(p) = &mut image {
             desaturate(p);
         }
-        if tx.send(Decoded { key: job.key, image, region: job.region.is_some(), gray, exposure: job.hdr.then_some(exposure) }).is_err() {
+        if tx
+            .send(Decoded {
+                key: job.key,
+                image,
+                region: job.region.is_some(),
+                gray,
+                exposure: job.hdr.then_some(exposure),
+            })
+            .is_err()
+        {
             return;
         }
         ctx.request_repaint();
@@ -344,7 +508,10 @@ fn work(shared: &Shared, tx: &std::sync::mpsc::Sender<Decoded>, ctx: &Context, q
 /// What a worker hands back: one image, or a full-resolution one in tiles.
 enum Pixels {
     Whole(ColorImage),
-    Tiled { size: [usize; 2], tiles: Vec<(crate::logic::TileSpan, ColorImage)> },
+    Tiled {
+        size: [usize; 2],
+        tiles: Vec<(crate::logic::TileSpan, ColorImage)>,
+    },
     /// A render of part of an SVG or a QuickLook page.
     Patch(Region, ColorImage),
 }
@@ -369,7 +536,9 @@ fn grays(_tier: Tier) -> bool {
 /// Desaturates decoded pixels in place.
 fn desaturate(p: &mut Pixels) {
     match p {
-        Pixels::Whole(img) | Pixels::Patch(_, img) => crate::logic::grayscale_rgba(img.as_raw_mut()),
+        Pixels::Whole(img) | Pixels::Patch(_, img) => {
+            crate::logic::grayscale_rgba(img.as_raw_mut())
+        }
         Pixels::Tiled { tiles, .. } => {
             for (_, img) in tiles {
                 crate::logic::grayscale_rgba(img.as_raw_mut());
@@ -403,7 +572,10 @@ struct Staged {
 
 /// Sharp pixels when enlarged, smooth when shrunk (Eagle's "pixelated"
 /// rendering; egui has no mipmaps, so shrinking stays linear).
-const PIXELATED: TextureOptions = TextureOptions { magnification: eframe::egui::TextureFilter::Nearest, ..TextureOptions::LINEAR };
+const PIXELATED: TextureOptions = TextureOptions {
+    magnification: eframe::egui::TextureFilter::Nearest,
+    ..TextureOptions::LINEAR
+};
 
 /// Bytes of tile pixels uploaded per frame, so a 100-megapixel original
 /// doesn't stall one frame with a 400 MB upload.
@@ -443,7 +615,10 @@ pub struct Loader {
 
 impl Loader {
     pub fn new(ctx: &Context) -> Self {
-        Self::with_workers(ctx, std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6)))
+        Self::with_workers(
+            ctx,
+            std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6)),
+        )
     }
 
     /// A loader decoding on `workers` threads, plus one for QuickLook.
@@ -452,7 +627,18 @@ impl Loader {
     }
 
     fn with_runner(ctx: &Context, workers: usize, quicklook: Runner) -> Self {
-        let shared = Arc::new(Shared { queue: Mutex::new(VecDeque::new()), cv: Condvar::new(), closed: Default::default(), region_busy: Default::default(), gray: Default::default(), exposure: std::sync::atomic::AtomicU32::new(1.0f32.to_bits()), linear: Mutex::new(None), rendered: Mutex::new(None), running: Mutex::new(None), quicklook });
+        let shared = Arc::new(Shared {
+            queue: Mutex::new(VecDeque::new()),
+            cv: Condvar::new(),
+            closed: Default::default(),
+            region_busy: Default::default(),
+            gray: Default::default(),
+            exposure: std::sync::atomic::AtomicU32::new(1.0f32.to_bits()),
+            linear: Mutex::new(None),
+            rendered: Mutex::new(None),
+            running: Mutex::new(None),
+            quicklook,
+        });
         let (tx, rx) = std::sync::mpsc::channel();
         for i in 0..=workers {
             let (shared, tx, ctx) = (shared.clone(), tx.clone(), ctx.clone());
@@ -501,14 +687,25 @@ impl Loader {
                 continue;
             }
             if d.region {
-                let Some(Pixels::Patch(region, img)) = d.image else { continue };
+                let Some(Pixels::Patch(region, img)) = d.image else {
+                    continue;
+                };
                 // Only the latest region for the item still on screen.
                 let current = self.region_last.as_ref().is_some_and(|l| l.0 == d.key.0);
                 if current && self.patch.as_ref().is_none_or(|p| p.seq < region.seq) {
                     let [x0, y0, x1, y1] = region.rect;
-                    let texture = ctx.load_texture(format!("{}-region", d.key.0), img, TextureOptions::LINEAR);
+                    let texture = ctx.load_texture(
+                        format!("{}-region", d.key.0),
+                        img,
+                        TextureOptions::LINEAR,
+                    );
                     let rect = Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1));
-                    self.patch = Some(Patch { id: d.key.0, rect, texture, seq: region.seq });
+                    self.patch = Some(Patch {
+                        id: d.key.0,
+                        rect,
+                        texture,
+                        seq: region.seq,
+                    });
                 }
                 continue;
             }
@@ -518,7 +715,11 @@ impl Loader {
             }
             match d.image {
                 Some(Pixels::Whole(img)) => {
-                    let tex = ctx.load_texture(format!("{}-{:?}", d.key.0, d.key.1), img, self.options(d.key.1));
+                    let tex = ctx.load_texture(
+                        format!("{}-{:?}", d.key.0, d.key.1),
+                        img,
+                        self.options(d.key.1),
+                    );
                     self.stale.remove(&d.key);
                     self.caches.get_mut(&d.key.1).unwrap().put(d.key.0, tex);
                 }
@@ -529,7 +730,14 @@ impl Loader {
                     if self.original.as_ref().is_some_and(|o| o.id != d.key.0) {
                         self.original = None;
                     }
-                    self.staged = Some(Staged { original: Original { id: d.key.0, size, tiles: Vec::new() }, rest: tiles });
+                    self.staged = Some(Staged {
+                        original: Original {
+                            id: d.key.0,
+                            size,
+                            tiles: Vec::new(),
+                        },
+                        rest: tiles,
+                    });
                     self.upload_staged(ctx);
                 }
                 // Region jobs were handled above.
@@ -544,18 +752,27 @@ impl Loader {
     /// Uploads the staged original's next tiles, within the frame's budget;
     /// once all are up it becomes [`Loader::original`].
     fn upload_staged(&mut self, ctx: &Context) {
-        let Some(staged) = &mut self.staged else { return };
+        let Some(staged) = &mut self.staged else {
+            return;
+        };
         let mut bytes = 0;
         while bytes < UPLOAD_BUDGET {
-            let Some((span, img)) = staged.rest.pop() else { break };
+            let Some((span, img)) = staged.rest.pop() else {
+                break;
+            };
             bytes += img.pixels.len() * 4;
             let [w, h] = staged.original.size.map(|v| v as f32);
             let [x0, y0, x1, y1] = span.core.map(|v| v as f32);
             let [px0, py0, px1, py1] = span.padded.map(|v| v as f32);
             let (tw, th) = (px1 - px0, py1 - py0);
             let n = staged.original.tiles.len();
-            let options = if self.pixelated { PIXELATED } else { TextureOptions::LINEAR };
-            let texture = ctx.load_texture(format!("{}-original-{n}", staged.original.id), img, options);
+            let options = if self.pixelated {
+                PIXELATED
+            } else {
+                TextureOptions::LINEAR
+            };
+            let texture =
+                ctx.load_texture(format!("{}-original-{n}", staged.original.id), img, options);
             staged.original.tiles.push(Tile {
                 texture,
                 rect: Rect::from_min_max(Pos2::new(x0 / w, y0 / h), Pos2::new(x1 / w, y1 / h)),
@@ -591,7 +808,11 @@ impl Loader {
             return;
         }
         self.pixelated = on;
-        self.stale.extend(self.caches[&Tier::Full].iter().map(|(id, _)| (id.clone(), Tier::Full)));
+        self.stale.extend(
+            self.caches[&Tier::Full]
+                .iter()
+                .map(|(id, _)| (id.clone(), Tier::Full)),
+        );
         if let Some(o) = &self.original {
             self.stale.insert((o.id.clone(), Tier::Original));
         }
@@ -606,10 +827,13 @@ impl Loader {
             return;
         }
         self.gray = on;
-        self.shared.gray.store(on, std::sync::atomic::Ordering::Relaxed);
+        self.shared
+            .gray
+            .store(on, std::sync::atomic::Ordering::Relaxed);
         for (tier, cache) in &self.caches {
             if grays(*tier) {
-                self.stale.extend(cache.iter().map(|(id, _)| (id.clone(), *tier)));
+                self.stale
+                    .extend(cache.iter().map(|(id, _)| (id.clone(), *tier)));
             }
         }
         if let Some(o) = &self.original {
@@ -628,11 +852,19 @@ impl Loader {
             return;
         }
         self.exposure = exposure;
-        self.shared.exposure.store(exposure.to_bits(), Ordering::Relaxed);
+        self.shared
+            .exposure
+            .store(exposure.to_bits(), Ordering::Relaxed);
         for key in &self.hdr_keys {
             let have = match key.1 {
-                Tier::Original => self.original.as_ref().is_some_and(|o| o.id == key.0) || self.staged.as_ref().is_some_and(|s| s.original.id == key.0),
-                tier => self.caches.get(&tier).is_some_and(|c| c.peek(&key.0).is_some()),
+                Tier::Original => {
+                    self.original.as_ref().is_some_and(|o| o.id == key.0)
+                        || self.staged.as_ref().is_some_and(|s| s.original.id == key.0)
+                }
+                tier => self
+                    .caches
+                    .get(&tier)
+                    .is_some_and(|c| c.peek(&key.0).is_some()),
             };
             if have {
                 self.stale.insert(key.clone());
@@ -657,7 +889,12 @@ impl Loader {
         }
         self.region_last = Some(last);
         self.region_seq += 1;
-        job.region = Some(Region { rect, size, render, seq: self.region_seq });
+        job.region = Some(Region {
+            rect,
+            size,
+            render,
+            seq: self.region_seq,
+        });
         let mut q = self.shared.queue.lock().unwrap();
         q.retain(|j| j.region.is_none());
         q.push_front(job);
@@ -674,16 +911,32 @@ impl Loader {
     /// item in the viewer, if any). Called every frame, so leaving an item
     /// frees its textures at once.
     pub fn keep_original(&mut self, id: Option<&str>) {
-        if self.original.as_ref().is_some_and(|o| Some(o.id.as_str()) != id) {
+        if self
+            .original
+            .as_ref()
+            .is_some_and(|o| Some(o.id.as_str()) != id)
+        {
             self.original = None;
         }
-        if self.staged.as_ref().is_some_and(|s| Some(s.original.id.as_str()) != id) {
+        if self
+            .staged
+            .as_ref()
+            .is_some_and(|s| Some(s.original.id.as_str()) != id)
+        {
             self.staged = None;
         }
-        if self.region_last.as_ref().is_some_and(|l| Some(l.0.as_str()) != id) {
+        if self
+            .region_last
+            .as_ref()
+            .is_some_and(|l| Some(l.0.as_str()) != id)
+        {
             self.region_last = None;
             self.patch = None;
-            *self.shared.rendered.lock().unwrap_or_else(|p| p.into_inner()) = None;
+            *self
+                .shared
+                .rendered
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = None;
         }
     }
 
@@ -716,7 +969,13 @@ impl Loader {
             }
             keep
         });
-        let stopped = self.shared.stop_running(|r| if r.region { region_item == Some(r.key.0.as_str()) } else { wanted.contains(&r.key) });
+        let stopped = self.shared.stop_running(|r| {
+            if r.region {
+                region_item == Some(r.key.0.as_str())
+            } else {
+                wanted.contains(&r.key)
+            }
+        });
         if let Some(key) = stopped {
             // A region shares its key with a full render it says nothing about.
             if !wanted.contains(&key) {
@@ -727,7 +986,11 @@ impl Loader {
         for j in jobs {
             let have = match j.key.1 {
                 Tier::Original => {
-                    self.original.as_ref().is_some_and(|o| o.id == j.key.0) || self.staged.as_ref().is_some_and(|s| s.original.id == j.key.0)
+                    self.original.as_ref().is_some_and(|o| o.id == j.key.0)
+                        || self
+                            .staged
+                            .as_ref()
+                            .is_some_and(|s| s.original.id == j.key.0)
                 }
                 tier => self.caches[&tier].peek(&j.key.0).is_some(),
             } && !self.stale.contains(&j.key);
@@ -776,10 +1039,18 @@ impl Loader {
             self.region_last = None;
             self.patch = None;
         }
-        self.shared.queue.lock().unwrap_or_else(|p| p.into_inner()).retain(|j| j.key.0 != id);
+        self.shared
+            .queue
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|j| j.key.0 != id);
         self.shared.stop_running(|r| r.key.0 != id);
         // The file may have changed under the kept QuickLook render.
-        *self.shared.rendered.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *self
+            .shared
+            .rendered
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = None;
     }
 }
 
@@ -788,14 +1059,22 @@ impl Drop for Loader {
     fn drop(&mut self) {
         // Under the queue lock, so no worker is between its check and its wait.
         let q = self.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
-        self.shared.closed.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.shared
+            .closed
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         drop(q);
         self.shared.cv.notify_all();
         self.shared.stop_running(|_| false);
         // Quitting ends the worker before it notices (it looks every 20 ms),
         // which would leave a hung `qlmanage` behind for good.
         for _ in 0..10 {
-            if self.shared.running.lock().unwrap_or_else(|p| p.into_inner()).is_none() {
+            if self
+                .shared
+                .running
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_none()
+            {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -810,31 +1089,53 @@ impl Drop for Loader {
 /// (`Loader::want_region`) instead of being drawn for a view already gone.
 /// Jobs left with QuickLook are the QuickLook worker's alone, in their order.
 fn next_job(queue: &mut VecDeque<Job>, region_busy: bool, quicklook: bool) -> Option<Job> {
-    let takes = |j: &Job| j.deferred == quicklook && (quicklook || !region_busy || j.region.is_none());
-    let stand_in = queue.iter().position(|j| takes(j) && j.key.1 == Tier::Preview && j.region.is_none());
+    let takes =
+        |j: &Job| j.deferred == quicklook && (quicklook || !region_busy || j.region.is_none());
+    let stand_in = queue
+        .iter()
+        .position(|j| takes(j) && j.key.1 == Tier::Preview && j.region.is_none());
     let i = stand_in.or_else(|| queue.iter().position(takes))?;
     queue.remove(i)
 }
 
 /// Decodes `job`; HDR images are tone mapped at `exposure`, reading the file
 /// only when `linear` doesn't already hold it.
-fn decode(job: &Job, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>, rendered: &Rendered, lane: &Lane) -> Option<Pixels> {
+fn decode(
+    job: &Job,
+    exposure: f32,
+    linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>,
+    rendered: &Rendered,
+    lane: &Lane,
+) -> Option<Pixels> {
     if let Some(region) = job.region
         && job.quicklook
     {
         if !is_psd(&job.path) {
             // PDFKit's way out (a locked or damaged file) is QuickLook's.
-            return pdf_patch(&job.path, region).or_else(|| quicklook_patch(&job.path, region, rendered, lane));
+            return pdf_patch(&job.path, region)
+                .or_else(|| quicklook_patch(&job.path, region, rendered, lane));
         }
         // QuickLook's limits apply again if the merged image fails.
-        let fallback = Region { render: region.render.min(crate::logic::QUICKLOOK_RENDER_PIXELS.sqrt() as u32), ..region };
-        return psd_patch(&job.path, region).or_else(|| quicklook_patch(&job.path, fallback, rendered, lane));
+        let fallback = Region {
+            render: region
+                .render
+                .min(crate::logic::QUICKLOOK_RENDER_PIXELS.sqrt() as u32),
+            ..region
+        };
+        return psd_patch(&job.path, region)
+            .or_else(|| quicklook_patch(&job.path, fallback, rendered, lane));
     }
     if let Some(region) = job.region {
         let data = std::fs::read(&job.path).ok()?;
-        let rgba = thumbnail::render_svg_region(&data, region.rect, (region.size[0], region.size[1])).ok()?.into_rgba8();
+        let rgba =
+            thumbnail::render_svg_region(&data, region.rect, (region.size[0], region.size[1]))
+                .ok()?
+                .into_rgba8();
         let size = [rgba.width() as usize, rgba.height() as usize];
-        return Some(Pixels::Patch(region, ColorImage::from_rgba_unmultiplied(size, rgba.as_raw())));
+        return Some(Pixels::Patch(
+            region,
+            ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()),
+        ));
     }
     if job.key.1 == Tier::Original {
         return decode_tiled(job, exposure, linear);
@@ -842,12 +1143,18 @@ fn decode(job: &Job, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, Arc<ima
     let max = job.key.1.max_side();
     if job.page > 0 {
         let rgba = crate::tiff_pages::decode_page(&job.path, job.page, max)?;
-        return Some(Pixels::Whole(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw())));
+        return Some(Pixels::Whole(ColorImage::from_rgba_unmultiplied(
+            [rgba.width() as usize, rgba.height() as usize],
+            rgba.as_raw(),
+        )));
     }
     if is_psd(&job.path)
         && let Some(rgba) = psd_whole(&job.path, max)
     {
-        return Some(Pixels::Whole(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw())));
+        return Some(Pixels::Whole(ColorImage::from_rgba_unmultiplied(
+            [rgba.width() as usize, rgba.height() as usize],
+            rgba.as_raw(),
+        )));
     }
     let img = if job.hdr {
         tone_mapped(job, max, exposure, linear)?
@@ -865,14 +1172,23 @@ fn decode(job: &Job, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, Arc<ima
     } else {
         thumbnail::decode_for_display(&job.path).ok()?
     };
-    let img = if img.width() > max || img.height() > max { img.thumbnail(max, max) } else { img };
+    let img = if img.width() > max || img.height() > max {
+        img.thumbnail(max, max)
+    } else {
+        img
+    };
     let rgba = img.to_rgba8();
-    Some(Pixels::Whole(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw())))
+    Some(Pixels::Whole(ColorImage::from_rgba_unmultiplied(
+        [rgba.width() as usize, rgba.height() as usize],
+        rgba.as_raw(),
+    )))
 }
 
 /// Whether `path` is a Photoshop document, read for its merged image.
 fn is_psd(path: &std::path::Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| falcon_library::psd::handles(&e.to_lowercase()))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| falcon_library::psd::handles(&e.to_lowercase()))
 }
 
 /// A PSD's merged image, at most `max` pixels on its long side.
@@ -895,12 +1211,29 @@ fn psd_patch(path: &std::path::Path, region: Region) -> Option<Pixels> {
     let below = |f: f32, n: f64| (f64::from(f.clamp(0.0, 1.0)) * n).floor() as u32;
     let above = |f: f32, n: f64| (f64::from(f.clamp(0.0, 1.0)) * n).ceil() as u32;
     let (px0, py0) = (below(x0, fw).min(w - 1), below(y0, fh).min(h - 1));
-    let (px1, py1) = (above(x1, fw).clamp(px0 + 1, w), above(y1, fh).clamp(py0 + 1, h));
+    let (px1, py1) = (
+        above(x1, fw).clamp(px0 + 1, w),
+        above(y1, fh).clamp(py0 + 1, h),
+    );
     let scale = (f64::from(region.render) / fw.max(fh)).min(1.0);
     let long = (f64::from((px1 - px0).max(py1 - py0)) * scale).ceil() as u32;
     let part = c.read_scaled([px0, py0, px1, py1], long).ok()?;
-    let exact = Region { rect: [(f64::from(px0) / fw) as f32, (f64::from(py0) / fh) as f32, (f64::from(px1) / fw) as f32, (f64::from(py1) / fh) as f32], ..region };
-    Some(Pixels::Patch(exact, ColorImage::from_rgba_unmultiplied([part.width() as usize, part.height() as usize], part.as_raw())))
+    let exact = Region {
+        rect: [
+            (f64::from(px0) / fw) as f32,
+            (f64::from(py0) / fh) as f32,
+            (f64::from(px1) / fw) as f32,
+            (f64::from(py1) / fh) as f32,
+        ],
+        ..region
+    };
+    Some(Pixels::Patch(
+        exact,
+        ColorImage::from_rgba_unmultiplied(
+            [part.width() as usize, part.height() as usize],
+            part.as_raw(),
+        ),
+    ))
 }
 
 /// A PSD's merged image in tiles, read straight from the file row by row;
@@ -916,8 +1249,23 @@ fn psd_tiled(job: &Job) -> Option<Pixels> {
     let spans = crate::logic::tile_spans(w as usize, h as usize, job.tile);
     let rects: Vec<[u32; 4]> = spans.iter().map(|s| s.padded.map(|v| v as u32)).collect();
     let images = c.read_rects(&rects).ok()?;
-    let tiles = spans.into_iter().zip(images).map(|(span, img)| (span, ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()))).collect();
-    Some(Pixels::Tiled { size: [w as usize, h as usize], tiles })
+    let tiles = spans
+        .into_iter()
+        .zip(images)
+        .map(|(span, img)| {
+            (
+                span,
+                ColorImage::from_rgba_unmultiplied(
+                    [img.width() as usize, img.height() as usize],
+                    img.as_raw(),
+                ),
+            )
+        })
+        .collect();
+    Some(Pixels::Tiled {
+        size: [w as usize, h as usize],
+        tiles,
+    })
 }
 
 /// The kept whole-page QuickLook render (see `Shared::rendered`).
@@ -927,9 +1275,19 @@ type Rendered = Mutex<Option<(PathBuf, u32, Arc<image::RgbaImage>)>>;
 /// with `region.render` pixels on its long side: the kept render when it is
 /// of this file and at least that large (scaled down to the size asked),
 /// else a new one, which is kept in its place.
-fn quicklook_patch(path: &std::path::Path, region: Region, rendered: &Rendered, lane: &Lane) -> Option<Pixels> {
+fn quicklook_patch(
+    path: &std::path::Path,
+    region: Region,
+    rendered: &Rendered,
+    lane: &Lane,
+) -> Option<Pixels> {
     let want = region.render;
-    let kept = rendered.lock().ok()?.as_ref().filter(|(p, side, _)| p == path && *side >= want).map(|(_, _, img)| img.clone());
+    let kept = rendered
+        .lock()
+        .ok()?
+        .as_ref()
+        .filter(|(p, side, _)| p == path && *side >= want)
+        .map(|(_, _, img)| img.clone());
     let page = match kept {
         Some(img) => img,
         None => {
@@ -946,22 +1304,34 @@ fn quicklook_patch(path: &std::path::Path, region: Region, rendered: &Rendered, 
     let long = page.width().max(page.height());
     let part = if long > want {
         let s = want as f32 / long as f32;
-        let (pw, ph) = (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1));
+        let (pw, ph) = (
+            ((w as f32 * s).round() as u32).max(1),
+            ((h as f32 * s).round() as u32).max(1),
+        );
         image::imageops::resize(&part, pw, ph, image::imageops::FilterType::Triangle)
     } else {
         part
     };
     let size = [part.width() as usize, part.height() as usize];
-    Some(Pixels::Patch(region, ColorImage::from_rgba_unmultiplied(size, part.as_raw())))
+    Some(Pixels::Patch(
+        region,
+        ColorImage::from_rgba_unmultiplied(size, part.as_raw()),
+    ))
 }
 
 /// Whether `path` is an Illustrator file saved PDF-compatible, by its first
 /// bytes: the extension says nothing about that.
 fn pdf_compatible_ai(path: &std::path::Path) -> bool {
     use std::io::Read;
-    let ai = path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::logic::illustrator(&e.to_lowercase()));
+    let ai = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| crate::logic::illustrator(&e.to_lowercase()));
     let mut head = [0u8; 4];
-    ai && std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && crate::logic::pdf_compatible(&head)
+    ai && std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && crate::logic::pdf_compatible(&head)
 }
 
 /// The part `region.rect` of a PDF-compatible AI file's first page (what
@@ -976,15 +1346,27 @@ fn pdf_patch(path: &std::path::Path, region: Region) -> Option<Pixels> {
     let doc = falcon_pdf::Document::open(path).ok()?;
     let (w, h) = doc.page_size(0)?;
     let [x0, y0, x1, y1] = region.rect.map(f64::from);
-    let part = falcon_pdf::Rect { x: x0 * w, y: y0 * h, w: (x1 - x0) * w, h: (y1 - y0) * h };
-    let b = doc.render_part(0, part, region.size[0] as usize, region.size[1] as usize).ok()?;
-    Some(Pixels::Patch(region, ColorImage::from_rgba_unmultiplied([b.width, b.height], &b.rgba)))
+    let part = falcon_pdf::Rect {
+        x: x0 * w,
+        y: y0 * h,
+        w: (x1 - x0) * w,
+        h: (y1 - y0) * h,
+    };
+    let b = doc
+        .render_part(0, part, region.size[0] as usize, region.size[1] as usize)
+        .ok()?;
+    Some(Pixels::Patch(
+        region,
+        ColorImage::from_rgba_unmultiplied([b.width, b.height], &b.rgba),
+    ))
 }
 
 /// Whether ImageIO decodes `path` here (AVIF, HEIC/HEIF, JPEG XL on a
 /// system that reads it).
 fn imageio(path: &std::path::Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(falcon_library::imageio::available)
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(falcon_library::imageio::available)
 }
 
 fn is_affinity(ext: &str) -> bool {
@@ -997,13 +1379,19 @@ fn has_embedded_preview(ext: &str) -> bool {
 
 fn embedded_preview(path: &std::path::Path) -> Option<image::DynamicImage> {
     let ext = path_ext(path);
-    falcon_library::binary_preview::preview(path, &ext).or_else(|| falcon_library::zip_preview::preview(path, &ext))
+    falcon_library::binary_preview::preview(path, &ext)
+        .or_else(|| falcon_library::zip_preview::preview(path, &ext))
 }
 
 /// A format falcon's own decoder can't read: ImageIO's full decode when it
 /// reads the format, embedded previews for formats where QuickLook rarely has
 /// a generator, else a QuickLook render (and embedded preview as fallback).
-fn native_or_quicklook(path: &std::path::Path, max: u32, quicklook: bool, lane: &Lane) -> Option<image::DynamicImage> {
+fn native_or_quicklook(
+    path: &std::path::Path,
+    max: u32,
+    quicklook: bool,
+    lane: &Lane,
+) -> Option<image::DynamicImage> {
     if imageio(path)
         && let Ok(img) = falcon_library::imageio::decode(path)
     {
@@ -1011,14 +1399,10 @@ fn native_or_quicklook(path: &std::path::Path, max: u32, quicklook: bool, lane: 
     }
     let ext = path_ext(path);
     let first = falcon_library::import::embedded_first(&ext);
-    if first
-        && let Some(img) = embedded_preview(path)
-    {
+    if first && let Some(img) = embedded_preview(path) {
         return Some(img);
     }
-    if quicklook
-        && let Some(img) = lane.quicklook(path, max)
-    {
+    if quicklook && let Some(img) = lane.quicklook(path, max) {
         return Some(img);
     }
     if !first {
@@ -1036,8 +1420,18 @@ fn raw_preview(path: &std::path::Path) -> Option<image::DynamicImage> {
 /// its long side. The linear pixels are kept for the next exposure: reduced
 /// to `max` when that is all that was asked for (the full tier), else whole;
 /// a whole one serves every size.
-fn tone_mapped(job: &Job, max: u32, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>) -> Option<image::DynamicImage> {
-    let cached = linear.lock().ok()?.as_ref().filter(|(p, side, _)| *p == job.path && *side >= max).map(|(_, _, img)| img.clone());
+fn tone_mapped(
+    job: &Job,
+    max: u32,
+    exposure: f32,
+    linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>,
+) -> Option<image::DynamicImage> {
+    let cached = linear
+        .lock()
+        .ok()?
+        .as_ref()
+        .filter(|(p, side, _)| *p == job.path && *side >= max)
+        .map(|(_, _, img)| img.clone());
     let img = match cached {
         Some(img) => img,
         None => {
@@ -1045,8 +1439,14 @@ fn tone_mapped(job: &Job, max: u32, exposure: f32, linear: &Mutex<Option<(PathBu
             let long = img.width().max(img.height());
             let (side, img) = if long > max {
                 let scale = max as f32 / long as f32;
-                let (w, h) = (((img.width() as f32 * scale).round() as u32).max(1), ((img.height() as f32 * scale).round() as u32).max(1));
-                (max, image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle))
+                let (w, h) = (
+                    ((img.width() as f32 * scale).round() as u32).max(1),
+                    ((img.height() as f32 * scale).round() as u32).max(1),
+                );
+                (
+                    max,
+                    image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle),
+                )
             } else {
                 (u32::MAX, img)
             };
@@ -1059,16 +1459,27 @@ fn tone_mapped(job: &Job, max: u32, exposure: f32, linear: &Mutex<Option<(PathBu
     let long = img.width().max(img.height());
     if long > max {
         let scale = max as f32 / long as f32;
-        let (w, h) = (((img.width() as f32 * scale).round() as u32).max(1), ((img.height() as f32 * scale).round() as u32).max(1));
+        let (w, h) = (
+            ((img.width() as f32 * scale).round() as u32).max(1),
+            ((img.height() as f32 * scale).round() as u32).max(1),
+        );
         let small = image::imageops::resize(&*img, w, h, image::imageops::FilterType::Triangle);
-        return Some(image::DynamicImage::ImageRgba8(falcon_library::hdr::tone_map(&small, exposure)));
+        return Some(image::DynamicImage::ImageRgba8(
+            falcon_library::hdr::tone_map(&small, exposure),
+        ));
     }
-    Some(image::DynamicImage::ImageRgba8(falcon_library::hdr::tone_map(&img, exposure)))
+    Some(image::DynamicImage::ImageRgba8(
+        falcon_library::hdr::tone_map(&img, exposure),
+    ))
 }
 
 /// Decodes the original at full size and cuts it into tiles, all on the
 /// worker; the UI thread only uploads them.
-fn decode_tiled(job: &Job, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>) -> Option<Pixels> {
+fn decode_tiled(
+    job: &Job,
+    exposure: f32,
+    linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>,
+) -> Option<Pixels> {
     if is_psd(&job.path) {
         return psd_tiled(job);
     }
@@ -1091,12 +1502,20 @@ fn decode_tiled(job: &Job, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, A
             let mut pixels = Vec::with_capacity((x1 - x0) * (y1 - y0));
             for y in y0..y1 {
                 let row = &raw[(y * w + x0) * 4..(y * w + x1) * 4];
-                pixels.extend(row.as_chunks::<4>().0.iter().map(|&[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a)));
+                pixels.extend(
+                    row.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a)),
+                );
             }
             (span, ColorImage::new([x1 - x0, y1 - y0], pixels))
         })
         .collect();
-    Some(Pixels::Tiled { size: [w, h], tiles })
+    Some(Pixels::Tiled {
+        size: [w, h],
+        tiles,
+    })
 }
 
 #[cfg(test)]
@@ -1104,15 +1523,36 @@ mod tests {
     use super::*;
 
     /// `decode` on the QuickLook worker, with the real QuickLook.
-    fn decode(job: &Job, exposure: f32, linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>, rendered: &Rendered) -> Option<Pixels> {
-        let (run, cancel): (Runner, _) = (Arc::new(thumbnail::quicklook_until), AtomicBool::new(false));
-        super::decode(job, exposure, linear, rendered, &Lane { turn: Some((&run, &cancel)), deferred: Default::default() })
+    fn decode(
+        job: &Job,
+        exposure: f32,
+        linear: &Mutex<Option<(PathBuf, u32, Arc<image::Rgba32FImage>)>>,
+        rendered: &Rendered,
+    ) -> Option<Pixels> {
+        let (run, cancel): (Runner, _) =
+            (Arc::new(thumbnail::quicklook_until), AtomicBool::new(false));
+        super::decode(
+            job,
+            exposure,
+            linear,
+            rendered,
+            &Lane {
+                turn: Some((&run, &cancel)),
+                deferred: Default::default(),
+            },
+        )
     }
 
     fn write_png(dir: &std::path::Path, w: u32, h: u32) -> PathBuf {
         use image::ImageEncoder;
         use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-        let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x / 64 + y / 64) % 256) as u8]));
+        let img = image::RgbImage::from_fn(w, h, |x, y| {
+            image::Rgb([
+                (x % 251) as u8,
+                (y % 241) as u8,
+                ((x / 64 + y / 64) % 256) as u8,
+            ])
+        });
         let path = dir.join("big.png");
         let file = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
         PngEncoder::new_with_quality(file, CompressionType::Fast, FilterType::NoFilter)
@@ -1122,7 +1562,18 @@ mod tests {
     }
 
     fn original(path: PathBuf, tile: usize) -> Job {
-        Job { key: ("x".into(), Tier::Original), path, svg: false, quicklook: false, tile, region: None, raw: false, page: 0, hdr: false, deferred: false }
+        Job {
+            key: ("x".into(), Tier::Original),
+            path,
+            svg: false,
+            quicklook: false,
+            tile,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        }
     }
 
     /// An item in a library at `root` with the given extension, and its thumbnail file if asked.
@@ -1143,18 +1594,29 @@ mod tests {
     #[test]
     fn a_thumbnail_stands_in_for_formats_with_no_render() {
         let dir = tempfile::tempdir().unwrap();
-        for ext in ["ai", "ait", "blend", "dwg", "eps", "idml", "indd", "indt", "key", "skp"] {
+        for ext in [
+            "ai", "ait", "blend", "dwg", "eps", "idml", "indd", "indt", "key", "skp",
+        ] {
             let item = special_item(dir.path(), ext, true);
             let thumb = item.thumbnail_path(dir.path()).unwrap();
-            let job = stand_in_job(&item, dir.path(), true).unwrap_or_else(|| panic!("{ext}: after the render failed"));
-            assert_eq!((job.path, job.quicklook, job.key.1), (thumb.clone(), false, Tier::Preview), "{ext}");
+            let job = stand_in_job(&item, dir.path(), true)
+                .unwrap_or_else(|| panic!("{ext}: after the render failed"));
+            assert_eq!(
+                (job.path, job.quicklook, job.key.1),
+                (thumb.clone(), false, Tier::Preview),
+                "{ext}"
+            );
             if cfg!(target_os = "macos") {
                 // While QuickLook runs, too.
-                let job = stand_in_job(&item, dir.path(), false).unwrap_or_else(|| panic!("{ext}: while QuickLook runs"));
+                let job = stand_in_job(&item, dir.path(), false)
+                    .unwrap_or_else(|| panic!("{ext}: while QuickLook runs"));
                 assert_eq!(job.path, thumb, "{ext}");
             }
             std::fs::remove_file(thumb).unwrap();
-            assert!(stand_in_job(&item, dir.path(), true).is_none(), "{ext}: no thumbnail, no stand-in");
+            assert!(
+                stand_in_job(&item, dir.path(), true).is_none(),
+                "{ext}: no thumbnail, no stand-in"
+            );
         }
     }
 
@@ -1170,7 +1632,10 @@ mod tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!("<< /Type /Page /Parent 2 0 R {page} /Contents 4 0 R >>"),
-            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ),
         ];
         let mut out = b"%PDF-1.4\n".to_vec();
         let mut offsets = Vec::new();
@@ -1179,17 +1644,41 @@ mod tests {
             out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", k + 1).as_bytes());
         }
         let xref = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
         for o in offsets {
             out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
         }
-        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
         std::fs::write(path, out).unwrap();
     }
 
     #[cfg(target_os = "macos")]
     fn ai_job(path: PathBuf, rect: [f32; 4], size: [u32; 2], render: u32) -> Job {
-        Job { key: ("x".into(), Tier::Full), path, svg: false, quicklook: true, tile: 0, region: Some(Region { rect, size, render, seq: 1 }), raw: false, page: 0, hdr: false, deferred: false }
+        Job {
+            key: ("x".into(), Tier::Full),
+            path,
+            svg: false,
+            quicklook: true,
+            tile: 0,
+            region: Some(Region {
+                rect,
+                size,
+                render,
+                seq: 1,
+            }),
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        }
     }
 
     /// Far past QuickLook's cap: a PDF-compatible AI or AIT is drawn by
@@ -1201,13 +1690,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         for name in ["x.ai", "x.AIT"] {
             let path = dir.path().join(name);
-            write_ai(&path, "/MediaBox [0 0 4000 4000]", "0 0 0 rg 2000 0 2000 4000 re f");
+            write_ai(
+                &path,
+                "/MediaBox [0 0 4000 4000]",
+                "0 0 0 rg 2000 0 2000 4000 re f",
+            );
             // 2 points on either side of the middle at 200 px: 400,000 px across
             // the whole page, in place of QuickLook's 8192.
             let (a, b) = (1999.0 / 4000.0, 2001.0 / 4000.0);
             let rendered: Rendered = Mutex::new(None);
             let job = ai_job(path, [a, a, b, b], [200, 200], 16384);
-            let Some(Pixels::Patch(got, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered) else { panic!("no patch") };
+            let Some(Pixels::Patch(got, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered)
+            else {
+                panic!("no patch")
+            };
             assert_eq!(got.rect, [a, a, b, b]);
             assert_eq!(img.size, [200, 200]);
             let (white, black) = (img.pixels[20 * 200 + 96], img.pixels[20 * 200 + 104]);
@@ -1225,17 +1721,44 @@ mod tests {
         // Blue media, green crop box, a red middle, a yellow corner; the art
         // and trim boxes don't count, as neither engine reads them.
         let content = "0 0 1 rg 0 0 400 300 re f 0 1 0 rg 100 50 200 150 re f 1 0 0 rg 150 100 100 50 re f 1 1 0 rg 100 50 30 30 re f";
-        for page in ["/MediaBox [0 0 400 300]", "/MediaBox [0 0 400 300] /CropBox [100 50 300 200] /ArtBox [150 100 250 150] /TrimBox [150 100 250 150]", "/MediaBox [0 0 400 300] /CropBox [100 50 300 200] /Rotate 90"] {
+        for page in [
+            "/MediaBox [0 0 400 300]",
+            "/MediaBox [0 0 400 300] /CropBox [100 50 300 200] /ArtBox [150 100 250 150] /TrimBox [150 100 250 150]",
+            "/MediaBox [0 0 400 300] /CropBox [100 50 300 200] /Rotate 90",
+        ] {
             let path = dir.path().join("x.ai");
             write_ai(&path, page, content);
-            let Ok(ql) = thumbnail::quicklook(&path, 800) else { return };
+            let Ok(ql) = thumbnail::quicklook(&path, 800) else {
+                return;
+            };
             let ql = ql.into_rgba8();
-            for (fx, fy) in [(0.02, 0.02), (0.98, 0.02), (0.02, 0.98), (0.98, 0.98), (0.5, 0.5), (0.1, 0.9), (0.25, 0.6)] {
+            for (fx, fy) in [
+                (0.02, 0.02),
+                (0.98, 0.02),
+                (0.02, 0.98),
+                (0.98, 0.98),
+                (0.5, 0.5),
+                (0.1, 0.9),
+                (0.25, 0.6),
+            ] {
                 let rect = [fx - 0.005, fy - 0.005, fx + 0.005, fy + 0.005];
                 let job = ai_job(path.clone(), rect, [10, 10], 800);
-                let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no patch") };
-                let [r, g, b, a] = ql.get_pixel((fx * ql.width() as f32) as u32, (fy * ql.height() as f32) as u32).0;
-                assert_eq!(img.pixels[5 * 10 + 5], Color32::from_rgba_unmultiplied(r, g, b, a), "{page} at {fx},{fy}");
+                let Some(Pixels::Patch(_, img)) =
+                    decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None))
+                else {
+                    panic!("no patch")
+                };
+                let [r, g, b, a] = ql
+                    .get_pixel(
+                        (fx * ql.width() as f32) as u32,
+                        (fy * ql.height() as f32) as u32,
+                    )
+                    .0;
+                assert_eq!(
+                    img.pixels[5 * 10 + 5],
+                    Color32::from_rgba_unmultiplied(r, g, b, a),
+                    "{page} at {fx},{fy}"
+                );
             }
         }
     }
@@ -1245,18 +1768,40 @@ mod tests {
     #[test]
     fn other_ai_files_keep_quicklook() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, data) in [("eps.ai", &b"%!PS-Adobe-3.0\n"[..]), ("broken.ai", b"%PDF-1.4\nnot really"), ("empty.ai", b"")] {
+        for (name, data) in [
+            ("eps.ai", &b"%!PS-Adobe-3.0\n"[..]),
+            ("broken.ai", b"%PDF-1.4\nnot really"),
+            ("empty.ai", b""),
+        ] {
             let path = dir.path().join(name);
             std::fs::write(&path, data).unwrap();
             let page = image::RgbaImage::from_pixel(1000, 500, image::Rgba([9, 8, 7, 255]));
             let rendered: Rendered = Mutex::new(Some((path.clone(), 1000, Arc::new(page))));
-            let job = Job { key: ("x".into(), Tier::Full), path, svg: false, quicklook: true, tile: 0, region: Some(Region { rect: [0.5, 0.0, 1.0, 0.5], size: [80, 40], render: 1000, seq: 1 }), raw: false, page: 0, hdr: false, deferred: false };
-            let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered) else { panic!("{name}: no patch") };
+            let job = Job {
+                key: ("x".into(), Tier::Full),
+                path,
+                svg: false,
+                quicklook: true,
+                tile: 0,
+                region: Some(Region {
+                    rect: [0.5, 0.0, 1.0, 0.5],
+                    size: [80, 40],
+                    render: 1000,
+                    seq: 1,
+                }),
+                raw: false,
+                page: 0,
+                hdr: false,
+                deferred: false,
+            };
+            let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered)
+            else {
+                panic!("{name}: no patch")
+            };
             assert_eq!(img.size, [500, 250], "{name}");
             assert_eq!(img.pixels[0], Color32::from_rgb(9, 8, 7), "{name}");
         }
     }
-
 
     /// QuickLook without the process: hangs until cancelled, unless told how
     /// long it takes, and records what it was asked.
@@ -1275,7 +1820,10 @@ mod tests {
         fn runner(self: &Arc<Self>) -> Runner {
             let fake = self.clone();
             Arc::new(move |path, _, timeout, cancel| {
-                fake.started.lock().unwrap().push(path.file_stem().unwrap().to_string_lossy().into_owned());
+                fake.started
+                    .lock()
+                    .unwrap()
+                    .push(path.file_stem().unwrap().to_string_lossy().into_owned());
                 fake.timeouts.lock().unwrap().push(timeout);
                 if fake.times_out.load(Ordering::Relaxed) {
                     return Err(QuickLookStop::TimedOut);
@@ -1318,25 +1866,64 @@ mod tests {
 
     /// A full-tier job that only QuickLook can do.
     fn quicklook_job(id: &str) -> Job {
-        Job { key: (id.into(), Tier::Full), path: PathBuf::from(format!("/nowhere/{id}.zzformat")), svg: false, quicklook: true, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false }
+        Job {
+            key: (id.into(), Tier::Full),
+            path: PathBuf::from(format!("/nowhere/{id}.zzformat")),
+            svg: false,
+            quicklook: true,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        }
     }
 
     fn preview_job(id: &str, path: PathBuf) -> Job {
-        Job { key: (id.into(), Tier::Preview), path, svg: false, quicklook: false, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false }
+        Job {
+            key: (id.into(), Tier::Preview),
+            path,
+            svg: false,
+            quicklook: false,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        }
     }
 
     #[test]
     fn stand_ins_go_first_and_quicklook_only_on_its_worker() {
-        let deferred = |id: &str| Job { deferred: true, ..quicklook_job(id) };
+        let deferred = |id: &str| Job {
+            deferred: true,
+            ..quicklook_job(id)
+        };
         let thumb = preview_job("thumb", PathBuf::new());
         let mut q = VecDeque::from([quicklook_job("full"), deferred("hung"), thumb]);
-        assert_eq!(next_job(&mut q, false, false).unwrap().key.0, "thumb", "ahead of what came earlier");
-        assert_eq!(next_job(&mut q, false, false).unwrap().key.0, "full", "not yet known to need QuickLook");
-        assert!(next_job(&mut q, false, false).is_none(), "a fast worker leaves QuickLook alone");
+        assert_eq!(
+            next_job(&mut q, false, false).unwrap().key.0,
+            "thumb",
+            "ahead of what came earlier"
+        );
+        assert_eq!(
+            next_job(&mut q, false, false).unwrap().key.0,
+            "full",
+            "not yet known to need QuickLook"
+        );
+        assert!(
+            next_job(&mut q, false, false).is_none(),
+            "a fast worker leaves QuickLook alone"
+        );
         assert_eq!(next_job(&mut q, false, true).unwrap().key.0, "hung");
 
         let mut q = VecDeque::from([quicklook_job("full")]);
-        assert!(next_job(&mut q, false, true).is_none(), "the QuickLook worker waits to be handed it");
+        assert!(
+            next_job(&mut q, false, true).is_none(),
+            "the QuickLook worker waits to be handed it"
+        );
     }
 
     #[test]
@@ -1350,7 +1937,11 @@ mod tests {
         l.want(vec![quicklook_job("a")]);
         until("QuickLook runs", || fake.started().len() == 1);
         // A preview window asks for the full tier first.
-        l.want(vec![quicklook_job("a"), quicklook_job("b"), preview_job("a", png)]);
+        l.want(vec![
+            quicklook_job("a"),
+            quicklook_job("b"),
+            preview_job("a", png),
+        ]);
         until("the thumbnail arrives", || {
             l.poll(&ctx);
             l.get("a", Tier::Preview).is_some()
@@ -1364,10 +1955,16 @@ mod tests {
         let fake = Arc::new(Fake::default());
         *fake.takes.lock().unwrap() = Some(Duration::from_millis(20));
         let mut l = Loader::with_runner(&ctx, 4, fake.runner());
-        l.want(vec![quicklook_job("a"), quicklook_job("b"), quicklook_job("c")]);
+        l.want(vec![
+            quicklook_job("a"),
+            quicklook_job("b"),
+            quicklook_job("c"),
+        ]);
         until("all three are done", || {
             l.poll(&ctx);
-            ["a", "b", "c"].iter().all(|id| l.get(id, Tier::Full).is_some())
+            ["a", "b", "c"]
+                .iter()
+                .all(|id| l.get(id, Tier::Full).is_some())
         });
         assert_eq!(fake.peak.load(Ordering::SeqCst), 1);
     }
@@ -1379,10 +1976,14 @@ mod tests {
         // One fast worker, so the two reach QuickLook's queue in order.
         let mut l = Loader::with_runner(&ctx, 1, fake.runner());
         l.want(vec![quicklook_job("a"), quicklook_job("b")]);
-        until("a runs and b waits", || fake.started() == ["a"] && l.shared.queue.lock().unwrap().iter().any(|j| j.deferred));
+        until("a runs and b waits", || {
+            fake.started() == ["a"] && l.shared.queue.lock().unwrap().iter().any(|j| j.deferred)
+        });
         l.want(vec![quicklook_job("a")]);
         l.want(vec![quicklook_job("c")]);
-        until("a is stopped and c runs", || fake.stopped() == 1 && fake.started().len() == 2);
+        until("a is stopped and c runs", || {
+            fake.stopped() == 1 && fake.started().len() == 2
+        });
         assert_eq!(fake.started(), ["a", "c"], "b was left while it waited");
         // Back on an item it was stopped on, which didn't fail: asked again.
         l.want(vec![quicklook_job("a")]);
@@ -1403,7 +2004,11 @@ mod tests {
         }
         until("a runs", || fake.started() == ["a"]);
         l.want(vec![quicklook_job("a")]);
-        assert_eq!((fake.started().len(), fake.stopped()), (1, 0), "asked once, every frame");
+        assert_eq!(
+            (fake.started().len(), fake.stopped()),
+            (1, 0),
+            "asked once, every frame"
+        );
     }
 
     #[test]
@@ -1423,7 +2028,9 @@ mod tests {
         l.keep_original(Some("b"));
         until("nothing is left of the region", || {
             l.want(vec![]);
-            l.shared.queue.lock().unwrap().is_empty() && l.shared.running.lock().unwrap().is_none() && !l.shared.region_busy.load(Ordering::Relaxed)
+            l.shared.queue.lock().unwrap().is_empty()
+                && l.shared.running.lock().unwrap().is_none()
+                && !l.shared.region_busy.load(Ordering::Relaxed)
         });
     }
 
@@ -1445,8 +2052,13 @@ mod tests {
         // A name of its own: what is remembered lasts as long as the process.
         let item = special_item(dir.path(), "zzhung", true);
         let thumb = item.thumbnail_path(dir.path()).unwrap();
-        image::RgbaImage::new(4, 4).save_with_format(&thumb, image::ImageFormat::Png).unwrap();
-        assert!(job_for(&item, dir.path(), Tier::Full).unwrap().quicklook, "tried at first");
+        image::RgbaImage::new(4, 4)
+            .save_with_format(&thumb, image::ImageFormat::Png)
+            .unwrap();
+        assert!(
+            job_for(&item, dir.path(), Tier::Full).unwrap().quicklook,
+            "tried at first"
+        );
 
         let ctx = Context::default();
         let fake = Arc::new(Fake::default());
@@ -1457,12 +2069,18 @@ mod tests {
             l.poll(&ctx);
             l.has_failed(&item.id, Tier::Full)
         });
-        assert_eq!(*fake.timeouts.lock().unwrap(), [thumbnail::QUICKLOOK_TIMEOUT]);
+        assert_eq!(
+            *fake.timeouts.lock().unwrap(),
+            [thumbnail::QUICKLOOK_TIMEOUT]
+        );
 
         // Any item of the format: no QuickLook, the thumbnail at once.
         let job = job_for(&item, dir.path(), Tier::Full).unwrap();
         assert_eq!((job.quicklook, job.path), (false, thumb.clone()));
-        assert!(stand_in_job(&item, dir.path(), false).is_none(), "nothing to stand in for");
+        assert!(
+            stand_in_job(&item, dir.path(), false).is_none(),
+            "nothing to stand in for"
+        );
         l.forget(&item.id);
         l.want(vec![job_for(&item, dir.path(), Tier::Full).unwrap()]);
         until("the thumbnail arrives", || {
@@ -1480,8 +2098,14 @@ mod tests {
         QUICKLOOK_HUNG.lock().unwrap().insert("zzqueued".into());
         let fake = Arc::new(Fake::default());
         let (run, cancel) = (fake.runner(), AtomicBool::new(false));
-        let lane = Lane { turn: Some((&run, &cancel)), deferred: Default::default() };
-        assert!(lane.quicklook(std::path::Path::new("/nowhere/x.ZZQUEUED"), 64).is_none());
+        let lane = Lane {
+            turn: Some((&run, &cancel)),
+            deferred: Default::default(),
+        };
+        assert!(
+            lane.quicklook(std::path::Path::new("/nowhere/x.ZZQUEUED"), 64)
+                .is_none()
+        );
         assert!(fake.started().is_empty());
     }
 
@@ -1490,10 +2114,16 @@ mod tests {
         let fake = Arc::new(Fake::default());
         *fake.takes.lock().unwrap() = Some(Duration::ZERO);
         let (run, cancel) = (fake.runner(), AtomicBool::new(false));
-        let lane = Lane { turn: Some((&run, &cancel)), deferred: Default::default() };
+        let lane = Lane {
+            turn: Some((&run, &cancel)),
+            deferred: Default::default(),
+        };
         lane.quicklook(std::path::Path::new("/nowhere/x.blend"), 64);
         lane.quicklook(std::path::Path::new("/nowhere/x.pptx"), 64);
-        assert_eq!(*fake.timeouts.lock().unwrap(), [RARE_QUICKLOOK_TIMEOUT, thumbnail::QUICKLOOK_TIMEOUT]);
+        assert_eq!(
+            *fake.timeouts.lock().unwrap(),
+            [RARE_QUICKLOOK_TIMEOUT, thumbnail::QUICKLOOK_TIMEOUT]
+        );
     }
 
     #[test]
@@ -1503,7 +2133,10 @@ mod tests {
         let ctx = Context::default();
         let fake = Arc::new(Fake::default());
         let mut l = Loader::with_runner(&ctx, 1, fake.runner());
-        l.want(vec![Job { path, ..quicklook_job("p") }]);
+        l.want(vec![Job {
+            path,
+            ..quicklook_job("p")
+        }]);
         until("the merged image arrives", || {
             l.poll(&ctx);
             l.get("p", Tier::Full).is_some()
@@ -1554,8 +2187,10 @@ mod tests {
         });
         assert!(fake.started().is_empty());
 
-        let grid_job = job_for(&item, dir.path(), Tier::Grid).expect("grid job for .af without thumbnail");
-        let preview_job = job_for(&item, dir.path(), Tier::Preview).expect("preview job for .af without thumbnail");
+        let grid_job =
+            job_for(&item, dir.path(), Tier::Grid).expect("grid job for .af without thumbnail");
+        let preview_job = job_for(&item, dir.path(), Tier::Preview)
+            .expect("preview job for .af without thumbnail");
         assert!(!grid_job.quicklook && !preview_job.quicklook);
         l.want(vec![grid_job, preview_job]);
         until("the Affinity grid and preview tiers arrive", || {
@@ -1592,7 +2227,12 @@ mod tests {
             svg: false,
             quicklook: true,
             tile: 0,
-            region: region.then_some(Region { rect: [0.0, 0.0, 1.0, 1.0], size: [1, 1], render: 1, seq: 1 }),
+            region: region.then_some(Region {
+                rect: [0.0, 0.0, 1.0, 1.0],
+                size: [1, 1],
+                render: 1,
+                seq: 1,
+            }),
             raw: false,
             page: 0,
             hdr: false,
@@ -1613,15 +2253,45 @@ mod tests {
     #[test]
     fn quicklook_regions_cut_from_the_kept_render() {
         let path = PathBuf::from("/nonexistent/deck.pptx");
-        let page = image::RgbaImage::from_fn(1000, 500, |x, y| image::Rgba([(x / 4) as u8, (y / 2) as u8, 0, 255]));
+        let page = image::RgbaImage::from_fn(1000, 500, |x, y| {
+            image::Rgba([(x / 4) as u8, (y / 2) as u8, 0, 255])
+        });
         let rendered: Rendered = Mutex::new(Some((path.clone(), 1000, Arc::new(page))));
-        let job = Job { key: ("x".into(), Tier::Full), path, svg: false, quicklook: true, tile: 0, region: Some(Region { rect: [0.5, 0.0, 1.0, 0.5], size: [0, 0], render: 1000, seq: 1 }), raw: false, page: 0, hdr: false, deferred: false };
-        let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered) else { panic!("no patch") };
+        let job = Job {
+            key: ("x".into(), Tier::Full),
+            path,
+            svg: false,
+            quicklook: true,
+            tile: 0,
+            region: Some(Region {
+                rect: [0.5, 0.0, 1.0, 0.5],
+                size: [0, 0],
+                render: 1000,
+                seq: 1,
+            }),
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        };
+        let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered) else {
+            panic!("no patch")
+        };
         assert_eq!(img.size, [500, 250]);
         assert_eq!(img.pixels[0], Color32::from_rgb(125, 0, 0));
         // Zoomed out to half: the same render, scaled down.
-        let job = Job { region: Some(Region { rect: [0.0, 0.0, 1.0, 1.0], size: [0, 0], render: 500, seq: 2 }), ..job };
-        let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered) else { panic!("no patch") };
+        let job = Job {
+            region: Some(Region {
+                rect: [0.0, 0.0, 1.0, 1.0],
+                size: [0, 0],
+                render: 500,
+                seq: 2,
+            }),
+            ..job
+        };
+        let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &rendered) else {
+            panic!("no patch")
+        };
         assert_eq!(img.size, [500, 250]);
     }
 
@@ -1629,7 +2299,14 @@ mod tests {
     fn originals_decode_into_padded_tiles() {
         let dir = tempfile::tempdir().unwrap();
         let path = write_png(dir.path(), 300, 130);
-        let Some(Pixels::Tiled { size, tiles }) = decode(&original(path, 128), 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("not tiled") };
+        let Some(Pixels::Tiled { size, tiles }) = decode(
+            &original(path, 128),
+            1.0,
+            &Mutex::new(None),
+            &Mutex::new(None),
+        ) else {
+            panic!("not tiled")
+        };
         assert_eq!(size, [300, 130]);
         assert_eq!(tiles.len(), 3 * 2);
         for (span, img) in &tiles {
@@ -1637,7 +2314,14 @@ mod tests {
             assert_eq!(img.size, [x1 - x0, y1 - y0]);
             assert!(img.size[0] <= 128 && img.size[1] <= 128);
             // The tile's first pixel is the image's pixel at its padded origin.
-            assert_eq!(img.pixels[0], Color32::from_rgb((x0 % 251) as u8, (y0 % 241) as u8, ((x0 / 64 + y0 / 64) % 256) as u8));
+            assert_eq!(
+                img.pixels[0],
+                Color32::from_rgb(
+                    (x0 % 251) as u8,
+                    (y0 % 241) as u8,
+                    ((x0 / 64 + y0 / 64) % 256) as u8
+                )
+            );
         }
     }
 
@@ -1663,14 +2347,24 @@ mod tests {
     fn psd_originals_decode_into_tiles() {
         let dir = tempfile::tempdir().unwrap();
         let path = write_psd(dir.path(), "x.psd", 300, 130);
-        let Some(Pixels::Tiled { size, tiles }) = decode(&original(path, 128), 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("not tiled") };
+        let Some(Pixels::Tiled { size, tiles }) = decode(
+            &original(path, 128),
+            1.0,
+            &Mutex::new(None),
+            &Mutex::new(None),
+        ) else {
+            panic!("not tiled")
+        };
         assert_eq!(size, [300, 130]);
         assert_eq!(tiles.len(), 3 * 2);
         for (span, img) in &tiles {
             let [x0, y0, x1, y1] = span.padded;
             assert_eq!(img.size, [x1 - x0, y1 - y0]);
             let (x, y) = (x1 - 1, y1 - 1);
-            assert_eq!(img.pixels[img.pixels.len() - 1], Color32::from_rgb((x % 256) as u8, y as u8, 7));
+            assert_eq!(
+                img.pixels[img.pixels.len() - 1],
+                Color32::from_rgb((x % 256) as u8, y as u8, 7)
+            );
         }
     }
 
@@ -1680,20 +2374,54 @@ mod tests {
     fn psd_full_tier_and_regions_come_from_the_merged_image() {
         let dir = tempfile::tempdir().unwrap();
         let path = write_psd(dir.path(), "x.psd", 400, 200);
-        let job = Job { key: ("x".into(), Tier::Full), path: path.clone(), svg: false, quicklook: true, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false };
+        let job = Job {
+            key: ("x".into(), Tier::Full),
+            path: path.clone(),
+            svg: false,
+            quicklook: true,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        };
         // Small enough to decode whole, with no QuickLook needed.
-        let Some(Pixels::Whole(img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no full tier") };
+        let Some(Pixels::Whole(img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None))
+        else {
+            panic!("no full tier")
+        };
         assert_eq!(img.size, [400, 200]);
         assert_eq!(img.pixels[399], Color32::from_rgb(143, 0, 7));
-        let region = Region { rect: [0.5, 0.5, 0.6251, 0.625], size: [0, 0], render: 400, seq: 1 };
-        let job = Job { region: Some(region), ..job };
-        let Some(Pixels::Patch(got, img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no patch") };
+        let region = Region {
+            rect: [0.5, 0.5, 0.6251, 0.625],
+            size: [0, 0],
+            render: 400,
+            seq: 1,
+        };
+        let job = Job {
+            region: Some(region),
+            ..job
+        };
+        let Some(Pixels::Patch(got, img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None))
+        else {
+            panic!("no patch")
+        };
         assert_eq!(img.size, [51, 25], "cut outward to whole pixels");
         assert_eq!(got.rect[2], 251.0 / 400.0);
         assert_eq!(img.pixels[0], Color32::from_rgb(200, 100, 7));
         // At half scale the same part is half the size.
-        let job = Job { region: Some(Region { render: 200, ..region }), ..job };
-        let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no patch") };
+        let job = Job {
+            region: Some(Region {
+                render: 200,
+                ..region
+            }),
+            ..job
+        };
+        let Some(Pixels::Patch(_, img)) = decode(&job, 1.0, &Mutex::new(None), &Mutex::new(None))
+        else {
+            panic!("no patch")
+        };
         assert_eq!(img.size, [26, 13]);
     }
 
@@ -1709,9 +2437,21 @@ mod tests {
         out.write_all(&[0; 16]).unwrap();
         out.write_all(&[0, 1]).unwrap();
         // Runs of 16 pixels: 2 bytes each, for 8 times compression.
-        let row_of = |seed: u32| -> Vec<u8> { (0..w.div_ceil(16)).flat_map(|i| { let run = 16.min(w - i * 16) as u8; if run == 1 { [0, (i ^ seed) as u8] } else { [(257 - u32::from(run)) as u8, (i ^ seed) as u8] } }).collect() };
+        let row_of = |seed: u32| -> Vec<u8> {
+            (0..w.div_ceil(16))
+                .flat_map(|i| {
+                    let run = 16.min(w - i * 16) as u8;
+                    if run == 1 {
+                        [0, (i ^ seed) as u8]
+                    } else {
+                        [(257 - u32::from(run)) as u8, (i ^ seed) as u8]
+                    }
+                })
+                .collect()
+        };
         for _ in 0..3 * h {
-            out.write_all(&(row_of(0).len() as u32).to_be_bytes()).unwrap();
+            out.write_all(&(row_of(0).len() as u32).to_be_bytes())
+                .unwrap();
         }
         for y in 0..3 * h {
             out.write_all(&row_of(y / 64)).unwrap();
@@ -1731,7 +2471,14 @@ mod tests {
         if which != "part" {
             write_large_psb(&path, 20000, 12000);
             let t = std::time::Instant::now();
-            let Some(Pixels::Tiled { size, tiles }) = decode(&original(path.clone(), 2048), 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("not tiled") };
+            let Some(Pixels::Tiled { size, tiles }) = decode(
+                &original(path.clone(), 2048),
+                1.0,
+                &Mutex::new(None),
+                &Mutex::new(None),
+            ) else {
+                panic!("not tiled")
+            };
             eprintln!("240 MP in tiles: {:?}, {} tiles", t.elapsed(), tiles.len());
             assert_eq!(size, [20000, 12000]);
             drop(tiles);
@@ -1739,17 +2486,59 @@ mod tests {
         if which != "tiles" {
             write_large_psb(&path, 40000, 30000);
             let t = std::time::Instant::now();
-            assert!(decode(&original(path.clone(), 2048), 1.0, &Mutex::new(None), &Mutex::new(None)).is_none(), "past the budget for tiles");
+            assert!(
+                decode(
+                    &original(path.clone(), 2048),
+                    1.0,
+                    &Mutex::new(None),
+                    &Mutex::new(None)
+                )
+                .is_none(),
+                "past the budget for tiles"
+            );
             eprintln!("refused in {:?}", t.elapsed());
-            let full = Job { key: ("x".into(), Tier::Full), path: path.clone(), svg: false, quicklook: true, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false };
+            let full = Job {
+                key: ("x".into(), Tier::Full),
+                path: path.clone(),
+                svg: false,
+                quicklook: true,
+                tile: 0,
+                region: None,
+                raw: false,
+                page: 0,
+                hdr: false,
+                deferred: false,
+            };
             let t = std::time::Instant::now();
-            let Some(Pixels::Whole(img)) = decode(&full, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no full tier") };
+            let Some(Pixels::Whole(img)) = decode(&full, 1.0, &Mutex::new(None), &Mutex::new(None))
+            else {
+                panic!("no full tier")
+            };
             eprintln!("full tier {:?} in {:?}", img.size, t.elapsed());
-            let region = Region { rect: [0.5, 0.5, 0.55, 0.55], size: [0, 0], render: 40000, seq: 1 };
+            let region = Region {
+                rect: [0.5, 0.5, 0.55, 0.55],
+                size: [0, 0],
+                render: 40000,
+                seq: 1,
+            };
             let t = std::time::Instant::now();
-            let Some(Pixels::Patch(_, img)) = decode(&Job { region: Some(region), ..full }, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no patch") };
+            let Some(Pixels::Patch(_, img)) = decode(
+                &Job {
+                    region: Some(region),
+                    ..full
+                },
+                1.0,
+                &Mutex::new(None),
+                &Mutex::new(None),
+            ) else {
+                panic!("no patch")
+            };
             eprintln!("part {:?} in {:?}", img.size, t.elapsed());
-            assert!(img.size[0].abs_diff(2000) <= 1 && img.size[1].abs_diff(1500) <= 1, "{:?}", img.size);
+            assert!(
+                img.size[0].abs_diff(2000) <= 1 && img.size[1].abs_diff(1500) <= 1,
+                "{:?}",
+                img.size
+            );
         }
     }
 
@@ -1760,7 +2549,15 @@ mod tests {
         let path = write_psd(dir.path(), "x.psd", 300, 130);
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
-        assert!(decode(&original(path, 128), 1.0, &Mutex::new(None), &Mutex::new(None)).is_none());
+        assert!(
+            decode(
+                &original(path, 128),
+                1.0,
+                &Mutex::new(None),
+                &Mutex::new(None)
+            )
+            .is_none()
+        );
     }
 
     /// An EXR is tone mapped at the exposure asked for, from the linear
@@ -1771,17 +2568,39 @@ mod tests {
         let path = dir.path().join("x.exr");
         let lin = image::Rgba32FImage::from_pixel(8, 4, image::Rgba([1.0, 1.0, 1.0, 1.0]));
         image::DynamicImage::ImageRgba32F(lin).save(&path).unwrap();
-        let full = Job { key: ("x".into(), Tier::Full), path: path.clone(), svg: false, quicklook: false, tile: 0, region: None, raw: false, page: 0, hdr: true, deferred: false };
+        let full = Job {
+            key: ("x".into(), Tier::Full),
+            path: path.clone(),
+            svg: false,
+            quicklook: false,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: true,
+            deferred: false,
+        };
         let kept = Mutex::new(None);
-        let Some(Pixels::Whole(a)) = decode(&full, 1.0, &kept, &Mutex::new(None)) else { panic!("no full tier") };
+        let Some(Pixels::Whole(a)) = decode(&full, 1.0, &kept, &Mutex::new(None)) else {
+            panic!("no full tier")
+        };
         assert_eq!(a.size, [8, 4]);
         assert_eq!(a.pixels[0], Color32::from_rgb(188, 188, 188));
         // The file is gone, yet a new exposure is made from what was kept.
         std::fs::remove_file(&path).unwrap();
-        let Some(Pixels::Whole(b)) = decode(&full, 4.0, &kept, &Mutex::new(None)) else { panic!("not kept") };
+        let Some(Pixels::Whole(b)) = decode(&full, 4.0, &kept, &Mutex::new(None)) else {
+            panic!("not kept")
+        };
         assert!(b.pixels[0].r() > 188);
-        let original = Job { key: ("x".into(), Tier::Original), tile: 128, ..full };
-        let Some(Pixels::Tiled { size, .. }) = decode(&original, 1.0, &kept, &Mutex::new(None)) else { panic!("not tiled") };
+        let original = Job {
+            key: ("x".into(), Tier::Original),
+            tile: 128,
+            ..full
+        };
+        let Some(Pixels::Tiled { size, .. }) = decode(&original, 1.0, &kept, &Mutex::new(None))
+        else {
+            panic!("not tiled")
+        };
         assert_eq!(size, [8, 4]);
     }
 
@@ -1789,8 +2608,17 @@ mod tests {
     fn tga_originals_decode_in_full() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("x.tga");
-        image::RgbaImage::from_pixel(300, 130, image::Rgba([10, 20, 30, 255])).save(&path).unwrap();
-        let Some(Pixels::Tiled { size, .. }) = decode(&original(path, 128), 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("not tiled") };
+        image::RgbaImage::from_pixel(300, 130, image::Rgba([10, 20, 30, 255]))
+            .save(&path)
+            .unwrap();
+        let Some(Pixels::Tiled { size, .. }) = decode(
+            &original(path, 128),
+            1.0,
+            &Mutex::new(None),
+            &Mutex::new(None),
+        ) else {
+            panic!("not tiled")
+        };
         assert_eq!(size, [300, 130]);
     }
 
@@ -1802,13 +2630,44 @@ mod tests {
         use falcon_library::imageio::{WriteFrame, write};
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("photo.heic");
-        let img = image::RgbaImage::from_fn(300, 130, |x, _| image::Rgba([(x % 256) as u8, 0, 0, 255]));
-        write(&path, "heic", &[WriteFrame { image: &img, orientation: 6, delay: None }]).unwrap();
-        let Some(Pixels::Tiled { size, tiles }) = decode(&original(path.clone(), 128), 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("not tiled") };
+        let img =
+            image::RgbaImage::from_fn(300, 130, |x, _| image::Rgba([(x % 256) as u8, 0, 0, 255]));
+        write(
+            &path,
+            "heic",
+            &[WriteFrame {
+                image: &img,
+                orientation: 6,
+                delay: None,
+            }],
+        )
+        .unwrap();
+        let Some(Pixels::Tiled { size, tiles }) = decode(
+            &original(path.clone(), 128),
+            1.0,
+            &Mutex::new(None),
+            &Mutex::new(None),
+        ) else {
+            panic!("not tiled")
+        };
         assert_eq!(size, [130, 300], "turned by its orientation");
         assert_eq!(tiles.len(), 2 * 3);
-        let full = Job { key: ("x".into(), Tier::Full), path, svg: false, quicklook: true, tile: 0, region: None, raw: false, page: 0, hdr: false, deferred: false };
-        let Some(Pixels::Whole(img)) = decode(&full, 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("no full tier") };
+        let full = Job {
+            key: ("x".into(), Tier::Full),
+            path,
+            svg: false,
+            quicklook: true,
+            tile: 0,
+            region: None,
+            raw: false,
+            page: 0,
+            hdr: false,
+            deferred: false,
+        };
+        let Some(Pixels::Whole(img)) = decode(&full, 1.0, &Mutex::new(None), &Mutex::new(None))
+        else {
+            panic!("no full tier")
+        };
         assert_eq!(img.size, [130, 300]);
     }
 
@@ -1821,14 +2680,48 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let t = std::time::Instant::now();
         let path = write_png(dir.path(), 12000, 8000);
-        eprintln!("wrote 12000x8000 PNG ({} MB) in {:?}", std::fs::metadata(&path).unwrap().len() >> 20, t.elapsed());
+        eprintln!(
+            "wrote 12000x8000 PNG ({} MB) in {:?}",
+            std::fs::metadata(&path).unwrap().len() >> 20,
+            t.elapsed()
+        );
         let t = std::time::Instant::now();
-        let Some(Pixels::Tiled { size, tiles }) = decode(&original(path, crate::logic::tile_side(16384)), 1.0, &Mutex::new(None), &Mutex::new(None)) else { panic!("not tiled") };
-        eprintln!("decoded and tiled in {:?}: {} tiles", t.elapsed(), tiles.len());
+        let Some(Pixels::Tiled { size, tiles }) = decode(
+            &original(path, crate::logic::tile_side(16384)),
+            1.0,
+            &Mutex::new(None),
+            &Mutex::new(None),
+        ) else {
+            panic!("not tiled")
+        };
+        eprintln!(
+            "decoded and tiled in {:?}: {} tiles",
+            t.elapsed(),
+            tiles.len()
+        );
         assert_eq!(size, [12000, 8000]);
-        assert!(tiles.iter().all(|(_, img)| img.size[0] <= 2048 && img.size[1] <= 2048));
-        let biggest = tiles.iter().map(|(_, img)| img.pixels.len() * 4).max().unwrap();
-        assert!(biggest <= UPLOAD_BUDGET, "a frame uploads at least one whole tile");
-        eprintln!("frames to upload at {} MB a frame: {}", UPLOAD_BUDGET >> 20, tiles.iter().map(|(_, i)| i.pixels.len() * 4).sum::<usize>().div_ceil(UPLOAD_BUDGET));
+        assert!(
+            tiles
+                .iter()
+                .all(|(_, img)| img.size[0] <= 2048 && img.size[1] <= 2048)
+        );
+        let biggest = tiles
+            .iter()
+            .map(|(_, img)| img.pixels.len() * 4)
+            .max()
+            .unwrap();
+        assert!(
+            biggest <= UPLOAD_BUDGET,
+            "a frame uploads at least one whole tile"
+        );
+        eprintln!(
+            "frames to upload at {} MB a frame: {}",
+            UPLOAD_BUDGET >> 20,
+            tiles
+                .iter()
+                .map(|(_, i)| i.pixels.len() * 4)
+                .sum::<usize>()
+                .div_ceil(UPLOAD_BUDGET)
+        );
     }
 }

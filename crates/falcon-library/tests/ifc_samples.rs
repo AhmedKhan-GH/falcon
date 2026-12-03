@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use falcon_library::model3d::ifc;
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {
@@ -23,7 +25,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn sample_files() {
-    let Some(dir) = std::env::var_os("FALCON_IFC_SAMPLES") else { return };
+    let Some(dir) = std::env::var_os("FALCON_IFC_SAMPLES") else {
+        return;
+    };
     let mut files = Vec::new();
     walk(Path::new(&dir), &mut files);
     files.sort();
@@ -36,7 +40,12 @@ fn sample_files() {
         let start = std::time::Instant::now();
         let own = ifc::read_tessellated(&bytes);
         let own_ms = start.elapsed().as_millis();
-        let own = own.map_or("error".to_string(), |(_, r)| format!("{} shown {} skipped {} tris", r.shown, r.skipped, r.triangles));
+        let own = own.map_or("error".to_string(), |(_, r)| {
+            format!(
+                "{} shown {} skipped {} tris",
+                r.shown, r.skipped, r.triangles
+            )
+        });
         match full {
             Ok((model, r)) => println!(
                 "{name}\t{}\t{}MB\t{ms}ms\tshown {}\tskipped {}\ttris {}\tmeshes {}\tunread {:?}\tfallback {}\town {own_ms}ms {own}",

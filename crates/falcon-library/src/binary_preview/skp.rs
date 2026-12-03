@@ -50,7 +50,8 @@ mod tests {
     fn png(w: u32, h: u32) -> Vec<u8> {
         let img = image::RgbaImage::from_pixel(w, h, image::Rgba([200, 30, 30, 255]));
         let mut out = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
         out
     }
 
@@ -112,7 +113,11 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("z.skp");
         let mut z = zip::ZipWriter::new(File::create(&p).unwrap());
-        z.start_file("Thumbnails/thumbnail.png", zip::write::SimpleFileOptions::default()).unwrap();
+        z.start_file(
+            "Thumbnails/thumbnail.png",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
         z.write_all(&png(30, 20)).unwrap();
         z.finish().unwrap();
         let img = read(File::open(&p).unwrap(), &p).unwrap();

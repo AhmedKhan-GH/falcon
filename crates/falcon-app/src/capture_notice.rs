@@ -94,7 +94,10 @@ pub fn window_pos(area: Rect, zoom: f32) -> Pos2 {
 
 /// The card in the window, moved `offset` points to the right of its place.
 pub fn card_rect(offset: f32) -> Rect {
-    Rect::from_min_size(Pos2::new(SHADOW + offset, TOP), vec2(CARD_WIDTH, CARD_HEIGHT))
+    Rect::from_min_size(
+        Pos2::new(SHADOW + offset, TOP),
+        vec2(CARD_WIDTH, CARD_HEIGHT),
+    )
 }
 
 /// A point on the screen (top-left coordinates) in the window at `pos`.
@@ -106,7 +109,10 @@ pub fn screen_to_window(at: Pos2, pos: Pos2, zoom: f32) -> Pos2 {
 /// primary screen, `primary` points tall) in the top-left ones the window
 /// system takes.
 pub fn flip_rect(x: f64, y: f64, w: f64, h: f64, primary: f64) -> Rect {
-    Rect::from_min_size(Pos2::new(x as f32, (primary - y - h) as f32), vec2(w as f32, h as f32))
+    Rect::from_min_size(
+        Pos2::new(x as f32, (primary - y - h) as f32),
+        vec2(w as f32, h as f32),
+    )
 }
 
 /// How far a card grabbed at `grab_x` in the window has to go to be
@@ -160,9 +166,15 @@ pub enum Motion {
     Rest,
     Dragged(Drag),
     /// Returning to its place from `from`, since `at`.
-    Spring { from: f32, at: f32 },
+    Spring {
+        from: f32,
+        at: f32,
+    },
     /// Leaving from `from`, since `at`.
-    Out { from: f32, at: f32 },
+    Out {
+        from: f32,
+        at: f32,
+    },
 }
 
 impl Motion {
@@ -203,7 +215,12 @@ impl Motion {
     pub fn press(&mut self, pos: Pos2, now: f32) {
         if !matches!(self, Motion::Out { .. }) {
             let base = self.offset(now);
-            *self = Motion::Dragged(Drag { start: pos, base, sideways: None, offset: base });
+            *self = Motion::Dragged(Drag {
+                start: pos,
+                base,
+                sideways: None,
+                offset: base,
+            });
         }
     }
 
@@ -225,12 +242,21 @@ impl Motion {
     /// or flicked leaves; any other returns to its place.
     pub fn release(&mut self, pos: Pos2, speed: f32, now: f32) -> bool {
         self.track(pos);
-        let Motion::Dragged(d) = *self else { return false };
-        let leaves = d.sideways == Some(true) && should_dismiss(d.offset, speed, dismiss_distance(d.start.x));
+        let Motion::Dragged(d) = *self else {
+            return false;
+        };
+        let leaves = d.sideways == Some(true)
+            && should_dismiss(d.offset, speed, dismiss_distance(d.start.x));
         *self = if leaves {
-            Motion::Out { from: d.offset, at: now }
+            Motion::Out {
+                from: d.offset,
+                at: now,
+            }
         } else if d.offset > 0.0 {
-            Motion::Spring { from: d.offset, at: now }
+            Motion::Spring {
+                from: d.offset,
+                at: now,
+            }
         } else {
             Motion::Rest
         };
@@ -260,7 +286,10 @@ pub fn thumb_size(w: u32, h: u32) -> [u32; 2] {
     if w.max(h) * scale > 512.0 {
         scale = 512.0 / w.max(h);
     }
-    [(w * scale).round().max(1.0) as u32, (h * scale).round().max(1.0) as u32]
+    [
+        (w * scale).round().max(1.0) as u32,
+        (h * scale).round().max(1.0) as u32,
+    ]
 }
 
 /// The part of a `w` by `h` picture the square box shows, as texture
@@ -347,7 +376,8 @@ impl Shown {
         match rx.try_recv() {
             Ok(Some(img)) => {
                 self.size = [img.size[0] as u32, img.size[1] as u32];
-                self.texture = Some(ctx.load_texture("capture-notice", img, egui::TextureOptions::LINEAR));
+                self.texture =
+                    Some(ctx.load_texture("capture-notice", img, egui::TextureOptions::LINEAR));
                 self.loading = None;
             }
             Ok(None) | Err(TryRecvError::Disconnected) => self.loading = None,
@@ -361,16 +391,30 @@ impl Shown {
 /// in, so the thread decodes a hard link made here (instant), which it
 /// removes afterwards. None when the link can't be made.
 pub fn load_thumb(ctx: &egui::Context, path: &Path) -> Option<Receiver<Option<egui::ColorImage>>> {
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
-    let link = path.with_file_name(format!("notice-{stamp}.{}", path.extension()?.to_string_lossy()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let link = path.with_file_name(format!(
+        "notice-{stamp}.{}",
+        path.extension()?.to_string_lossy()
+    ));
     std::fs::hard_link(path, &link).ok()?;
     let (tx, rx) = std::sync::mpsc::channel();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let img = falcon_library::thumbnail::decode(&link).ok().map(|img| {
             let [w, h] = thumb_size(img.width(), img.height());
-            let small = if (w, h) == (img.width(), img.height()) { img } else { img.thumbnail(w, h) }.to_rgba8();
-            egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw())
+            let small = if (w, h) == (img.width(), img.height()) {
+                img
+            } else {
+                img.thumbnail(w, h)
+            }
+            .to_rgba8();
+            egui::ColorImage::from_rgba_unmultiplied(
+                [small.width() as usize, small.height() as usize],
+                small.as_raw(),
+            )
         });
         let _ = std::fs::remove_file(&link);
         let _ = tx.send(img);
@@ -399,11 +443,23 @@ mod platform {
         let primary = screens.iter().next()?.frame().size.height;
         let inside = |s: &NSScreen| {
             let f = s.frame();
-            at.x >= f.origin.x && at.x < f.origin.x + f.size.width && at.y >= f.origin.y && at.y < f.origin.y + f.size.height
+            at.x >= f.origin.x
+                && at.x < f.origin.x + f.size.width
+                && at.y >= f.origin.y
+                && at.y < f.origin.y + f.size.height
         };
-        let screen = screens.iter().find(|s| inside(s)).or_else(|| screens.iter().next())?;
+        let screen = screens
+            .iter()
+            .find(|s| inside(s))
+            .or_else(|| screens.iter().next())?;
         let f = screen.visibleFrame();
-        Some(super::flip_rect(f.origin.x, f.origin.y, f.size.width, f.size.height, primary))
+        Some(super::flip_rect(
+            f.origin.x,
+            f.origin.y,
+            f.size.width,
+            f.size.height,
+            primary,
+        ))
     }
 
     /// The pointer on the screen, in top-left coordinates. It is asked for
@@ -430,21 +486,30 @@ mod platform {
     /// falcon and nothing worse), and winit's class answers no for it in
     /// [`keep_from_key`].
     pub fn make_panel(title: &str) -> bool {
-        let Some(mtm) = MainThreadMarker::new() else { return true };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return true;
+        };
         let app = NSApplication::sharedApplication(mtm);
         let windows = app.windows();
-        let Some(window) = windows.iter().find(|w| w.title().to_string() == title) else { return false };
+        let Some(window) = windows.iter().find(|w| w.title().to_string() == title) else {
+            return false;
+        };
         keep_from_key();
         let object: &AnyObject = window.as_ref();
         // SAFETY: the selector is checked to exist and takes one BOOL.
         unsafe {
-            let responds: Bool = msg_send![object, respondsToSelector: sel!(_setPreventsActivation:)];
+            let responds: Bool =
+                msg_send![object, respondsToSelector: sel!(_setPreventsActivation:)];
             if responds.as_bool() {
                 let _: () = msg_send![object, _setPreventsActivation: Bool::YES];
             }
         }
         window.setExcludedFromWindowsMenu(true);
-        window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::FullScreenAuxiliary);
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+        );
         true
     }
 
@@ -461,13 +526,20 @@ mod platform {
     fn keep_from_key() {
         static ONCE: Once = Once::new();
         ONCE.call_once(|| {
-            let Some(class) = AnyClass::get(c"WinitWindow") else { return };
+            let Some(class) = AnyClass::get(c"WinitWindow") else {
+                return;
+            };
             let imp = can_become as extern "C-unwind" fn(&AnyObject, Sel) -> Bool;
             for selector in [sel!(canBecomeKeyWindow), sel!(canBecomeMainWindow)] {
                 if let Some(method) = class.instance_method(selector) {
                     // SAFETY: both methods take no arguments and return a
                     // BOOL, as `can_become` does.
-                    unsafe { method.set_implementation(std::mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel) -> Bool, Imp>(imp)) };
+                    unsafe {
+                        method.set_implementation(std::mem::transmute::<
+                            extern "C-unwind" fn(&AnyObject, Sel) -> Bool,
+                            Imp,
+                        >(imp))
+                    };
                 }
             }
         });
@@ -527,7 +599,10 @@ mod tests {
         let mut n = CaptureNotice::default();
         n.show("Screenshot - a".into(), None);
         n.show("Screenshot - b".into(), None);
-        assert_eq!(n.current.as_ref().map(|s| s.name.as_str()), Some("Screenshot - b"));
+        assert_eq!(
+            n.current.as_ref().map(|s| s.name.as_str()),
+            Some("Screenshot - b")
+        );
         assert_eq!(n.take_click(), None);
         n.current.as_mut().unwrap().clicked = true;
         assert_eq!(n.take_click().as_deref(), Some("Screenshot - b"));
@@ -585,9 +660,18 @@ mod tests {
     #[test]
     fn coordinates_convert() {
         // AppKit's y runs up from the primary screen's bottom.
-        assert_eq!(flip_rect(0.0, 0.0, 1440.0, 875.0, 900.0), Rect::from_min_size(at(0.0, 25.0), vec2(1440.0, 875.0)));
-        assert_eq!(screen_to_window(at(1100.0, 40.0), at(1000.0, 25.0), 1.0), at(100.0, 15.0));
-        assert_eq!(screen_to_window(at(1250.0, 50.0), at(800.0, 20.0), 1.25), at(200.0, 20.0));
+        assert_eq!(
+            flip_rect(0.0, 0.0, 1440.0, 875.0, 900.0),
+            Rect::from_min_size(at(0.0, 25.0), vec2(1440.0, 875.0))
+        );
+        assert_eq!(
+            screen_to_window(at(1100.0, 40.0), at(1000.0, 25.0), 1.0),
+            at(100.0, 15.0)
+        );
+        assert_eq!(
+            screen_to_window(at(1250.0, 50.0), at(800.0, 20.0), 1.25),
+            at(200.0, 20.0)
+        );
     }
 
     #[test]
@@ -649,7 +733,13 @@ mod tests {
         let mut m = Motion::Rest;
         m.press(at(50.0, 30.0), 1.0);
         assert!(!m.release(at(90.0, 30.0), 0.0, 2.0));
-        assert_eq!(m, Motion::Spring { from: 40.0, at: 2.0 });
+        assert_eq!(
+            m,
+            Motion::Spring {
+                from: 40.0,
+                at: 2.0
+            }
+        );
         assert_eq!(m.offset(2.0), 40.0);
         let mid = m.offset(2.0 + SPRING_BACK / 2.0);
         assert!(mid > 0.0 && mid < 20.0);
@@ -666,7 +756,13 @@ mod tests {
         let mut m = Motion::Rest;
         m.press(at(50.0, 30.0), 1.0);
         assert!(!m.release(at(190.0, 30.0), 0.0, 2.0));
-        assert_eq!(m, Motion::Out { from: 140.0, at: 2.0 });
+        assert_eq!(
+            m,
+            Motion::Out {
+                from: 140.0,
+                at: 2.0
+            }
+        );
         assert!(!m.gone(2.0));
         assert!(m.offset(2.0 + SLIDE_OUT / 2.0) > 140.0);
         assert_eq!(m.offset(2.0 + SLIDE_OUT), TRAVEL);
@@ -678,7 +774,10 @@ mod tests {
 
     #[test]
     fn caught_while_springing_back_it_is_held_where_it_is() {
-        let mut m = Motion::Spring { from: 100.0, at: 0.0 };
+        let mut m = Motion::Spring {
+            from: 100.0,
+            at: 0.0,
+        };
         let now = SPRING_BACK / 2.0;
         let there = m.offset(now);
         m.press(at(100.0, 30.0), now);

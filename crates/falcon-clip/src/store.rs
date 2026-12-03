@@ -74,8 +74,13 @@ impl Index {
             Some(end) => {
                 // Drop a record cut short, so appending goes on after the
                 // last good one.
-                OpenOptions::new().write(true).open(&index.path)?.set_len(end)?;
-                index.file = Some(BufWriter::new(OpenOptions::new().append(true).open(&index.path)?));
+                OpenOptions::new()
+                    .write(true)
+                    .open(&index.path)?
+                    .set_len(end)?;
+                index.file = Some(BufWriter::new(
+                    OpenOptions::new().append(true).open(&index.path)?,
+                ));
             }
             None => index.start_file()?,
         }
@@ -130,14 +135,27 @@ impl Index {
                     if r.read_exact(&mut vector).is_err() {
                         break;
                     }
-                    let floats: Vec<f32> = vector.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+                    let floats: Vec<f32> = vector
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from_le_bytes(*b))
+                        .collect();
                     self.set(&id, stamp, &floats);
                 }
                 SKIPPED => self.set_skipped(&id, stamp),
                 REMOVED => self.drop_entry(&id),
                 _ => break,
             }
-            end += 1 + 2 + id.len() as u64 + 8 + if tag == VECTOR { vector.len() as u64 } else { 0 };
+            end += 1
+                + 2
+                + id.len() as u64
+                + 8
+                + if tag == VECTOR {
+                    vector.len() as u64
+                } else {
+                    0
+                };
         }
         Ok(Some(end))
     }
@@ -179,7 +197,8 @@ impl Index {
             let last = self.ids.len();
             if at != last {
                 self.by_id.insert(self.ids[at].clone(), at);
-                self.vectors.copy_within(last * self.dim..(last + 1) * self.dim, at * self.dim);
+                self.vectors
+                    .copy_within(last * self.dim..(last + 1) * self.dim, at * self.dim);
             }
             self.vectors.truncate(last * self.dim);
         }
@@ -226,11 +245,16 @@ impl Index {
 
     /// The stamp an item was indexed or skipped at.
     pub fn stamp(&self, id: &str) -> Option<u64> {
-        self.by_id.get(id).map(|&at| self.stamps[at]).or_else(|| self.skipped.get(id).copied())
+        self.by_id
+            .get(id)
+            .map(|&at| self.stamps[at])
+            .or_else(|| self.skipped.get(id).copied())
     }
 
     pub fn vector(&self, id: &str) -> Option<&[f32]> {
-        self.by_id.get(id).map(|&at| &self.vectors[at * self.dim..(at + 1) * self.dim])
+        self.by_id
+            .get(id)
+            .map(|&at| &self.vectors[at * self.dim..(at + 1) * self.dim])
     }
 
     /// Whether this is the index of the library at `root`.
@@ -249,7 +273,11 @@ impl Index {
 
     /// Every item known, with a vector or skipped.
     pub fn known_ids(&self) -> Vec<String> {
-        self.ids.iter().chain(self.skipped.keys()).cloned().collect()
+        self.ids
+            .iter()
+            .chain(self.skipped.keys())
+            .cloned()
+            .collect()
     }
 
     /// The best `limit` items scoring at least `min`, best first. Vectors
@@ -265,13 +293,22 @@ impl Index {
             .map(|(i, v)| (v.iter().zip(query).map(|(a, b)| a * b).sum::<f32>(), i))
             .filter(|(score, _)| *score >= min)
             .collect();
-        let order = |a: &(f32, usize), b: &(f32, usize)| b.0.total_cmp(&a.0).then_with(|| self.ids[a.1].cmp(&self.ids[b.1]));
+        let order = |a: &(f32, usize), b: &(f32, usize)| {
+            b.0.total_cmp(&a.0)
+                .then_with(|| self.ids[a.1].cmp(&self.ids[b.1]))
+        };
         if scored.len() > limit {
             scored.select_nth_unstable_by(limit - 1, order);
             scored.truncate(limit);
         }
         scored.sort_unstable_by(order);
-        scored.into_iter().map(|(score, i)| Hit { id: self.ids[i].clone(), score }).collect()
+        scored
+            .into_iter()
+            .map(|(score, i)| Hit {
+                id: self.ids[i].clone(),
+                score,
+            })
+            .collect()
     }
 
     /// Rewrites the file when enough of it is dead.
@@ -286,7 +323,13 @@ impl Index {
             let mut out = BufWriter::new(File::create(&temp)?);
             out.write_all(&self.header())?;
             for (i, id) in self.ids.iter().enumerate() {
-                write_record(&mut out, VECTOR, id, self.stamps[i], Some(&self.vectors[i * self.dim..(i + 1) * self.dim]))?;
+                write_record(
+                    &mut out,
+                    VECTOR,
+                    id,
+                    self.stamps[i],
+                    Some(&self.vectors[i * self.dim..(i + 1) * self.dim]),
+                )?;
             }
             for (id, stamp) in &self.skipped {
                 write_record(&mut out, SKIPPED, id, *stamp, None)?;
@@ -294,7 +337,9 @@ impl Index {
             out.flush()?;
         }
         fs::rename(&temp, &self.path)?;
-        self.file = Some(BufWriter::new(OpenOptions::new().append(true).open(&self.path)?));
+        self.file = Some(BufWriter::new(
+            OpenOptions::new().append(true).open(&self.path)?,
+        ));
         self.dead = 0;
         Ok(true)
     }
@@ -305,8 +350,16 @@ impl Index {
     }
 }
 
-fn write_record(out: &mut impl Write, tag: u8, id: &str, stamp: u64, vector: Option<&[f32]>) -> io::Result<()> {
-    let Ok(len) = u16::try_from(id.len()) else { return Err(io::Error::other("item id too long")) };
+fn write_record(
+    out: &mut impl Write,
+    tag: u8,
+    id: &str,
+    stamp: u64,
+    vector: Option<&[f32]>,
+) -> io::Result<()> {
+    let Ok(len) = u16::try_from(id.len()) else {
+        return Err(io::Error::other("item id too long"));
+    };
     out.write_all(&[tag])?;
     out.write_all(&len.to_le_bytes())?;
     out.write_all(id.as_bytes())?;
@@ -326,7 +379,11 @@ fn read_record_head(r: &mut impl Read) -> Option<(u8, String, u64)> {
     let mut stamp = [0; 8];
     r.read_exact(&mut id).ok()?;
     r.read_exact(&mut stamp).ok()?;
-    Some((head[0], String::from_utf8(id).ok()?, u64::from_le_bytes(stamp)))
+    Some((
+        head[0],
+        String::from_utf8(id).ok()?,
+        u64::from_le_bytes(stamp),
+    ))
 }
 
 #[cfg(test)]
@@ -397,8 +454,14 @@ mod tests {
 
     #[test]
     fn libraries_have_their_own_files() {
-        assert_ne!(path_for(Path::new("/d"), Path::new("/a.library")), path_for(Path::new("/d"), Path::new("/b.library")));
-        assert_eq!(path_for(Path::new("/d"), Path::new("/a.library")), path_for(Path::new("/d"), Path::new("/a.library")));
+        assert_ne!(
+            path_for(Path::new("/d"), Path::new("/a.library")),
+            path_for(Path::new("/d"), Path::new("/b.library"))
+        );
+        assert_eq!(
+            path_for(Path::new("/d"), Path::new("/a.library")),
+            path_for(Path::new("/d"), Path::new("/a.library"))
+        );
     }
 
     #[test]

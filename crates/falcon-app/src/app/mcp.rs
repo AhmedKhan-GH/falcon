@@ -45,7 +45,10 @@ impl App {
                     // The old one goes first: it may hold the wanted port.
                     self.mcp.server = None;
                     let ctx = self.ctx.clone();
-                    let started = mcp::start(lib, ports.clone(), self.prefs.mcp_options(), move || ctx.request_repaint());
+                    let started =
+                        mcp::start(lib, ports.clone(), self.prefs.mcp_options(), move || {
+                            ctx.request_repaint()
+                        });
                     if let Err(e) = &started {
                         crate::errlog::error(&format!("MCP server not started: {e}"));
                     }
@@ -67,7 +70,9 @@ impl App {
     /// Adds the server's writes to the undo history of the library each one
     /// changed, as a frame's edits are added.
     pub(crate) fn take_mcp_undo(&mut self) {
-        let Some(server) = &self.mcp.server else { return };
+        let Some(server) = &self.mcp.server else {
+            return;
+        };
         for mut step in server.take_undo() {
             step.transaction.label = match step.kind {
                 WriteKind::AddItem => tr("Add item"),
@@ -76,7 +81,9 @@ impl App {
                 WriteKind::MoveToTrash => tr("Move to Trash"),
             }
             .to_string();
-            let target = std::iter::once(&mut self.ws).chain(self.others.parked_mut()).find(|w| w.undo_root.as_deref() == Some(step.root.as_path()));
+            let target = std::iter::once(&mut self.ws)
+                .chain(self.others.parked_mut())
+                .find(|w| w.undo_root.as_deref() == Some(step.root.as_path()));
             if let Some(ws) = target {
                 push_capped(&mut ws.undo, step.transaction);
                 ws.redo.clear();

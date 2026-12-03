@@ -102,7 +102,12 @@ struct MapOpts {
 /// number of words, `-o`, `-s` and `-t` one to three numbers; the rest is
 /// the file name (which may hold spaces).
 fn map_opts(rest: &str, dir: &str) -> Option<MapOpts> {
-    let mut m = MapOpts { dir: dir.to_string(), path: String::new(), offset: [0.0; 2], scale: [1.0; 2] };
+    let mut m = MapOpts {
+        dir: dir.to_string(),
+        path: String::new(),
+        offset: [0.0; 2],
+        scale: [1.0; 2],
+    };
     let words: Vec<&str> = rest.split_ascii_whitespace().collect();
     let mut i = 0;
     while i < words.len() && words[i].starts_with('-') {
@@ -111,11 +116,15 @@ fn map_opts(rest: &str, dir: &str) -> Option<MapOpts> {
         match opt.as_str() {
             "-o" | "-s" | "-t" => {
                 let mut v = Vec::new();
-                while v.len() < 3 && i < words.len() && let Ok(f) = words[i].parse::<f32>() {
+                while v.len() < 3
+                    && i < words.len()
+                    && let Ok(f) = words[i].parse::<f32>()
+                {
                     v.push(f);
                     i += 1;
                 }
-                let at = |k: usize, d: f32| v.get(k).copied().filter(|f| f.is_finite()).unwrap_or(d);
+                let at =
+                    |k: usize, d: f32| v.get(k).copied().filter(|f| f.is_finite()).unwrap_or(d);
                 match opt.as_str() {
                     "-o" => m.offset = [at(0, 0.0), at(1, 0.0)],
                     "-s" => m.scale = [at(0, 1.0), at(1, 1.0)],
@@ -133,12 +142,23 @@ fn map_opts(rest: &str, dir: &str) -> Option<MapOpts> {
     (!m.path.is_empty()).then_some(m)
 }
 
-fn parse_mtl(bytes: &[u8], dir: &str, out: &mut HashMap<String, Material>, maps: &mut HashMap<String, MapSet>) {
+fn parse_mtl(
+    bytes: &[u8],
+    dir: &str,
+    out: &mut HashMap<String, Material>,
+    maps: &mut HashMap<String, MapSet>,
+) {
     let text = String::from_utf8_lossy(bytes);
     let mut cur: Option<(String, MtlEntry)> = None;
-    let flush = |cur: &mut Option<(String, MtlEntry)>, out: &mut HashMap<String, Material>, maps: &mut HashMap<String, MapSet>| {
+    let flush = |cur: &mut Option<(String, MtlEntry)>,
+                 out: &mut HashMap<String, Material>,
+                 maps: &mut HashMap<String, MapSet>| {
         if let Some((name, e)) = cur.take() {
-            let opacity = e.opacity.or(e.tr.map(|t| 1.0 - t)).unwrap_or(1.0).clamp(0.0, 1.0);
+            let opacity = e
+                .opacity
+                .or(e.tr.map(|t| 1.0 - t))
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
             let color = e.color.unwrap_or(DEFAULT_COLOR);
             if !out.contains_key(&name) {
                 let set = MapSet {
@@ -149,7 +169,11 @@ fn parse_mtl(bytes: &[u8], dir: &str, out: &mut HashMap<String, Material>, maps:
                     maps.insert(name.clone(), set);
                 }
             }
-            out.entry(name.clone()).or_insert(Material { name, color, opacity });
+            out.entry(name.clone()).or_insert(Material {
+                name,
+                color,
+                opacity,
+            });
         }
     };
     for line in logical_lines(&text) {
@@ -170,15 +194,25 @@ fn parse_mtl(bytes: &[u8], dir: &str, out: &mut HashMap<String, Material>, maps:
                 }
             }
             _ if key.eq_ignore_ascii_case("d") => {
-                if let (Some((_, e)), Ok(v)) = (cur.as_mut(), rest.split_ascii_whitespace().next().unwrap_or("").parse::<f32>())
-                    && v.is_finite()
+                if let (Some((_, e)), Ok(v)) = (
+                    cur.as_mut(),
+                    rest.split_ascii_whitespace()
+                        .next()
+                        .unwrap_or("")
+                        .parse::<f32>(),
+                ) && v.is_finite()
                 {
                     e.opacity = Some(v);
                 }
             }
             _ if key.eq_ignore_ascii_case("Tr") => {
-                if let (Some((_, e)), Ok(v)) = (cur.as_mut(), rest.split_ascii_whitespace().next().unwrap_or("").parse::<f32>())
-                    && v.is_finite()
+                if let (Some((_, e)), Ok(v)) = (
+                    cur.as_mut(),
+                    rest.split_ascii_whitespace()
+                        .next()
+                        .unwrap_or("")
+                        .parse::<f32>(),
+                ) && v.is_finite()
                 {
                     e.tr = Some(v);
                 }
@@ -207,7 +241,13 @@ fn dir_of(path: &str) -> &str {
 /// Resolves an OBJ index (1-based, or negative from the end) to 0-based.
 fn resolve(tok: &str, len: usize) -> Option<u32> {
     let i: i64 = tok.parse().ok()?;
-    let r = if i > 0 { i - 1 } else if i < 0 { len as i64 + i } else { return None };
+    let r = if i > 0 {
+        i - 1
+    } else if i < 0 {
+        len as i64 + i
+    } else {
+        return None;
+    };
     (r >= 0 && (r as usize) < len).then_some(r as u32)
 }
 
@@ -238,7 +278,9 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
         let Some(key) = it.next() else { continue };
         match key {
             "v" => {
-                let Some([x, y, z]) = floats::<3>(&mut it) else { continue };
+                let Some([x, y, z]) = floats::<3>(&mut it) else {
+                    continue;
+                };
                 positions.push([x, y, z]);
                 if let Some([r, g, b]) = floats::<3>(&mut it) {
                     has_color = true;
@@ -248,11 +290,17 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
                 }
             }
             "vn" => {
-                let Some(n) = floats::<3>(&mut it) else { continue };
+                let Some(n) = floats::<3>(&mut it) else {
+                    continue;
+                };
                 normals.push(n);
             }
             "vt" => {
-                let Some(uv) = floats::<2>(&mut it).or_else(|| floats::<1>(&mut line.split_ascii_whitespace().skip(1)).map(|[u]| [u, 0.0])) else { continue };
+                let Some(uv) = floats::<2>(&mut it).or_else(|| {
+                    floats::<1>(&mut line.split_ascii_whitespace().skip(1)).map(|[u]| [u, 0.0])
+                }) else {
+                    continue;
+                };
                 texcoords.push(uv);
             }
             "o" | "g" => {
@@ -292,7 +340,11 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
                         corners.clear();
                         break;
                     };
-                    let t = parts.next().filter(|t| !t.is_empty()).and_then(|t| resolve(t, texcoords.len())).unwrap_or(NO_UV);
+                    let t = parts
+                        .next()
+                        .filter(|t| !t.is_empty())
+                        .and_then(|t| resolve(t, texcoords.len()))
+                        .unwrap_or(NO_UV);
                     let n = match parts.next() {
                         Some(t) if !t.is_empty() => match resolve(t, normals.len()) {
                             Some(n) => n,
@@ -314,13 +366,19 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
                         let key = (obj_name.clone(), mat_name.clone());
                         let b = *by_key.entry(key).or_insert_with(|| {
                             let material = mat_name.as_ref().map(|n| {
-                                materials.get(n).cloned().unwrap_or_else(|| Material { name: n.clone(), color: DEFAULT_COLOR, opacity: 1.0 })
+                                materials.get(n).cloned().unwrap_or_else(|| Material {
+                                    name: n.clone(),
+                                    color: DEFAULT_COLOR,
+                                    opacity: 1.0,
+                                })
                             });
                             let set = mat_name.as_ref().and_then(|n| maps.get(n));
                             let kd = set.and_then(|s| s.kd.clone());
                             let bump = set.and_then(|s| s.bump.clone());
                             let map = kd.clone().or_else(|| bump.clone());
-                            let blend = material.as_ref().is_some_and(|m| (m.opacity - 1.0).abs() > 1e-6);
+                            let blend = material
+                                .as_ref()
+                                .is_some_and(|m| (m.opacity - 1.0).abs() > 1e-6);
                             let texture = match (&mat_name, &kd) {
                                 (Some(n), Some(m)) => textures
                                     .entry(n.clone())
@@ -335,7 +393,8 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
                                 (Some(n), Some(m)) => bumps
                                     .entry(n.clone())
                                     .or_insert_with(|| {
-                                        let image = loader.for_map(|l| l.file_in(&m.dir, &m.path))?;
+                                        let image =
+                                            loader.for_map(|l| l.file_in(&m.dir, &m.path))?;
                                         Some(Texture::new(image))
                                     })
                                     .clone(),
@@ -346,7 +405,11 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
                                     name: obj_name.clone(),
                                     material,
                                     texture,
-                                    surface: Surface { bump_map, blend, ..Surface::default() },
+                                    surface: Surface {
+                                        bump_map,
+                                        blend,
+                                        ..Surface::default()
+                                    },
                                     ..Mesh::default()
                                 },
                                 colors: Vec::new(),
@@ -408,8 +471,16 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
             if b.any_uv {
                 // Through the map's placement, then v flipped to run down
                 // the picture.
-                let (o, s) = b.map.as_ref().map_or(([0.0; 2], [1.0; 2]), |m| (m.offset, m.scale));
-                b.mesh.uvs = Some(b.uvs.iter().map(|uv| [uv[0] * s[0] + o[0], 1.0 - (uv[1] * s[1] + o[1])]).collect());
+                let (o, s) = b
+                    .map
+                    .as_ref()
+                    .map_or(([0.0; 2], [1.0; 2]), |m| (m.offset, m.scale));
+                b.mesh.uvs = Some(
+                    b.uvs
+                        .iter()
+                        .map(|uv| [uv[0] * s[0] + o[0], 1.0 - (uv[1] * s[1] + o[1])])
+                        .collect(),
+                );
             }
             b.mesh
         })
@@ -439,8 +510,15 @@ mod tests {
     fn double_slash_normals() {
         let src = b"v 0 0 0\r\nv 1 0 0\r\nv 0 1 0\r\nvn 0 0 1\r\nf 1//1 2//1 3//1\r\n";
         let m = parse(src, &none).unwrap();
-        assert_eq!(m.meshes[0].normals.as_ref().unwrap(), &vec![[0.0, 0.0, 1.0]; 3]);
-        let m = parse(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\nf 1/1/1 2/1/1 3/1/1\n", &none).unwrap();
+        assert_eq!(
+            m.meshes[0].normals.as_ref().unwrap(),
+            &vec![[0.0, 0.0, 1.0]; 3]
+        );
+        let m = parse(
+            b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\nf 1/1/1 2/1/1 3/1/1\n",
+            &none,
+        )
+        .unwrap();
         assert!(m.meshes[0].normals.is_some());
     }
 
@@ -455,12 +533,16 @@ mod tests {
     fn usemtl_runs_make_meshes_with_mtl_colours() {
         let src = b"mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nusemtl red\nf 1 2 3\nusemtl blue\nf 2 4 3\n";
         let side = |n: &str| -> Option<Vec<u8>> {
-            (n == "a.mtl").then(|| b"newmtl red\nKd 1 0 0\nnewmtl blue\r\nKd 0 0 1\nTr 0.25\n".to_vec())
+            (n == "a.mtl")
+                .then(|| b"newmtl red\nKd 1 0 0\nnewmtl blue\r\nKd 0 0 1\nTr 0.25\n".to_vec())
         };
         let m = parse(src, &side).unwrap();
         assert_eq!(m.meshes.len(), 2);
         let a = m.meshes[0].material.as_ref().unwrap();
-        assert_eq!((a.name.as_str(), a.color, a.opacity), ("red", [1.0, 0.0, 0.0], 1.0));
+        assert_eq!(
+            (a.name.as_str(), a.color, a.opacity),
+            ("red", [1.0, 0.0, 0.0], 1.0)
+        );
         let b = m.meshes[1].material.as_ref().unwrap();
         assert_eq!(b.color, [0.0, 0.0, 1.0]);
         assert!((b.opacity - 0.75).abs() < 1e-6);
@@ -469,7 +551,11 @@ mod tests {
 
     #[test]
     fn missing_mtl_falls_back_to_default() {
-        let m = parse(b"mtllib gone.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl wood\nf 1 2 3\n", &none).unwrap();
+        let m = parse(
+            b"mtllib gone.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl wood\nf 1 2 3\n",
+            &none,
+        )
+        .unwrap();
         let mat = m.meshes[0].material.as_ref().unwrap();
         assert_eq!(mat.name, "wood");
         assert_eq!(mat.color, DEFAULT_COLOR);
@@ -503,10 +589,12 @@ mod tests {
     #[test]
     fn map_kd_textures_the_mesh() {
         let png = crate::model3d::texture::tests::png_2x2();
-        let side = |n: &str| match n {
+        let side = |n: &str| {
+            match n {
             "m.mtl" => Some(b"newmtl wood\nKd 0.5 0.25 0\nmap_Kd -clamp on -s 2 2 1 -o 0.5 0 tex/wood grain.png\n".to_vec()),
             "tex/wood grain.png" => Some(png.clone()),
             _ => None,
+        }
         };
         let m = parse(TEXTURED, &side).unwrap();
         let mesh = &m.meshes[0];
@@ -514,14 +602,24 @@ mod tests {
         assert_eq!((t.image.width, t.image.height), (2, 2));
         assert_eq!(t.tint, [1.0; 3], "the picture replaces Kd");
         // Scaled by 2, offset by 0.5 in u, then v flipped.
-        assert_eq!(mesh.uvs.as_deref(), Some(&[[0.5, 1.0], [2.5, 1.0], [0.5, -1.0]][..]));
+        assert_eq!(
+            mesh.uvs.as_deref(),
+            Some(&[[0.5, 1.0], [2.5, 1.0], [0.5, -1.0]][..])
+        );
         assert_eq!(mesh.material.as_ref().unwrap().color, [0.5, 0.25, 0.0]);
     }
 
     #[test]
     fn map_kd_options_and_names() {
-        let m = map_opts("-blendu on -bm 0.5 -mm 0 1 -o 0.1 0.2 -imfchan l my file.png", "").unwrap();
-        assert_eq!((m.path.as_str(), m.offset, m.scale), ("my file.png", [0.1, 0.2], [1.0, 1.0]));
+        let m = map_opts(
+            "-blendu on -bm 0.5 -mm 0 1 -o 0.1 0.2 -imfchan l my file.png",
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            (m.path.as_str(), m.offset, m.scale),
+            ("my file.png", [0.1, 0.2], [1.0, 1.0])
+        );
         assert_eq!(map_opts("wood.png", "sub").unwrap().dir, "sub");
         assert!(map_opts("-clamp on", "").is_none());
     }
@@ -534,17 +632,29 @@ mod tests {
             let side = |n: &str| {
                 asked.borrow_mut().push(n.to_string());
                 match n {
-                    "m.mtl" => Some(format!("newmtl wood\nKd 0.5 0.25 0\nmap_Kd {map}\n").into_bytes()),
+                    "m.mtl" => {
+                        Some(format!("newmtl wood\nKd 0.5 0.25 0\nmap_Kd {map}\n").into_bytes())
+                    }
                     "up/x.png" => Some(png.clone()),
                     _ => None,
                 }
             };
             let m = parse(TEXTURED, &side).unwrap();
             assert!(m.meshes[0].texture.is_none(), "{map}");
-            assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [0.5, 0.25, 0.0]);
+            assert_eq!(
+                m.meshes[0].material.as_ref().unwrap().color,
+                [0.5, 0.25, 0.0]
+            );
             assert!(m.meshes[0].uvs.is_some());
         }
-        assert!(asked.borrow().iter().all(|n| !n.contains("..") && !n.starts_with('/')), "{:?}", asked.borrow());
+        assert!(
+            asked
+                .borrow()
+                .iter()
+                .all(|n| !n.contains("..") && !n.starts_with('/')),
+            "{:?}",
+            asked.borrow()
+        );
     }
 
     #[test]
@@ -556,7 +666,11 @@ mod tests {
             "mats/w.png" => Some(png.clone()),
             _ => None,
         };
-        assert!(parse(src.as_bytes(), &side).unwrap().meshes[0].texture.is_some());
+        assert!(
+            parse(src.as_bytes(), &side).unwrap().meshes[0]
+                .texture
+                .is_some()
+        );
         // Faces without vt have no coordinates.
         let m = parse(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", &none).unwrap();
         assert!(m.meshes[0].uvs.is_none());
@@ -570,13 +684,22 @@ mod tests {
             "b.png" => Some(png.clone()),
             _ => None,
         };
-        let src: &[u8] = if with_vt { TEXTURED } else { b"mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl wood\nf 1 2 3\n" };
+        let src: &[u8] = if with_vt {
+            TEXTURED
+        } else {
+            b"mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl wood\nf 1 2 3\n"
+        };
         parse(src, &side).unwrap()
     }
 
     #[test]
     fn map_bump_with_options_and_aliases() {
-        for stmt in ["map_bump -bm 0.5 -s 2 2 b.png", "bump b.png", "MAP_BUMP b.png", "Bump -bm 3 b.png"] {
+        for stmt in [
+            "map_bump -bm 0.5 -s 2 2 b.png",
+            "bump b.png",
+            "MAP_BUMP b.png",
+            "Bump -bm 3 b.png",
+        ] {
             let m = bump_model(&format!("newmtl wood\n{stmt}\n"), true);
             let mesh = &m.meshes[0];
             assert!(mesh.surface.bump_map.is_some(), "{stmt}");
@@ -593,7 +716,10 @@ mod tests {
         let m = bump_model("newmtl wood\nKd 1 0 0\nmap_bump gone.png\n", true);
         assert_eq!(m.meshes.len(), 1);
         assert!(m.meshes[0].surface.bump_map.is_none());
-        assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [1.0, 0.0, 0.0]);
+        assert_eq!(
+            m.meshes[0].material.as_ref().unwrap().color,
+            [1.0, 0.0, 0.0]
+        );
         // Without vt coordinates no map survives.
         let m = bump_model("newmtl wood\nmap_bump b.png\n", false);
         assert!(m.meshes[0].surface.bump_map.is_none());
@@ -602,14 +728,31 @@ mod tests {
     #[test]
     fn bump_placement_is_used_without_map_kd() {
         let m = bump_model("newmtl wood\nmap_bump -s 2 2 b.png\n", true);
-        assert_eq!(m.meshes[0].uvs.as_deref(), Some(&[[0.0, 1.0], [2.0, 1.0], [0.0, -1.0]][..]));
-        let m = bump_model("newmtl wood\nmap_bump -s 2 2 b.png\nmap_Kd -s 3 3 b.png\n", true);
-        assert_eq!(m.meshes[0].uvs.as_deref(), Some(&[[0.0, 1.0], [3.0, 1.0], [0.0, -2.0]][..]));
+        assert_eq!(
+            m.meshes[0].uvs.as_deref(),
+            Some(&[[0.0, 1.0], [2.0, 1.0], [0.0, -1.0]][..])
+        );
+        let m = bump_model(
+            "newmtl wood\nmap_bump -s 2 2 b.png\nmap_Kd -s 3 3 b.png\n",
+            true,
+        );
+        assert_eq!(
+            m.meshes[0].uvs.as_deref(),
+            Some(&[[0.0, 1.0], [3.0, 1.0], [0.0, -2.0]][..])
+        );
     }
 
     #[test]
     fn opacity_sets_blend() {
-        for (stmt, blend) in [("d 0.5", true), ("Tr 0.25", true), ("d 1", false), ("d garbage", false), ("d nan", false), ("Tr inf", false), ("Tr 0", false)] {
+        for (stmt, blend) in [
+            ("d 0.5", true),
+            ("Tr 0.25", true),
+            ("d 1", false),
+            ("d garbage", false),
+            ("d nan", false),
+            ("Tr inf", false),
+            ("Tr 0", false),
+        ] {
             let m = bump_model(&format!("newmtl wood\n{stmt}\n"), true);
             assert_eq!(m.meshes[0].surface.blend, blend, "{stmt}");
         }
@@ -617,7 +760,11 @@ mod tests {
 
     #[test]
     fn names_and_continuations() {
-        let m = parse(b"o part\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 \\\n 3 # tail\n", &none).unwrap();
+        let m = parse(
+            b"o part\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 \\\n 3 # tail\n",
+            &none,
+        )
+        .unwrap();
         assert_eq!(m.meshes[0].name, "part");
         assert_eq!(m.meshes[0].triangle_count(), 1);
     }

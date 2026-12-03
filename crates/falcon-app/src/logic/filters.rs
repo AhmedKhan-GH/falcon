@@ -1,9 +1,9 @@
 //! Date, duration, camera and font filters: labels, parsing, summaries and counts.
 
-use std::collections::{HashMap, HashSet};
-use falcon_library::model::Item;
 use crate::locale::tr;
+use falcon_library::model::Item;
 use falcon_library::search::{self, DateFilter, DatePreset, DurationUnit};
+use std::collections::{HashMap, HashSet};
 
 /// Menu label of a date preset.
 pub fn preset_label(p: DatePreset) -> &'static str {
@@ -38,7 +38,11 @@ pub fn parse_day(text: &str) -> Option<(i32, u32, u32)> {
 /// [`day_range`] reads; empty for 0, an end Eagle leaves unset.
 pub fn day_text(t: u64) -> String {
     use chrono::TimeZone;
-    match i64::try_from(t).ok().filter(|t| *t > 0).and_then(|t| chrono::Local.timestamp_millis_opt(t).single()) {
+    match i64::try_from(t)
+        .ok()
+        .filter(|t| *t > 0)
+        .and_then(|t| chrono::Local.timestamp_millis_opt(t).single())
+    {
         Some(d) => d.format("%Y-%m-%d").to_string(),
         None => String::new(),
     }
@@ -48,7 +52,10 @@ pub fn day_text(t: u64) -> String {
 /// for a time before 1970 or out of range.
 pub fn date_time_text(ms: i64) -> String {
     use chrono::TimeZone;
-    match Some(ms).filter(|t| *t >= 0).and_then(|t| chrono::Local.timestamp_millis_opt(t).single()) {
+    match Some(ms)
+        .filter(|t| *t >= 0)
+        .and_then(|t| chrono::Local.timestamp_millis_opt(t).single())
+    {
         Some(d) => d.format("%Y-%m-%d %H:%M").to_string(),
         None => String::new(),
     }
@@ -68,22 +75,32 @@ pub fn date_summary(f: &DateFilter) -> Option<String> {
     let n = f.presets.len() + f.months.len() + usize::from(f.range.is_some());
     match n {
         0 => None,
-        1 => Some(if let Some(p) = DatePreset::ALL.into_iter().find(|p| f.presets.contains(p)) {
-            preset_label(p).to_string()
-        } else if let Some(m) = f.months.iter().next() {
-            month_label(*m)
-        } else {
-            tr("Range").to_string()
-        }),
+        1 => Some(
+            if let Some(p) = DatePreset::ALL.into_iter().find(|p| f.presets.contains(p)) {
+                preset_label(p).to_string()
+            } else if let Some(m) = f.months.iter().next() {
+                month_label(*m)
+            } else {
+                tr("Range").to_string()
+            },
+        ),
         n => Some(n.to_string()),
     }
 }
 
 /// A duration as a clock: `0:05`, `1:23`, `1:02:03`. Fractions are dropped.
 pub fn format_duration(secs: f64) -> String {
-    let s = if secs.is_finite() { secs.max(0.0) as u64 } else { 0 };
+    let s = if secs.is_finite() {
+        secs.max(0.0) as u64
+    } else {
+        0
+    };
     let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// A duration typed as a clock (`1:23`, `1:02:03`) in seconds; a plain
@@ -105,7 +122,10 @@ pub fn parse_duration(text: &str, unit: DurationUnit) -> Option<f64> {
         }
         return Some(total);
     }
-    t.parse::<f64>().ok().filter(|v| *v >= 0.0 && v.is_finite()).map(|v| unit.to_seconds(v))
+    t.parse::<f64>()
+        .ok()
+        .filter(|v| *v >= 0.0 && v.is_finite())
+        .map(|v| unit.to_seconds(v))
 }
 
 /// The duration chip text: `0:30 – 2:00`, `≥ 0:30`, `≤ 2:00`.
@@ -138,9 +158,17 @@ pub fn camera_counts(items: &[Item]) -> Vec<(String, usize)> {
 /// Live fonts that are (first) and are not (second) activated, given the
 /// installed keys.
 pub fn font_counts(items: &[Item], installed: &HashSet<String>) -> (usize, usize) {
-    items.iter().filter(|i| !i.is_deleted).filter_map(search::font_key).fold((0, 0), |(a, d), k| {
-        if installed.contains(&k) { (a + 1, d) } else { (a, d + 1) }
-    })
+    items
+        .iter()
+        .filter(|i| !i.is_deleted)
+        .filter_map(search::font_key)
+        .fold((0, 0), |(a, d), k| {
+            if installed.contains(&k) {
+                (a + 1, d)
+            } else {
+                (a, d + 1)
+            }
+        })
 }
 
 #[cfg(test)]
@@ -168,7 +196,10 @@ mod filter_media_tests {
         assert_eq!(format_duration(3723.0), "1:02:03");
         assert_eq!(format_duration(f64::NAN), "0:00");
         assert_eq!(parse_duration("1:23", DurationUnit::Seconds), Some(83.0));
-        assert_eq!(parse_duration("1:02:03", DurationUnit::Minutes), Some(3723.0));
+        assert_eq!(
+            parse_duration("1:02:03", DurationUnit::Minutes),
+            Some(3723.0)
+        );
         assert_eq!(parse_duration("90", DurationUnit::Seconds), Some(90.0));
         assert_eq!(parse_duration("1.5", DurationUnit::Minutes), Some(90.0));
         assert_eq!(parse_duration("2", DurationUnit::Hours), Some(7200.0));
@@ -176,8 +207,14 @@ mod filter_media_tests {
         assert_eq!(parse_duration("-3", DurationUnit::Seconds), None);
         assert_eq!(parse_duration("1:x", DurationUnit::Seconds), None);
         assert_eq!(parse_duration("1:2:3:4", DurationUnit::Seconds), None);
-        assert_eq!(duration_summary((Some(30.0), Some(120.0))).as_deref(), Some("0:30 – 2:00"));
-        assert_eq!(duration_summary((Some(30.0), None)).as_deref(), Some("≥ 0:30"));
+        assert_eq!(
+            duration_summary((Some(30.0), Some(120.0))).as_deref(),
+            Some("0:30 – 2:00")
+        );
+        assert_eq!(
+            duration_summary((Some(30.0), None)).as_deref(),
+            Some("≥ 0:30")
+        );
         assert_eq!(duration_summary((None, None)), None);
     }
 
@@ -208,14 +245,35 @@ mod filter_media_tests {
     #[test]
     fn camera_and_font_counts() {
         let items = vec![
-            item("a", json!({"ext": "nef", "rawMetas": {"camera": "Nikon D850"}})),
-            item("b", json!({"ext": "nef", "rawMetas": {"camera": "Nikon D850"}})),
-            item("c", json!({"ext": "arw", "rawMetas": {"camera": "Sony A7"}})),
-            item("d", json!({"ext": "arw", "isDeleted": true, "rawMetas": {"camera": "Gone"}})),
-            item("e", json!({"fontMetas": {"postScriptName": {"en": "Inter-Regular"}}})),
-            item("f", json!({"fontMetas": {"postScriptName": {"en": "Inter-Bold"}}})),
+            item(
+                "a",
+                json!({"ext": "nef", "rawMetas": {"camera": "Nikon D850"}}),
+            ),
+            item(
+                "b",
+                json!({"ext": "nef", "rawMetas": {"camera": "Nikon D850"}}),
+            ),
+            item(
+                "c",
+                json!({"ext": "arw", "rawMetas": {"camera": "Sony A7"}}),
+            ),
+            item(
+                "d",
+                json!({"ext": "arw", "isDeleted": true, "rawMetas": {"camera": "Gone"}}),
+            ),
+            item(
+                "e",
+                json!({"fontMetas": {"postScriptName": {"en": "Inter-Regular"}}}),
+            ),
+            item(
+                "f",
+                json!({"fontMetas": {"postScriptName": {"en": "Inter-Bold"}}}),
+            ),
         ];
-        assert_eq!(camera_counts(&items), vec![("Nikon D850".to_string(), 2), ("Sony A7".to_string(), 1)]);
+        assert_eq!(
+            camera_counts(&items),
+            vec![("Nikon D850".to_string(), 2), ("Sony A7".to_string(), 1)]
+        );
         let installed: HashSet<String> = ["Inter-Bold_.ttf".to_string()].into();
         assert_eq!(font_counts(&items, &installed), (1, 1));
         assert_eq!(font_counts(&items, &HashSet::new()), (0, 2));

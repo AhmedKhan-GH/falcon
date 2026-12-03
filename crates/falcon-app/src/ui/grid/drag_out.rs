@@ -19,14 +19,22 @@ impl App {
     /// elsewhere items stay inside the window), and draws the item count
     /// beside the pointer.
     #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-    pub(crate) fn drag_out(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame, lib: &Library) {
+    pub(crate) fn drag_out(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &mut eframe::Frame,
+        lib: &Library,
+    ) {
         #[cfg(target_os = "macos")]
         self.start_native_drag(ctx, frame, lib);
         if let Some(d) = egui::DragAndDrop::payload::<DragItems>(ctx)
             && let Some(pos) = ctx.pointer_latest_pos()
         {
             let text = tr_n(d.0.len(), "{n} item", "{n} items");
-            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("drag-ghost")));
+            let painter = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                egui::Id::unique("drag-ghost"),
+            ));
             let g = painter.layout_no_wrap(text, font(12.0), Color32::WHITE);
             let r = Rect::from_min_size(pos + vec2(12.0, 12.0), g.size() + vec2(16.0, 8.0));
             painter.rect_filled(r, CornerRadius::same(10), t::p().primary);
@@ -39,15 +47,25 @@ impl App {
         // Items dragged past the window edge become a macOS file drag, so
         // they can be dropped into Finder or other apps, as from Eagle.
         if let Some(d) = egui::DragAndDrop::payload::<DragItems>(ctx)
-            && ctx.pointer_latest_pos().is_some_and(|p| !ctx.content_rect().contains(p))
+            && ctx
+                .pointer_latest_pos()
+                .is_some_and(|p| !ctx.content_rect().contains(p))
             && !self.native_drag.load(std::sync::atomic::Ordering::Relaxed)
         {
-            let files: Vec<PathBuf> = d.0.iter().filter_map(|id| lib.item(id)).map(|i| i.original_path(lib.root())).collect();
+            let files: Vec<PathBuf> =
+                d.0.iter()
+                    .filter_map(|id| lib.item(id))
+                    .map(|i| i.original_path(lib.root()))
+                    .collect();
             let preview = d.0.first().and_then(|id| lib.item(id)).map(|i| {
-                i.thumbnail_path(lib.root()).unwrap_or_else(|| i.original_path(lib.root()))
+                i.thumbnail_path(lib.root())
+                    .unwrap_or_else(|| i.original_path(lib.root()))
             });
             egui::DragAndDrop::clear_payload(ctx);
-            if let Some(image) = preview.filter(|_| !files.is_empty()).map(|p| drag_image(&p)) {
+            if let Some(image) = preview
+                .filter(|_| !files.is_empty())
+                .map(|p| drag_image(&p))
+            {
                 let flag = self.native_drag.clone();
                 flag.store(true, std::sync::atomic::Ordering::Relaxed);
                 let done = flag.clone();
@@ -77,12 +95,24 @@ impl App {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn drag_image(path: &std::path::Path) -> Vec<u8> {
     // A picture still in iCloud would hold the drag until it downloads.
-    let decoded = if crate::icloud::is_dataless(path) { None } else { falcon_library::thumbnail::decode(path).ok() };
-    let img = decoded
-        .map(|i| i.thumbnail(128, 128))
-        .unwrap_or_else(|| image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(96, 96, image::Rgba([60, 61, 64, 255]))));
+    let decoded = if crate::icloud::is_dataless(path) {
+        None
+    } else {
+        falcon_library::thumbnail::decode(path).ok()
+    };
+    let img = decoded.map(|i| i.thumbnail(128, 128)).unwrap_or_else(|| {
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            96,
+            96,
+            image::Rgba([60, 61, 64, 255]),
+        ))
+    });
     let mut out = std::io::Cursor::new(Vec::new());
-    if img.to_rgba8().write_to(&mut out, image::ImageFormat::Png).is_err() {
+    if img
+        .to_rgba8()
+        .write_to(&mut out, image::ImageFormat::Png)
+        .is_err()
+    {
         return Vec::new();
     }
     out.into_inner()
@@ -98,9 +128,13 @@ mod tests {
 
     #[test]
     fn drag_images_are_always_valid_png() {
-        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/Assets.library");
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/Assets.library");
         if let Ok(lib) = falcon_library::Library::open(&fixture)
-            && let Some(thumb) = lib.items().iter().find_map(|i| i.thumbnail_path(lib.root()))
+            && let Some(thumb) = lib
+                .items()
+                .iter()
+                .find_map(|i| i.thumbnail_path(lib.root()))
         {
             assert!(is_png(&drag_image(&thumb)), "WebP thumbnail");
         }
@@ -108,6 +142,9 @@ mod tests {
         let txt = dir.path().join("notes.txt");
         std::fs::write(&txt, "hello").unwrap();
         assert!(is_png(&drag_image(&txt)), "undecodable file");
-        assert!(is_png(&drag_image(&dir.path().join("missing.png"))), "missing file");
+        assert!(
+            is_png(&drag_image(&dir.path().join("missing.png"))),
+            "missing file"
+        );
     }
 }

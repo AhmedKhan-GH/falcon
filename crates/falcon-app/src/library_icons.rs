@@ -18,14 +18,21 @@ impl LibraryIcons {
     /// The library's icon, loading it when it is new or has changed.
     pub fn get(&mut self, ctx: &egui::Context, root: &Path) -> Option<egui::TextureHandle> {
         let file = falcon_library::library_icon::icon_path(root);
-        let stamp = file.as_ref().and_then(|f| std::fs::metadata(f).ok()).and_then(|m| m.modified().ok());
+        let stamp = file
+            .as_ref()
+            .and_then(|f| std::fs::metadata(f).ok())
+            .and_then(|m| m.modified().ok());
         if let Some((seen, tex)) = self.cache.get(root)
             && *seen == stamp
         {
             return tex.clone();
         }
         let tex = file.and_then(|f| load(&f)).map(|img| {
-            ctx.load_texture(format!("library-icon-{}", root.display()), img, egui::TextureOptions::LINEAR)
+            ctx.load_texture(
+                format!("library-icon-{}", root.display()),
+                img,
+                egui::TextureOptions::LINEAR,
+            )
         });
         self.cache.insert(root.to_path_buf(), (stamp, tex.clone()));
         tex

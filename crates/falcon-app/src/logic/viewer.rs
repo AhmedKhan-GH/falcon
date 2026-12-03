@@ -11,7 +11,12 @@ pub const TRAFFIC_LIGHTS: f32 = 72.0;
 /// the widths of the sidebar and inspector when they are shown. As in
 /// Eagle's detail mode, the viewer takes the space between the two panels
 /// (all of it when both are hidden).
-pub fn viewer_span(left: f32, right: f32, sidebar: Option<f32>, inspector: Option<f32>) -> (f32, f32) {
+pub fn viewer_span(
+    left: f32,
+    right: f32,
+    sidebar: Option<f32>,
+    inspector: Option<f32>,
+) -> (f32, f32) {
     let l = left + sidebar.unwrap_or(0.0);
     let r = (right - inspector.unwrap_or(0.0)).max(l);
     (l, r)
@@ -20,20 +25,31 @@ pub fn viewer_span(left: f32, right: f32, sidebar: Option<f32>, inspector: Optio
 /// Where the first control of a bar starts, measured from the bar's left
 /// edge: after the window buttons when nothing is to its left.
 pub fn bar_inset(at_window_edge: bool) -> f32 {
-    if at_window_edge { 20.0 + TRAFFIC_LIGHTS + 6.0 } else { 20.0 }
+    if at_window_edge {
+        20.0 + TRAFFIC_LIGHTS + 6.0
+    } else {
+        20.0
+    }
 }
 
 /// Eagle's toggle for both panels: shows both when the sidebar is hidden,
 /// otherwise hides both. Takes and returns (sidebar shown, inspector
 /// shown).
 pub fn toggle_all(sidebar: bool, _inspector: bool) -> (bool, bool) {
-    if sidebar { (false, false) } else { (true, true) }
+    if sidebar {
+        (false, false)
+    } else {
+        (true, true)
+    }
 }
 
 /// The viewer bar's counter: the item's place in the grid order, from 1,
 /// and the number of items.
 pub fn viewer_counter(order: &[String], id: &str) -> Option<(usize, usize)> {
-    order.iter().position(|x| x == id).map(|n| (n + 1, order.len()))
+    order
+        .iter()
+        .position(|x| x == id)
+        .map(|n| (n + 1, order.len()))
 }
 
 /// The end of the grid a viewer step ran into.
@@ -95,7 +111,12 @@ impl DefaultViewerMode {
 /// Only with the Comment preference, for items that take region comments,
 /// and not while presenting or cropping. The caller asks once per viewer
 /// session, so turning it off stays off.
-pub fn comment_mode_on_open(mode: DefaultViewerMode, supports_regions: bool, presenting: bool, cropping: bool) -> bool {
+pub fn comment_mode_on_open(
+    mode: DefaultViewerMode,
+    supports_regions: bool,
+    presenting: bool,
+    cropping: bool,
+) -> bool {
     mode == DefaultViewerMode::Comment && supports_regions && !presenting && !cropping
 }
 
@@ -107,10 +128,22 @@ mod default_mode_tests {
     #[test]
     fn rule_table() {
         assert!(comment_mode_on_open(Comment, true, false, false));
-        assert!(!comment_mode_on_open(Preview, true, false, false), "Preview changes nothing");
-        assert!(!comment_mode_on_open(Comment, false, false, false), "no regions on video, audio, PDF");
-        assert!(!comment_mode_on_open(Comment, true, true, false), "not while presenting");
-        assert!(!comment_mode_on_open(Comment, true, false, true), "not while cropping");
+        assert!(
+            !comment_mode_on_open(Preview, true, false, false),
+            "Preview changes nothing"
+        );
+        assert!(
+            !comment_mode_on_open(Comment, false, false, false),
+            "no regions on video, audio, PDF"
+        );
+        assert!(
+            !comment_mode_on_open(Comment, true, true, false),
+            "not while presenting"
+        );
+        assert!(
+            !comment_mode_on_open(Comment, true, false, true),
+            "not while cropping"
+        );
     }
 
     #[test]
@@ -162,7 +195,10 @@ mod viewer_shell_tests {
     #[test]
     fn viewer_sits_between_the_panels() {
         let (sw, iw) = (240.0, 260.0);
-        assert_eq!(viewer_span(0.0, 1440.0, Some(sw), Some(iw)), (240.0, 1180.0));
+        assert_eq!(
+            viewer_span(0.0, 1440.0, Some(sw), Some(iw)),
+            (240.0, 1180.0)
+        );
         assert_eq!(viewer_span(0.0, 1440.0, None, Some(iw)), (0.0, 1180.0));
         assert_eq!(viewer_span(0.0, 1440.0, Some(sw), None), (240.0, 1440.0));
         assert_eq!(viewer_span(0.0, 1440.0, None, None), (0.0, 1440.0));

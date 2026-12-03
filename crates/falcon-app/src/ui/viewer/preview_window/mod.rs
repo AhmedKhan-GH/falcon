@@ -26,7 +26,6 @@ use falcon_library::model::Item;
 
 use crate::app::image_edit::Op;
 use crate::app::{Action, App};
-use falcon_library::transform::{self, Flip};
 use crate::gesture::Outcome;
 use crate::loader::{Job, Loader, Tier, job_for};
 use crate::locale::{tr, trf};
@@ -34,8 +33,11 @@ use crate::logic;
 use crate::theme as t;
 use crate::ui::dialogs::export::{CopyKind, Request};
 use crate::ui::viewer::crop::ViewTransform;
-use crate::ui::viewer::image::{RegionView, SharpAsk, ask_sharp, paint_patched, paint_tiles, paint_transformed};
+use crate::ui::viewer::image::{
+    RegionView, SharpAsk, ask_sharp, paint_patched, paint_tiles, paint_transformed,
+};
 use crate::ui::widgets::ext_placeholder;
+use falcon_library::transform::{self, Flip};
 use kind::{Kind, OPACITIES, Turn, kind_of, turn_target};
 
 /// Decoding threads of one window's loader: it shows one item at a time.
@@ -50,7 +52,10 @@ fn gray_flag(main: bool, windows: &[PreviewWin]) -> bool {
 /// Toggles the flag [`gray_flag`] reads and no other. With no window focused
 /// (the app in the background) it is the main window's.
 fn toggle_gray_flag(main: &mut bool, windows: &mut [PreviewWin]) {
-    let flag = windows.iter_mut().find(|w| w.focused).map_or(main, |w| &mut w.gray);
+    let flag = windows
+        .iter_mut()
+        .find(|w| w.focused)
+        .map_or(main, |w| &mut w.gray);
     *flag = !*flag;
 }
 
@@ -89,10 +94,19 @@ enum Pane {
 impl Pane {
     /// The viewer for `item`; `gpu` says whether windows draw with wgpu
     /// (the 3D viewer needs it). A video FFmpeg plays sounds through `mixer`.
-    fn open(ctx: &egui::Context, lib: &Library, item: &Item, autoplay: bool, gpu: bool, mixer: Option<&rodio::mixer::Mixer>) -> Pane {
+    fn open(
+        ctx: &egui::Context,
+        lib: &Library,
+        item: &Item,
+        autoplay: bool,
+        gpu: bool,
+        mixer: Option<&rodio::mixer::Mixer>,
+    ) -> Pane {
         let file = item.original_path(lib.root());
         match kind_of(&item.ext) {
-            Kind::Video => players::VideoPane::open(&file, autoplay, mixer).map_or(Pane::Picture, Pane::Video),
+            Kind::Video => {
+                players::VideoPane::open(&file, autoplay, mixer).map_or(Pane::Picture, Pane::Video)
+            }
             Kind::Audio => players::AudioPane::open(&file, item).map_or(Pane::Picture, Pane::Audio),
             Kind::Text => Pane::Text(players::TextPane::open(&file)),
             Kind::Pdf => Pane::Pdf(pdf::PdfPane::open(ctx, file)),
@@ -204,13 +218,21 @@ impl PreviewWin {
             focused: self.focused,
             ..PreviewWin::new(self.ids.clone(), self.serial)
         };
-        *self = PreviewWin { id: keep.ids[next as usize].clone(), index: next as usize, ..keep };
+        *self = PreviewWin {
+            id: keep.ids[next as usize].clone(),
+            index: next as usize,
+            ..keep
+        };
     }
 }
 
 /// The items Eagle opens in a new window: every one given except audio.
 pub fn window_items(items: &[(String, String)]) -> Vec<String> {
-    items.iter().filter(|(_, ext)| !falcon_library::media::is_audio(&ext.to_lowercase())).map(|(id, _)| id.clone()).collect()
+    items
+        .iter()
+        .filter(|(_, ext)| !falcon_library::media::is_audio(&ext.to_lowercase()))
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 /// The window's first size for a picture `natural` big: the picture at
@@ -233,7 +255,9 @@ impl App {
     /// new preview window.
     pub(crate) fn open_preview_window(&mut self) {
         let ids = self.acted_on();
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let lib = crate::app::lock(&shared);
         self.open_preview_items(&lib, &ids);
     }
@@ -241,7 +265,10 @@ impl App {
     /// Opens `ids`, less audio, in a new preview window, as Eagle's
     /// `openInPreviewWindow` does, and records them as Recently Used.
     pub(crate) fn open_preview_items(&mut self, lib: &Library, ids: &[String]) {
-        let items: Vec<(String, String)> = ids.iter().filter_map(|id| lib.item(id).map(|i| (id.clone(), i.ext.clone()))).collect();
+        let items: Vec<(String, String)> = ids
+            .iter()
+            .filter_map(|id| lib.item(id).map(|i| (id.clone(), i.ext.clone())))
+            .collect();
         let ids = window_items(&items);
         if ids.is_empty() {
             return;
@@ -257,7 +284,9 @@ impl App {
     pub(crate) fn preview_window(&mut self, ctx: &egui::Context, lib: &Library) {
         let mut wins = std::mem::take(&mut self.preview);
         wins.retain_mut(|pw| {
-            let Some(item) = lib.item(&pw.id).cloned() else { return false };
+            let Some(item) = lib.item(&pw.id).cloned() else {
+                return false;
+            };
             let natural = (item.width as f32, item.height as f32);
             let builder = egui::ViewportBuilder::default()
                 .with_title(pw.title(&item))
@@ -267,7 +296,9 @@ impl App {
             let forgot = self.ws.loader.forget_mark(&item.id);
             ctx.show_viewport_immediate(vid, builder, |ui, _class| {
                 let mut own = pw.own_loader(ui.ctx(), &item.id, forgot);
-                self.in_window_state(&mut own, pw, |app, pw| app.preview_contents(ui, lib, &item, pw));
+                self.in_window_state(&mut own, pw, |app, pw| {
+                    app.preview_contents(ui, lib, &item, pw)
+                });
                 pw.loader = Some(own);
             });
             !pw.close
@@ -305,13 +336,20 @@ impl App {
     /// main window's grays its grid and viewer, a preview window's only
     /// itself, and neither changes the other. The window's menu and key
     /// toggle `modes.grayscale` here, which is the window's during `draw`.
-    fn in_window_state(&mut self, own: &mut Loader, pw: &mut PreviewWin, draw: impl FnOnce(&mut App, &mut PreviewWin)) {
+    fn in_window_state(
+        &mut self,
+        own: &mut Loader,
+        pw: &mut PreviewWin,
+        draw: impl FnOnce(&mut App, &mut PreviewWin),
+    ) {
         std::mem::swap(&mut self.ws.loader, own);
         std::mem::swap(&mut self.modes.grayscale, &mut pw.gray);
         let main_jobs = std::mem::take(&mut self.ws.frame_jobs);
         draw(self, pw);
         self.ws.loader.keep_original(Some(&pw.id));
-        self.ws.loader.want(std::mem::replace(&mut self.ws.frame_jobs, main_jobs));
+        self.ws
+            .loader
+            .want(std::mem::replace(&mut self.ws.frame_jobs, main_jobs));
         std::mem::swap(&mut self.modes.grayscale, &mut pw.gray);
         std::mem::swap(&mut self.ws.loader, own);
     }
@@ -321,28 +359,58 @@ impl App {
         let full = ui.max_rect();
         ui.painter().rect_filled(full, 0.0, t::p().main);
         pw.focused = ctx.input(|i| i.viewport().focused) == Some(true);
-        let (close, esc, cmd_w) = ctx.input(|i| (i.viewport().close_requested(), i.key_pressed(egui::Key::Escape), i.modifiers.command && i.key_pressed(egui::Key::W)));
+        let (close, esc, cmd_w) = ctx.input(|i| {
+            (
+                i.viewport().close_requested(),
+                i.key_pressed(egui::Key::Escape),
+                i.modifiers.command && i.key_pressed(egui::Key::W),
+            )
+        });
         if close || esc || cmd_w {
             pw.close = true;
         }
         // ← and → step through the window's items (not while typing, nor
         // in the text and PDF viewers, which use the arrows); the next
         // frame shows the new item.
-        let typing = ctx.egui_wants_keyboard_input() || matches!(pw.pane, Pane::Text(_) | Pane::Pdf(_));
-        let (left, right) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight)));
+        let typing =
+            ctx.egui_wants_keyboard_input() || matches!(pw.pane, Pane::Text(_) | Pane::Pdf(_));
+        let (left, right) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::ArrowLeft),
+                i.key_pressed(egui::Key::ArrowRight),
+            )
+        });
         if pw.ids.len() > 1 && !typing && (left || right) {
             pw.step(if right { 1 } else { -1 });
             ctx.request_repaint();
             return;
         }
         if matches!(pw.pane, Pane::Pending) {
-            let mixer = (kind_of(&item.ext) == Kind::Video && falcon_video::ffmpeg_available()).then(|| self.audio.mixer()).flatten();
-            pw.pane = Pane::open(&ctx, lib, item, self.prefs.video_autoplay, self.model3d.target.is_some(), mixer.as_ref());
+            let mixer = (kind_of(&item.ext) == Kind::Video && falcon_video::ffmpeg_available())
+                .then(|| self.audio.mixer())
+                .flatten();
+            pw.pane = Pane::open(
+                &ctx,
+                lib,
+                item,
+                self.prefs.video_autoplay,
+                self.model3d.target.is_some(),
+                mixer.as_ref(),
+            );
         }
         if !ctx.egui_wants_keyboard_input() {
             use crate::shortcuts::Command as C;
-            let take = |cmd: C| self.shortcuts.chords(cmd).iter().any(|c| ctx.input_mut(|i| i.consume_shortcut(c)));
-            let (rotate, flip, gray_key) = (take(C::RotateLeft), take(C::FlipHorizontal), take(C::Grayscale));
+            let take = |cmd: C| {
+                self.shortcuts
+                    .chords(cmd)
+                    .iter()
+                    .any(|c| ctx.input_mut(|i| i.consume_shortcut(c)))
+            };
+            let (rotate, flip, gray_key) = (
+                take(C::RotateLeft),
+                take(C::FlipHorizontal),
+                take(C::Grayscale),
+            );
             if rotate && pw.turnable() {
                 self.window_rotate(pw, item, -1);
             }
@@ -369,12 +437,21 @@ impl App {
                 self.ws.frame_jobs.push(j);
             }
         }
-        let tex = self.ws.loader.get(&item.id, Tier::Full).cloned().or_else(|| self.ws.loader.get(&item.id, Tier::Preview).cloned());
+        let tex = self
+            .ws
+            .loader
+            .get(&item.id, Tier::Full)
+            .cloned()
+            .or_else(|| self.ws.loader.get(&item.id, Tier::Preview).cloned());
         let gray = self.modes.grayscale;
         let file = item.original_path(lib.root());
         let tf = pw.tf;
 
-        let resp = ui.interact(full, ui.scope_id().with("preview-canvas"), Sense::click_and_drag());
+        let resp = ui.interact(
+            full,
+            ui.scope_id().with("preview-canvas"),
+            Sense::click_and_drag(),
+        );
         pw.custom = match &mut pw.pane {
             Pane::Video(v) => {
                 v.show(ui, full, &resp, gray, tf);
@@ -395,14 +472,31 @@ impl App {
             Pane::Pending | Pane::Picture => false,
         };
         if !pw.custom {
-            let scale = pw.picture(ui, &resp, tex, item, lib.root(), full, self.modes.hide_navigator, &mut self.ws.loader, &mut self.ws.frame_jobs);
-            self.ws.loader.set_pixelated(logic::pixelated_at(self.prefs.pixelated, scale));
+            let scale = pw.picture(
+                ui,
+                &resp,
+                tex,
+                item,
+                lib.root(),
+                full,
+                self.modes.hide_navigator,
+                &mut self.ws.loader,
+                &mut self.ws.frame_jobs,
+            );
+            self.ws
+                .loader
+                .set_pixelated(logic::pixelated_at(self.prefs.pixelated, scale));
         }
 
         // Eagle's window menu, from a right-click (over a model, on the
         // scene, which takes the clicks).
         let mut act = None;
-        let menu_on = self.model3d.scene_resp.take().filter(|_| matches!(pw.pane, Pane::Model(_))).unwrap_or(resp);
+        let menu_on = self
+            .model3d
+            .scene_resp
+            .take()
+            .filter(|_| matches!(pw.pane, Pane::Model(_)))
+            .unwrap_or(resp);
         // A popup can't leave its window, and this one can be as small as a
         // short clip, so the menu scrolls when it doesn't fit.
         let menu_height = ctx.content_rect().height() - 16.0;
@@ -421,8 +515,15 @@ impl App {
                     && let Some((img, _)) = v.current_frame()
                 {
                     let (w, h) = img.dimensions();
-                    let data = arboard::ImageData { width: w as usize, height: h as usize, bytes: img.into_raw().into() };
-                    if arboard::Clipboard::new().and_then(|mut c| c.set_image(data)).is_ok() {
+                    let data = arboard::ImageData {
+                        width: w as usize,
+                        height: h as usize,
+                        bytes: img.into_raw().into(),
+                    };
+                    if arboard::Clipboard::new()
+                        .and_then(|mut c| c.set_image(data))
+                        .is_ok()
+                    {
                         self.flash_brief(tr("Frame copied"));
                     }
                 }
@@ -449,7 +550,15 @@ impl App {
     /// own model and camera (swapped in for the call, as are the zoom key
     /// and the bar's main-viewer buttons). False when the model can't be
     /// shown (the still shows then).
-    fn preview_model(&mut self, ui: &mut Ui, lib: &Library, item: &Item, full: Rect, mv: &mut Option<Box<crate::model3d::ModelView>>, serial: u64) -> bool {
+    fn preview_model(
+        &mut self,
+        ui: &mut Ui,
+        lib: &Library,
+        item: &Item,
+        full: Rect,
+        mv: &mut Option<Box<crate::model3d::ModelView>>,
+        serial: u64,
+    ) -> bool {
         let mut own = mv.take().map(|b| *b);
         std::mem::swap(&mut self.model3d.view, &mut own);
         let zoom_key = self.ws.view.zoom_key.take();
@@ -464,7 +573,15 @@ impl App {
 
     /// The web viewer in the window, on a web view of the window's own,
     /// placed on this window after the frame (`WebView::sync_window`).
-    fn preview_web(&mut self, ui: &mut Ui, lib: &Library, item: &Item, full: Rect, wv: &mut crate::webview::WebView, serial: u64) -> bool {
+    fn preview_web(
+        &mut self,
+        ui: &mut Ui,
+        lib: &Library,
+        item: &Item,
+        full: Rect,
+        wv: &mut crate::webview::WebView,
+        serial: u64,
+    ) -> bool {
         std::mem::swap(&mut self.web, wv);
         self.preview_drawing = Some(serial);
         let shown = self.web_viewer(ui, lib, item, full);
@@ -477,7 +594,14 @@ impl App {
     /// window's own state (swapped in for the call, as is the zoom key, which
     /// belongs to the main viewer). False until the font is ready (the
     /// thumbnail shows meanwhile).
-    fn preview_font(&mut self, ui: &mut Ui, lib: &Library, item: &Item, full: Rect, fv: &mut crate::ui::viewer::font::FontView) -> bool {
+    fn preview_font(
+        &mut self,
+        ui: &mut Ui,
+        lib: &Library,
+        item: &Item,
+        full: Rect,
+        fv: &mut crate::ui::viewer::font::FontView,
+    ) -> bool {
         let ctx = ui.ctx().clone();
         std::mem::swap(&mut self.ws.font_view, fv);
         let zoom_key = self.ws.view.zoom_key.take();
@@ -494,8 +618,15 @@ impl App {
     /// A rotate in the window: the file in write mode, else the view.
     fn window_rotate(&mut self, pw: &mut PreviewWin, item: &Item, turns: i32) {
         let video = matches!(pw.pane, Pane::Video(_));
-        match turn_target(self.prefs.rotate_mode, video, transform::can_rotate(&item.ext)) {
-            Turn::File => self.ws.actions.push(Action::Edit(Op::Rotate(vec![item.id.clone()], turns))),
+        match turn_target(
+            self.prefs.rotate_mode,
+            video,
+            transform::can_rotate(&item.ext),
+        ) {
+            Turn::File => self
+                .ws
+                .actions
+                .push(Action::Edit(Op::Rotate(vec![item.id.clone()], turns))),
             Turn::View => pw.tf = pw.tf.rotated(turns),
         }
     }
@@ -503,8 +634,15 @@ impl App {
     /// A flip in the window: the file in write mode, else the view.
     fn window_flip(&mut self, pw: &mut PreviewWin, item: &Item, flip: Flip) {
         let video = matches!(pw.pane, Pane::Video(_));
-        match turn_target(self.prefs.rotate_mode, video, transform::can_flip(&item.ext)) {
-            Turn::File => self.ws.actions.push(Action::Edit(Op::Flip(vec![item.id.clone()], flip))),
+        match turn_target(
+            self.prefs.rotate_mode,
+            video,
+            transform::can_flip(&item.ext),
+        ) {
+            Turn::File => self
+                .ws
+                .actions
+                .push(Action::Edit(Op::Flip(vec![item.id.clone()], flip))),
             Turn::View => {
                 pw.tf = match flip {
                     Flip::Horizontal => pw.tf.flipped_h(),
@@ -514,25 +652,49 @@ impl App {
         }
     }
 
-    fn window_menu(&mut self, ui: &mut Ui, pw: &mut PreviewWin, item: &Item, file: &std::path::Path) -> Option<Act> {
+    fn window_menu(
+        &mut self,
+        ui: &mut Ui,
+        pw: &mut PreviewWin,
+        item: &Item,
+        file: &std::path::Path,
+    ) -> Option<Act> {
         let mut act = None;
         ui.set_min_width(200.0);
-        if ui.add(egui::Button::new(tr("Always on Top")).selected(pw.on_top)).clicked() {
+        if ui
+            .add(egui::Button::new(tr("Always on Top")).selected(pw.on_top))
+            .clicked()
+        {
             pw.on_top = !pw.on_top;
-            let level = if pw.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+            let level = if pw.on_top {
+                egui::WindowLevel::AlwaysOnTop
+            } else {
+                egui::WindowLevel::Normal
+            };
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
             ui.close();
         }
         ui.menu_button(tr("Opacity"), |ui| {
             for pct in OPACITIES {
-                if ui.add(egui::Button::new(format!("{pct}%")).selected(pw.opacity == pct)).clicked() {
+                if ui
+                    .add(egui::Button::new(format!("{pct}%")).selected(pw.opacity == pct))
+                    .clicked()
+                {
                     pw.opacity = pct;
                     ui.close();
                 }
             }
         });
         let gray_keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::Grayscale);
-        if ui.add(egui::Button::new(tr("Grayscale")).selected(self.modes.grayscale).shortcut_text(gray_keys)).clicked() {
+        if ui
+            .add(
+                egui::Button::new(tr("Grayscale"))
+                    .selected(self.modes.grayscale)
+                    .shortcut_text(gray_keys),
+            )
+            .clicked()
+        {
             self.modes.grayscale = !self.modes.grayscale;
             ui.close();
         }
@@ -547,7 +709,10 @@ impl App {
                 pw.zoom = None;
                 ui.close();
             }
-            if ui.add(egui::Button::new(tr("Navigator")).selected(!self.modes.hide_navigator)).clicked() {
+            if ui
+                .add(egui::Button::new(tr("Navigator")).selected(!self.modes.hide_navigator))
+                .clicked()
+            {
                 self.modes.hide_navigator = !self.modes.hide_navigator;
                 ui.close();
             }
@@ -555,8 +720,14 @@ impl App {
         if pw.turnable() {
             use crate::shortcuts::Command as C;
             ui.separator();
-            let (rot_keys, flip_keys) = (self.shortcut_text(ui.ctx(), C::RotateLeft), self.shortcut_text(ui.ctx(), C::FlipHorizontal));
-            if ui.add(egui::Button::new(tr("Rotate Left")).shortcut_text(rot_keys)).clicked() {
+            let (rot_keys, flip_keys) = (
+                self.shortcut_text(ui.ctx(), C::RotateLeft),
+                self.shortcut_text(ui.ctx(), C::FlipHorizontal),
+            );
+            if ui
+                .add(egui::Button::new(tr("Rotate Left")).shortcut_text(rot_keys))
+                .clicked()
+            {
                 self.window_rotate(pw, item, -1);
                 ui.close();
             }
@@ -564,7 +735,10 @@ impl App {
                 self.window_rotate(pw, item, 1);
                 ui.close();
             }
-            if ui.add(egui::Button::new(tr("Flip Horizontal")).shortcut_text(flip_keys)).clicked() {
+            if ui
+                .add(egui::Button::new(tr("Flip Horizontal")).shortcut_text(flip_keys))
+                .clicked()
+            {
                 self.window_flip(pw, item, Flip::Horizontal);
                 ui.close();
             }
@@ -585,7 +759,8 @@ impl App {
         // Eagle Link, as the item menu copies it: the local API link.
         ui.menu_button(tr("Copy"), |ui| {
             if ui.button(tr("Eagle Link")).clicked() {
-                self.ws.export.request = Some(Request::Copy(CopyKind::EagleLink, vec![item.id.clone()]));
+                self.ws.export.request =
+                    Some(Request::Copy(CopyKind::EagleLink, vec![item.id.clone()]));
                 ui.close();
             }
         });
@@ -615,7 +790,8 @@ impl App {
             self.ws.selected = vec![item.id.clone()];
             self.ws.anchor = Some(item.id.clone());
             self.ws.scroll_to = Some(item.id.clone());
-            ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+            ui.ctx()
+                .send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
             ui.close();
         }
         ui.separator();
@@ -633,7 +809,10 @@ impl App {
             && clip.set().file_list(&files).is_ok()
         {
             self.used(&files);
-            self.flash_brief(trf("Copied {name}", &[("name", &format!("{}.{}", item.name, item.ext))]));
+            self.flash_brief(trf(
+                "Copied {name}",
+                &[("name", &format!("{}.{}", item.name, item.ext))],
+            ));
         }
     }
 }
@@ -646,7 +825,16 @@ impl PreviewWin {
     /// The window's title: the file name, with the position when the
     /// window holds several items.
     fn title(&self, item: &Item) -> String {
-        if self.ids.len() > 1 { format!("{} ({}/{})", window_title(item), self.index + 1, self.ids.len()) } else { window_title(item) }
+        if self.ids.len() > 1 {
+            format!(
+                "{} ({}/{})",
+                window_title(item),
+                self.index + 1,
+                self.ids.len()
+            )
+        } else {
+            window_title(item)
+        }
     }
 }
 
@@ -655,7 +843,10 @@ impl PreviewWin {
     /// having caught up with what arrived and with an item changed on disk
     /// (`forgot`, the main loader's `forget_mark`).
     fn own_loader(&mut self, ctx: &egui::Context, id: &str, forgot: u64) -> Loader {
-        let mut own = self.loader.take().unwrap_or_else(|| Loader::with_workers(ctx, WINDOW_WORKERS));
+        let mut own = self
+            .loader
+            .take()
+            .unwrap_or_else(|| Loader::with_workers(ctx, WINDOW_WORKERS));
         if self.seen.get(id).copied().unwrap_or(0) != forgot {
             own.forget(id);
             self.seen.insert(id.to_string(), forgot);
@@ -669,7 +860,18 @@ impl PreviewWin {
     /// (`ask_sharp`).
     /// Returns the zoom it was drawn at.
     #[allow(clippy::too_many_arguments)]
-    fn picture(&mut self, ui: &mut Ui, resp: &egui::Response, tex: Option<TextureHandle>, item: &Item, root: &std::path::Path, full: Rect, hide_navigator: bool, loader: &mut Loader, jobs: &mut Vec<Job>) -> f32 {
+    fn picture(
+        &mut self,
+        ui: &mut Ui,
+        resp: &egui::Response,
+        tex: Option<TextureHandle>,
+        item: &Item,
+        root: &std::path::Path,
+        full: Rect,
+        hide_navigator: bool,
+        loader: &mut Loader,
+        jobs: &mut Vec<Job>,
+    ) -> f32 {
         let ctx = ui.ctx().clone();
         let tf = self.tf;
         if falcon_library::psd::handles(&item.ext.to_lowercase()) && !self.psd_opened {
@@ -682,16 +884,31 @@ impl PreviewWin {
         } else if item.width > 0 && item.height > 0 {
             tf.size(item.width as f32, item.height as f32)
         } else {
-            tex.as_ref().map_or(Vec2::splat(512.0), |t| tf.size(t.size_vec2().x, t.size_vec2().y))
+            tex.as_ref().map_or(Vec2::splat(512.0), |t| {
+                tf.size(t.size_vec2().x, t.size_vec2().y)
+            })
         };
-        let fit = (full.width() / natural.x).min(full.height() / natural.y).min(1.0);
+        let fit = (full.width() / natural.x)
+            .min(full.height() / natural.y)
+            .min(1.0);
         if let Some(factor) = self.menu_zoom.take() {
-            self.zoom = Some((self.zoom.unwrap_or(fit) * factor).clamp(logic::ZOOM_MIN, logic::ZOOM_MAX));
+            self.zoom =
+                Some((self.zoom.unwrap_or(fit) * factor).clamp(logic::ZOOM_MIN, logic::ZOOM_MAX));
         }
         let scale = self.zoom.unwrap_or(fit);
 
-        let (scroll, pinch, pointer) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
-        let factor = if pinch != 1.0 { pinch } else { (scroll / 200.0).exp() };
+        let (scroll, pinch, pointer) = ctx.input(|i| {
+            (
+                i.smooth_scroll_delta.y,
+                i.zoom_delta(),
+                i.pointer.hover_pos(),
+            )
+        });
+        let factor = if pinch != 1.0 {
+            pinch
+        } else {
+            (scroll / 200.0).exp()
+        };
         if resp.hovered() && factor != 1.0 {
             let new = (scale * factor).clamp(logic::ZOOM_MIN, logic::ZOOM_MAX);
             if let Some(pos) = pointer {
@@ -708,7 +925,8 @@ impl PreviewWin {
         // quick sideways swipe steps through the window's items, as in the
         // main viewer.
         let now = self.zoom.unwrap_or(fit);
-        let (zoomed, swipe) = crate::ui::viewer::image::drive_gesture(ui, resp, &mut self.gesture, now);
+        let (zoomed, swipe) =
+            crate::ui::viewer::image::drive_gesture(ui, resp, &mut self.gesture, now);
         if let (Some(new), Some(g)) = (zoomed, &self.gesture) {
             let off = g.start - (full.center() + self.pan);
             self.pan += off - off * (new / now);
@@ -723,18 +941,36 @@ impl PreviewWin {
         }
         let r = Rect::from_center_size(full.center() + self.pan, natural * scale);
         let plain = crate::anim::kind(&item.ext).is_none();
-        let ask = SharpAsk { item, root, natural, r, area: full, tex: tex.as_ref(), tf, plain };
+        let ask = SharpAsk {
+            item,
+            root,
+            natural,
+            r,
+            area: full,
+            tex: tex.as_ref(),
+            tf,
+            plain,
+        };
         let sharp = ask_sharp(ui, loader, jobs, &self.psd, &mut self.region_view, &ask);
         match (&tex, loader.original(&item.id).filter(|_| sharp.original)) {
             (_, Some(o)) => paint_tiles(ui.painter(), o, r, full),
             (Some(tex), None) => match sharp.patch {
                 Some(patch) => paint_patched(ui.painter(), tex.id(), r, patch),
                 None if tf.is_identity() => {
-                    ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                    ui.painter().image(
+                        tex.id(),
+                        r,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
                 }
                 None => paint_transformed(ui.painter(), tex.id(), r, tf),
             },
-            (None, None) => ext_placeholder(ui, Rect::from_center_size(full.center(), Vec2::splat(180.0)), &item.ext),
+            (None, None) => ext_placeholder(
+                ui,
+                Rect::from_center_size(full.center(), Vec2::splat(180.0)),
+                &item.ext,
+            ),
         }
         if !hide_navigator {
             self.navigator(ui, tex.as_ref(), natural, r, full);
@@ -758,7 +994,14 @@ impl PreviewWin {
     /// window, a small copy of it at the bottom right with a frame around
     /// the part on screen. Clicking it centres the view there; dragging
     /// moves the view along.
-    fn navigator(&mut self, ui: &Ui, tex: Option<&TextureHandle>, natural: Vec2, r: Rect, area: Rect) {
+    fn navigator(
+        &mut self,
+        ui: &Ui,
+        tex: Option<&TextureHandle>,
+        natural: Vec2,
+        r: Rect,
+        area: Rect,
+    ) {
         let Some(tex) = tex else { return };
         if !logic::navigator_shown((r.width(), r.height()), (area.width(), area.height())) {
             return;
@@ -768,34 +1011,60 @@ impl PreviewWin {
         let boxr = Rect::from_min_size(area.max - inset, Vec2::splat(side));
         let [px, py, pw, ph] = logic::navigator_picture((natural.x, natural.y), side);
         let pic = Rect::from_min_size(boxr.min + vec2(px, py), vec2(pw, ph));
-        let [x0, y0, x1, y1] = logic::visible_part([r.min.x, r.min.y, r.max.x, r.max.y], [area.min.x, area.min.y, area.max.x, area.max.y]);
-        let frame = Rect::from_min_max(pic.lerp_inside(vec2(x0, y0)), pic.lerp_inside(vec2(x1, y1)));
-        let frame = Rect::from_center_size(frame.center(), frame.size().max(Vec2::splat(logic::NAVIGATOR_MIN_FRAME)));
+        let [x0, y0, x1, y1] = logic::visible_part(
+            [r.min.x, r.min.y, r.max.x, r.max.y],
+            [area.min.x, area.min.y, area.max.x, area.max.y],
+        );
+        let frame =
+            Rect::from_min_max(pic.lerp_inside(vec2(x0, y0)), pic.lerp_inside(vec2(x1, y1)));
+        let frame = Rect::from_center_size(
+            frame.center(),
+            frame.size().max(Vec2::splat(logic::NAVIGATOR_MIN_FRAME)),
+        );
 
-        let resp = ui.interact(boxr, ui.scope_id().with("preview-navigator"), Sense::click_and_drag());
+        let resp = ui.interact(
+            boxr,
+            ui.scope_id().with("preview-navigator"),
+            Sense::click_and_drag(),
+        );
         if resp.drag_started() || resp.clicked() {
-            let at = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos());
-            self.nav_grab = at.filter(|p| frame.contains(*p)).map_or(Vec2::ZERO, |p| p - frame.center());
+            let at = ui
+                .input(|i| i.pointer.press_origin())
+                .or(resp.interact_pointer_pos());
+            self.nav_grab = at
+                .filter(|p| frame.contains(*p))
+                .map_or(Vec2::ZERO, |p| p - frame.center());
         }
         if (resp.dragged() || resp.clicked())
             && let Some(p) = resp.interact_pointer_pos()
         {
             let f = (p - self.nav_grab - pic.min) / pic.size();
             let pan = logic::pan_to_show(f.x, f.y, (r.width(), r.height()));
-            let (px, py) = logic::clamp_pan(pan, (r.width(), r.height()), (area.width(), area.height()));
+            let (px, py) =
+                logic::clamp_pan(pan, (r.width(), r.height()), (area.width(), area.height()));
             self.pan = vec2(px, py);
             self.zoom = Some(r.width() / natural.x.max(1.0));
             ui.ctx().request_repaint();
         }
         if resp.hovered() {
-            ui.ctx().set_cursor_icon(if frame.contains(resp.hover_pos().unwrap_or_default()) { egui::CursorIcon::Move } else { egui::CursorIcon::Default });
+            ui.ctx()
+                .set_cursor_icon(if frame.contains(resp.hover_pos().unwrap_or_default()) {
+                    egui::CursorIcon::Move
+                } else {
+                    egui::CursorIcon::Default
+                });
         }
 
         let p = ui.painter().with_clip_rect(area);
         let round = egui::CornerRadius::same(6);
         p.rect_filled(boxr, round, Color32::from_black_alpha(102));
         if self.tf.is_identity() {
-            p.image(tex.id(), pic, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::from_white_alpha(230));
+            p.image(
+                tex.id(),
+                pic,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::from_white_alpha(230),
+            );
         } else {
             paint_transformed(&p, tex.id(), pic, self.tf);
         }
@@ -804,8 +1073,14 @@ impl PreviewWin {
         for part in [
             Rect::from_min_max(pic.min, Pos2::new(pic.max.x, frame.min.y)),
             Rect::from_min_max(Pos2::new(pic.min.x, frame.max.y), pic.max),
-            Rect::from_min_max(Pos2::new(pic.min.x, frame.min.y), Pos2::new(frame.min.x, frame.max.y)),
-            Rect::from_min_max(Pos2::new(frame.max.x, frame.min.y), Pos2::new(pic.max.x, frame.max.y)),
+            Rect::from_min_max(
+                Pos2::new(pic.min.x, frame.min.y),
+                Pos2::new(frame.min.x, frame.max.y),
+            ),
+            Rect::from_min_max(
+                Pos2::new(frame.max.x, frame.min.y),
+                Pos2::new(pic.max.x, frame.max.y),
+            ),
         ] {
             let part = part.intersect(pic);
             if part.is_positive() {
@@ -813,8 +1088,18 @@ impl PreviewWin {
             }
         }
         let frame_round = (frame.size().min_elem() / 2.0).min(6.0);
-        p.rect_stroke(frame, frame_round, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
-        p.rect_stroke(boxr, round, egui::Stroke::new(1.0, Color32::from_white_alpha(38)), egui::StrokeKind::Inside);
+        p.rect_stroke(
+            frame,
+            frame_round,
+            egui::Stroke::new(1.0, Color32::WHITE),
+            egui::StrokeKind::Inside,
+        );
+        p.rect_stroke(
+            boxr,
+            round,
+            egui::Stroke::new(1.0, Color32::from_white_alpha(38)),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 
@@ -824,11 +1109,18 @@ mod tests {
 
     #[test]
     fn the_menu_acts_on_the_focused_window() {
-        let window = |focused, gray| PreviewWin { focused, gray, ..PreviewWin::new(vec!["a".into()], 1) };
+        let window = |focused, gray| PreviewWin {
+            focused,
+            gray,
+            ..PreviewWin::new(vec!["a".into()], 1)
+        };
         let flags = |main: bool, w: &[PreviewWin]| (main, w[0].gray, w[1].gray);
         // A preview window has the focus: its flag, and the other's stays.
         let (mut main, mut wins) = (false, vec![window(false, false), window(true, true)]);
-        assert!(gray_flag(main, &wins), "the checkmark shows the focused window's flag");
+        assert!(
+            gray_flag(main, &wins),
+            "the checkmark shows the focused window's flag"
+        );
         toggle_gray_flag(&mut main, &mut wins);
         assert_eq!(flags(main, &wins), (false, false, false));
         toggle_gray_flag(&mut main, &mut wins);
@@ -847,7 +1139,13 @@ mod tests {
 
     #[test]
     fn menu_zoom_goes_to_the_focused_window_only() {
-        let mut wins = vec![PreviewWin::new(vec!["a".into()], 1), PreviewWin { focused: true, ..PreviewWin::new(vec!["b".into()], 2) }];
+        let mut wins = vec![
+            PreviewWin::new(vec!["a".into()], 1),
+            PreviewWin {
+                focused: true,
+                ..PreviewWin::new(vec!["b".into()], 2)
+            },
+        ];
         assert!(zoom_focused(&mut wins, 1.25));
         assert_eq!((wins[0].menu_zoom, wins[1].menu_zoom), (None, Some(1.25)));
         wins[1].focused = false;
@@ -857,7 +1155,10 @@ mod tests {
 
     #[test]
     fn stepping_keeps_the_focus() {
-        let mut w = PreviewWin { focused: true, ..PreviewWin::new(vec!["a".into(), "b".into()], 1) };
+        let mut w = PreviewWin {
+            focused: true,
+            ..PreviewWin::new(vec!["a".into(), "b".into()], 1)
+        };
         w.step(1);
         assert!(w.focused);
     }
@@ -880,7 +1181,11 @@ mod tests {
 
     #[test]
     fn audio_stays_out_and_steps_stop_at_the_ends() {
-        let items = [("a".to_string(), "png".to_string()), ("b".to_string(), "MP3".to_string()), ("c".to_string(), "mp4".to_string())];
+        let items = [
+            ("a".to_string(), "png".to_string()),
+            ("b".to_string(), "MP3".to_string()),
+            ("c".to_string(), "mp4".to_string()),
+        ];
         let ids = window_items(&items);
         assert_eq!(ids, ["a", "c"]);
         let mut w = PreviewWin::new(ids, 1);
@@ -888,7 +1193,10 @@ mod tests {
         assert_eq!(w.id, "a");
         (w.zoom, w.on_top, w.opacity, w.gray) = (Some(2.0), true, 50, true);
         w.step(1);
-        assert_eq!((w.id.as_str(), w.index, w.zoom, w.on_top, w.opacity, w.gray), ("c", 1, None, true, 50, true));
+        assert_eq!(
+            (w.id.as_str(), w.index, w.zoom, w.on_top, w.opacity, w.gray),
+            ("c", 1, None, true, 50, true)
+        );
         w.step(1);
         assert_eq!(w.id, "c");
     }
@@ -915,7 +1223,9 @@ mod tests {
     }
 
     fn item(ext: &str, side: u32) -> Item {
-        let json = format!(r#"{{"id":"a","name":"n","ext":"{ext}","width":{side},"height":{side},"size":1,"btime":0,"mtime":0,"modificationTime":0,"lastModified":0,"tags":[],"folders":[],"url":"","annotation":"","palettes":[],"isDeleted":false}}"#);
+        let json = format!(
+            r#"{{"id":"a","name":"n","ext":"{ext}","width":{side},"height":{side},"size":1,"btime":0,"mtime":0,"modificationTime":0,"lastModified":0,"tags":[],"folders":[],"url":"","annotation":"","palettes":[],"isDeleted":false}}"#
+        );
         serde_json::from_str(&json).unwrap()
     }
 
@@ -925,11 +1235,25 @@ mod tests {
         let mut loader = Loader::with_workers(&ctx, 1);
         let mut jobs = Vec::new();
         w.zoom = Some(1.0);
-        let tex = ctx.load_texture("t", egui::ColorImage::new([16, 16], vec![Color32::WHITE; 256]), egui::TextureOptions::LINEAR);
+        let tex = ctx.load_texture(
+            "t",
+            egui::ColorImage::new([16, 16], vec![Color32::WHITE; 256]),
+            egui::TextureOptions::LINEAR,
+        );
         let mut out = ctx.run_ui(Default::default(), |ui| {
             let full = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 800.0));
             let resp = ui.interact(full, ui.scope_id().with("canvas"), Sense::click_and_drag());
-            w.picture(ui, &resp, Some(tex.clone()), item, std::path::Path::new("/nowhere"), full, true, &mut loader, &mut jobs);
+            w.picture(
+                ui,
+                &resp,
+                Some(tex.clone()),
+                item,
+                std::path::Path::new("/nowhere"),
+                full,
+                true,
+                &mut loader,
+                &mut jobs,
+            );
         });
         out.textures_delta.clear();
         jobs
@@ -939,7 +1263,10 @@ mod tests {
     fn a_zoomed_picture_asks_for_its_original() {
         let mut w = PreviewWin::new(vec!["a".into()], 1);
         let jobs = draw_at_actual_size(&mut w, &item("jpg", 8000));
-        assert!(jobs.iter().any(|j| j.key.1 == Tier::Original), "past the full tier, the tiles");
+        assert!(
+            jobs.iter().any(|j| j.key.1 == Tier::Original),
+            "past the full tier, the tiles"
+        );
     }
 
     #[test]

@@ -19,9 +19,12 @@ const MAX_DEPTH: usize = 32;
 const MAX_INSTANCES: usize = 100_000;
 
 pub fn parse(bytes: &[u8]) -> Result<Model> {
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| ParseError(format!("not a 3MF (zip) file: {e}")))?;
-    let name = find_model_part(&mut zip).ok_or_else(|| ParseError::new("the 3MF has no 3D model part"))?;
-    let data = read_part(&mut zip, &name).ok_or_else(|| ParseError(format!("cannot read {name} in the 3MF")))?;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|e| ParseError(format!("not a 3MF (zip) file: {e}")))?;
+    let name =
+        find_model_part(&mut zip).ok_or_else(|| ParseError::new("the 3MF has no 3D model part"))?;
+    let data = read_part(&mut zip, &name)
+        .ok_or_else(|| ParseError(format!("cannot read {name} in the 3MF")))?;
     let doc = parse_document(&String::from_utf8_lossy(&data));
     doc.flatten()
 }
@@ -47,8 +50,14 @@ fn find_model_part(zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>) -> Option<
     if let Some(rels) = read_part(zip, "_rels/.rels") {
         let mut target = None;
         scan(&String::from_utf8_lossy(&rels), &mut |t| {
-            if !t.close && t.name == "Relationship" && target.is_none() && t.attr("Type").is_some_and(|ty| ty.ends_with("/3dmodel")) {
-                target = t.attr("Target").map(|s| s.trim_start_matches('/').to_string());
+            if !t.close
+                && t.name == "Relationship"
+                && target.is_none()
+                && t.attr("Type").is_some_and(|ty| ty.ends_with("/3dmodel"))
+            {
+                target = t
+                    .attr("Target")
+                    .map(|s| s.trim_start_matches('/').to_string());
             }
         });
         if let Some(t) = target
@@ -80,7 +89,10 @@ struct Tag {
 
 impl Tag {
     fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 
     fn num(&self, name: &str) -> Option<f32> {
@@ -100,7 +112,11 @@ fn unescape(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
     }
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    s.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// Calls `f` for every tag of `s`, tolerating comments, declarations,
@@ -160,7 +176,10 @@ fn scan(s: &str, f: &mut dyn FnMut(Tag)) {
                 }
                 Some(_) => {
                     let ks = i;
-                    while i < b.len() && !b[i].is_ascii_whitespace() && !matches!(b[i], b'=' | b'>' | b'/') {
+                    while i < b.len()
+                        && !b[i].is_ascii_whitespace()
+                        && !matches!(b[i], b'=' | b'>' | b'/')
+                    {
                         i += 1;
                     }
                     let key = local(&s[ks..i]).to_string();
@@ -203,11 +222,23 @@ fn scan(s: &str, f: &mut dyn FnMut(Tag)) {
             }
         }
         if close {
-            f(Tag { name, close: true, attrs: Vec::new() });
+            f(Tag {
+                name,
+                close: true,
+                attrs: Vec::new(),
+            });
         } else {
-            f(Tag { name: name.clone(), close: false, attrs });
+            f(Tag {
+                name: name.clone(),
+                close: false,
+                attrs,
+            });
             if selfclose {
-                f(Tag { name, close: true, attrs: Vec::new() });
+                f(Tag {
+                    name,
+                    close: true,
+                    attrs: Vec::new(),
+                });
             }
         }
     }
@@ -239,13 +270,21 @@ struct Document {
     has_build: bool,
 }
 
-const IDENTITY: M4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+const IDENTITY: M4 = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
 
 /// A 3MF transform (12 numbers, row-vector convention) as a column-major
 /// matrix; identity when absent or malformed.
 fn parse_transform(s: Option<&str>) -> M4 {
     let Some(s) = s else { return IDENTITY };
-    let nums: Vec<f32> = s.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+    let nums: Vec<f32> = s
+        .split_whitespace()
+        .filter_map(|t| t.parse().ok())
+        .collect();
     if nums.len() != 12 || nums.iter().any(|n| !n.is_finite()) {
         return IDENTITY;
     }
@@ -264,7 +303,11 @@ fn parse_color(s: &str) -> Option<(V3, f32)> {
     if !(h.len() == 6 || h.len() == 8) || !h.is_ascii() {
         return None;
     }
-    let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(|v| f32::from(v) / 255.0);
+    let byte = |i: usize| {
+        u8::from_str_radix(&h[i..i + 2], 16)
+            .ok()
+            .map(|v| f32::from(v) / 255.0)
+    };
     let a = if h.len() == 8 { byte(6)? } else { 1.0 };
     Some(([byte(0)?, byte(2)?, byte(4)?], a))
 }
@@ -273,9 +316,20 @@ fn color_material(name: Option<&str>, spec: &str) -> Option<Material> {
     let (color, opacity) = parse_color(spec)?;
     let name = match name {
         Some(n) if !n.is_empty() => n.to_string(),
-        _ => format!("#{}", spec.trim().trim_start_matches('#').get(..6).unwrap_or("").to_ascii_uppercase()),
+        _ => format!(
+            "#{}",
+            spec.trim()
+                .trim_start_matches('#')
+                .get(..6)
+                .unwrap_or("")
+                .to_ascii_uppercase()
+        ),
     };
-    Some(Material { name, color, opacity })
+    Some(Material {
+        name,
+        color,
+        opacity,
+    })
 }
 
 fn parse_document(xml: &str) -> Document {
@@ -319,8 +373,16 @@ fn parse_document(xml: &str) -> Document {
             }
             "vertex" => {
                 if let Some((_, o)) = cur.as_mut() {
-                    let p = [t.num("x").unwrap_or(0.0), t.num("y").unwrap_or(0.0), t.num("z").unwrap_or(0.0)];
-                    o.positions.push(if p.iter().all(|c| c.is_finite()) { p } else { [0.0; 3] });
+                    let p = [
+                        t.num("x").unwrap_or(0.0),
+                        t.num("y").unwrap_or(0.0),
+                        t.num("z").unwrap_or(0.0),
+                    ];
+                    o.positions.push(if p.iter().all(|c| c.is_finite()) {
+                        p
+                    } else {
+                        [0.0; 3]
+                    });
                 }
             }
             "triangle" => {
@@ -337,7 +399,8 @@ fn parse_document(xml: &str) -> Document {
             }
             "component" => {
                 if let (Some((_, o)), Some(id)) = (cur.as_mut(), t.id("objectid")) {
-                    o.components.push((id, parse_transform(t.attr("transform"))));
+                    o.components
+                        .push((id, parse_transform(t.attr("transform"))));
                 }
             }
             "basematerials" | "colorgroup" => {
@@ -348,12 +411,28 @@ fn parse_document(xml: &str) -> Document {
             "base" => {
                 if let Some((_, g)) = group.as_mut() {
                     // An unreadable entry keeps its slot so indices stay right.
-                    g.push(t.attr("displaycolor").and_then(|c| color_material(t.attr("name"), c)).unwrap_or(Material { name: String::new(), color: super::DEFAULT_COLOR, opacity: 1.0 }));
+                    g.push(
+                        t.attr("displaycolor")
+                            .and_then(|c| color_material(t.attr("name"), c))
+                            .unwrap_or(Material {
+                                name: String::new(),
+                                color: super::DEFAULT_COLOR,
+                                opacity: 1.0,
+                            }),
+                    );
                 }
             }
             "color" => {
                 if let Some((_, g)) = group.as_mut() {
-                    g.push(t.attr("color").and_then(|c| color_material(None, c)).unwrap_or(Material { name: String::new(), color: super::DEFAULT_COLOR, opacity: 1.0 }));
+                    g.push(
+                        t.attr("color")
+                            .and_then(|c| color_material(None, c))
+                            .unwrap_or(Material {
+                                name: String::new(),
+                                color: super::DEFAULT_COLOR,
+                                opacity: 1.0,
+                            }),
+                    );
                 }
             }
             "build" => {
@@ -388,19 +467,40 @@ impl Document {
                 self.instantiate(id, &m, 0, &mut Vec::new(), &mut instances, &mut meshes);
             }
         } else {
-            let used: std::collections::HashSet<u32> = self.objects.values().flat_map(|o| o.components.iter().map(|c| c.0)).collect();
+            let used: std::collections::HashSet<u32> = self
+                .objects
+                .values()
+                .flat_map(|o| o.components.iter().map(|c| c.0))
+                .collect();
             for id in self.order.iter().filter(|id| !used.contains(id)) {
-                self.instantiate(*id, &IDENTITY, 0, &mut Vec::new(), &mut instances, &mut meshes);
+                self.instantiate(
+                    *id,
+                    &IDENTITY,
+                    0,
+                    &mut Vec::new(),
+                    &mut instances,
+                    &mut meshes,
+                );
             }
         }
         Model { meshes }.finish()
     }
 
-    fn instantiate(&self, id: u32, m: &M4, depth: usize, stack: &mut Vec<u32>, instances: &mut usize, out: &mut Vec<Mesh>) {
+    fn instantiate(
+        &self,
+        id: u32,
+        m: &M4,
+        depth: usize,
+        stack: &mut Vec<u32>,
+        instances: &mut usize,
+        out: &mut Vec<Mesh>,
+    ) {
         if depth > MAX_DEPTH || stack.contains(&id) || *instances >= MAX_INSTANCES {
             return;
         }
-        let Some(o) = self.objects.get(&id) else { return };
+        let Some(o) = self.objects.get(&id) else {
+            return;
+        };
         *instances += 1;
         self.emit_mesh(o, m, out);
         stack.push(id);
@@ -427,12 +527,21 @@ impl Document {
                 continue;
             }
             let mat = self.material(*prop);
-            let key = mat.map(|x| (x.name.clone(), x.color.map(f32::to_bits), x.opacity.to_bits()));
+            let key = mat.map(|x| {
+                (
+                    x.name.clone(),
+                    x.color.map(f32::to_bits),
+                    x.opacity.to_bits(),
+                )
+            });
             let bi = *by_key.entry(key).or_insert_with(|| {
                 buckets.push(Bucket {
                     material: mat.cloned(),
                     remap: HashMap::new(),
-                    mesh: Mesh { name: o.name.clone(), ..Mesh::default() },
+                    mesh: Mesh {
+                        name: o.name.clone(),
+                        ..Mesh::default()
+                    },
                 });
                 buckets.len() - 1
             });
@@ -440,7 +549,9 @@ impl Document {
             for &v in tri {
                 let next = b.mesh.positions.len() as u32;
                 let ni = *b.remap.entry(v).or_insert_with(|| {
-                    b.mesh.positions.push(math::transform_point(m, o.positions[v as usize]));
+                    b.mesh
+                        .positions
+                        .push(math::transform_point(m, o.positions[v as usize]));
                     next
                 });
                 b.mesh.indices.push(ni);
@@ -475,12 +586,19 @@ mod tests {
     const TRI: &str = r#"<vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices>"#;
 
     fn doc(resources: &str, build: &str) -> String {
-        format!(r#"<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>{resources}</resources><build>{build}</build></model>"#)
+        format!(
+            r#"<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>{resources}</resources><build>{build}</build></model>"#
+        )
     }
 
     #[test]
     fn single_triangle() {
-        let xml = doc(&format!(r#"<object id="1" name="tri"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#), r#"<item objectid="1"/>"#);
+        let xml = doc(
+            &format!(
+                r#"<object id="1" name="tri"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#
+            ),
+            r#"<item objectid="1"/>"#,
+        );
         let m = parse(&model_zip(&xml)).unwrap();
         assert_eq!(m.meshes.len(), 1);
         assert_eq!(m.meshes[0].name, "tri");
@@ -491,7 +609,12 @@ mod tests {
 
     #[test]
     fn item_transform_translates() {
-        let xml = doc(&format!(r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#), r#"<item objectid="1" transform="1 0 0 0 1 0 0 0 1 10 20 30"/>"#);
+        let xml = doc(
+            &format!(
+                r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#
+            ),
+            r#"<item objectid="1" transform="1 0 0 0 1 0 0 0 1 10 20 30"/>"#,
+        );
         let m = parse(&model_zip(&xml)).unwrap();
         assert_eq!(m.meshes[0].positions[0], [10.0, 20.0, 30.0]);
         assert_eq!(m.meshes[0].positions[1], [11.0, 20.0, 30.0]);
@@ -500,7 +623,9 @@ mod tests {
     #[test]
     fn object_base_material() {
         let xml = doc(
-            &format!(r##"<basematerials id="5"><base name="Red" displaycolor="#FF0000"/><base name="Blue" displaycolor="#0000FF80"/></basematerials><object id="1" pid="5" pindex="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"##),
+            &format!(
+                r##"<basematerials id="5"><base name="Red" displaycolor="#FF0000"/><base name="Blue" displaycolor="#0000FF80"/></basematerials><object id="1" pid="5" pindex="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"##
+            ),
             r#"<item objectid="1"/>"#,
         );
         let m = parse(&model_zip(&xml)).unwrap();
@@ -521,7 +646,10 @@ mod tests {
         let m = parse(&model_zip(&xml)).unwrap();
         assert_eq!(m.meshes.len(), 3);
         assert_eq!(m.meshes[0].material.as_ref().unwrap().name, "#00FF00");
-        assert_eq!(m.meshes[1].material.as_ref().unwrap().color, [17.0 / 255.0, 34.0 / 255.0, 51.0 / 255.0]);
+        assert_eq!(
+            m.meshes[1].material.as_ref().unwrap().color,
+            [17.0 / 255.0, 34.0 / 255.0, 51.0 / 255.0]
+        );
         assert!(m.meshes[2].material.is_none());
     }
 
@@ -542,20 +670,36 @@ mod tests {
     #[test]
     fn no_build_uses_unreferenced_objects_and_survives_cycles() {
         let xml = doc(
-            &format!(r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh><components><component objectid="2"/></components></object><object id="2"><components><component objectid="1"/></components></object>"#),
+            &format!(
+                r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh><components><component objectid="2"/></components></object><object id="2"><components><component objectid="1"/></components></object>"#
+            ),
             "",
         );
         // Both are used as components of each other, so nothing is a root.
         assert!(parse(&model_zip(&xml)).is_err());
-        let xml = doc(&format!(r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#), "");
+        let xml = doc(
+            &format!(
+                r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#
+            ),
+            "",
+        );
         assert_eq!(parse(&model_zip(&xml)).unwrap().meshes.len(), 1);
     }
 
     #[test]
     fn model_found_through_rels() {
-        let xml = doc(&format!(r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#), r#"<item objectid="1"/>"#);
+        let xml = doc(
+            &format!(
+                r#"<object id="1"><mesh>{TRI}<triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>"#
+            ),
+            r#"<item objectid="1"/>"#,
+        );
         let rels = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/Other/part.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>"#;
-        let z = make_zip(&[("_rels/.rels", rels), ("Other/part.model", &xml), ("3D/3dmodel.model", "<model/>")]);
+        let z = make_zip(&[
+            ("_rels/.rels", rels),
+            ("Other/part.model", &xml),
+            ("3D/3dmodel.model", "<model/>"),
+        ]);
         assert_eq!(parse(&z).unwrap().triangle_count(), 1);
     }
 
@@ -563,7 +707,9 @@ mod tests {
     fn namespaced_document() {
         let xml = format!(
             r#"<?xml version='1.0'?><!-- c --><m:model xmlns:m='urn:x'><m:resources><m:object id='1' name='a &amp; b'><m:mesh>{}<m:triangles><m:triangle v1='0' v2='1' v3='2'/></m:triangles></m:mesh></m:object></m:resources><m:build><m:item objectid='1'/></m:build></m:model>"#,
-            TRI.replace("<vertex", "<m:vertex").replace("</vertices", "</m:vertices").replace("<vertices", "<m:vertices")
+            TRI.replace("<vertex", "<m:vertex")
+                .replace("</vertices", "</m:vertices")
+                .replace("<vertices", "<m:vertices")
         );
         let m = parse(&model_zip(&xml)).unwrap();
         assert_eq!(m.meshes[0].name, "a & b");

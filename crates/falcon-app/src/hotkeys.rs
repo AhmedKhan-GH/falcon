@@ -148,7 +148,12 @@ pub struct Outcome {
 /// Registers a set of chords in place of the last one and returns the
 /// ones the system refused. The app uses Carbon (`platform::register`);
 /// tests inject their own.
-pub type Registrar = Box<dyn FnMut(&eframe::egui::Context, &[(Command, KeyboardShortcut)]) -> Vec<(Command, KeyboardShortcut)>>;
+pub type Registrar = Box<
+    dyn FnMut(
+        &eframe::egui::Context,
+        &[(Command, KeyboardShortcut)],
+    ) -> Vec<(Command, KeyboardShortcut)>,
+>;
 
 /// The registered keys. Keeps what it registered and changes the system's
 /// set only when the wanted set changes (a switched-on capture key, a new
@@ -165,13 +170,20 @@ impl HotKeys {
     /// Keys registered through `registrar` instead of the system.
     #[cfg(test)]
     pub fn with_registrar(registrar: Registrar) -> Self {
-        HotKeys { registrar: Some(registrar), ..Default::default() }
+        HotKeys {
+            registrar: Some(registrar),
+            ..Default::default()
+        }
     }
 
     /// Registers `wanted` in place of the current set when they differ;
     /// returns what happened then, or `None` when nothing changed. Call on
     /// the main thread.
-    pub fn sync(&mut self, ctx: &eframe::egui::Context, wanted: Vec<(Command, KeyboardShortcut)>) -> Option<Outcome> {
+    pub fn sync(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        wanted: Vec<(Command, KeyboardShortcut)>,
+    ) -> Option<Outcome> {
         if wanted == self.current {
             return None;
         }
@@ -231,10 +243,32 @@ mod platform {
     #[link(name = "Carbon", kind = "framework")]
     unsafe extern "C" {
         fn GetApplicationEventTarget() -> EventTargetRef;
-        fn InstallEventHandler(target: EventTargetRef, handler: Handler, count: usize, types: *const EventTypeSpec, user_data: *mut c_void, out: *mut EventHandlerRef) -> OSStatus;
-        fn RegisterEventHotKey(code: u32, modifiers: u32, id: EventHotKeyID, target: EventTargetRef, options: u32, out: *mut EventHotKeyRef) -> OSStatus;
+        fn InstallEventHandler(
+            target: EventTargetRef,
+            handler: Handler,
+            count: usize,
+            types: *const EventTypeSpec,
+            user_data: *mut c_void,
+            out: *mut EventHandlerRef,
+        ) -> OSStatus;
+        fn RegisterEventHotKey(
+            code: u32,
+            modifiers: u32,
+            id: EventHotKeyID,
+            target: EventTargetRef,
+            options: u32,
+            out: *mut EventHotKeyRef,
+        ) -> OSStatus;
         fn UnregisterEventHotKey(key: EventHotKeyRef) -> OSStatus;
-        fn GetEventParameter(event: EventRef, name: u32, desired: u32, actual: *mut u32, size: usize, actual_size: *mut usize, data: *mut c_void) -> OSStatus;
+        fn GetEventParameter(
+            event: EventRef,
+            name: u32,
+            desired: u32,
+            actual: *mut u32,
+            size: usize,
+            actual_size: *mut usize,
+            data: *mut c_void,
+        ) -> OSStatus;
     }
 
     const fn four(s: &[u8; 4]) -> u32 {
@@ -258,15 +292,31 @@ mod platform {
         static REFS: RefCell<Vec<EventHotKeyRef>> = const { RefCell::new(Vec::new()) };
     }
 
-    extern "C" fn on_hot_key(_call: EventHandlerCallRef, event: EventRef, _data: *mut c_void) -> OSStatus {
+    extern "C" fn on_hot_key(
+        _call: EventHandlerCallRef,
+        event: EventRef,
+        _data: *mut c_void,
+    ) -> OSStatus {
         let mut id = EventHotKeyID::default();
         // SAFETY: the event is a hot key event (the handler is installed
         // for those only) and `id` has the size given.
         let status = unsafe {
-            GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, std::ptr::null_mut(), size_of::<EventHotKeyID>(), std::ptr::null_mut(), (&raw mut id).cast())
+            GetEventParameter(
+                event,
+                kEventParamDirectObject,
+                typeEventHotKeyID,
+                std::ptr::null_mut(),
+                size_of::<EventHotKeyID>(),
+                std::ptr::null_mut(),
+                (&raw mut id).cast(),
+            )
         };
         if status == 0 && id.signature == SIGNATURE {
-            let cmd = IDS.lock().unwrap_or_else(|p| p.into_inner()).get(id.id as usize).copied();
+            let cmd = IDS
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .get(id.id as usize)
+                .copied();
             if let Some(cmd) = cmd {
                 PRESSED.lock().unwrap_or_else(|p| p.into_inner()).push(cmd);
                 if let Some(ctx) = REPAINT.get() {
@@ -277,17 +327,32 @@ mod platform {
         0
     }
 
-    pub fn register(ctx: &eframe::egui::Context, wanted: &[(Command, KeyboardShortcut)]) -> Vec<(Command, KeyboardShortcut)> {
+    pub fn register(
+        ctx: &eframe::egui::Context,
+        wanted: &[(Command, KeyboardShortcut)],
+    ) -> Vec<(Command, KeyboardShortcut)> {
         let _ = REPAINT.set(ctx.clone());
         // SAFETY: Carbon calls run on the main thread (the app's frame).
         let target = unsafe { GetApplicationEventTarget() };
         INSTALLED.with(|done| {
             if !*done.borrow() {
-                let spec = EventTypeSpec { event_class: kEventClassKeyboard, event_kind: kEventHotKeyPressed };
+                let spec = EventTypeSpec {
+                    event_class: kEventClassKeyboard,
+                    event_kind: kEventHotKeyPressed,
+                };
                 let mut handler: EventHandlerRef = std::ptr::null_mut();
                 // SAFETY: `spec` outlives the call; the handler is a plain
                 // function that stays installed for the life of the app.
-                let status = unsafe { InstallEventHandler(target, on_hot_key, 1, &spec, std::ptr::null_mut(), &mut handler) };
+                let status = unsafe {
+                    InstallEventHandler(
+                        target,
+                        on_hot_key,
+                        1,
+                        &spec,
+                        std::ptr::null_mut(),
+                        &mut handler,
+                    )
+                };
                 *done.borrow_mut() = status == 0;
             }
         });
@@ -301,11 +366,25 @@ mod platform {
         let mut ids = Vec::new();
         let mut refused = Vec::new();
         for &(cmd, chord) in wanted {
-            let Some(code) = key_code(chord.logical_key) else { continue };
-            let id = EventHotKeyID { signature: SIGNATURE, id: ids.len() as u32 };
+            let Some(code) = key_code(chord.logical_key) else {
+                continue;
+            };
+            let id = EventHotKeyID {
+                signature: SIGNATURE,
+                id: ids.len() as u32,
+            };
             let mut r: EventHotKeyRef = std::ptr::null_mut();
             // SAFETY: plain values and an out pointer to a local.
-            let status = unsafe { RegisterEventHotKey(code, carbon_modifiers(chord.modifiers), id, target, 0, &mut r) };
+            let status = unsafe {
+                RegisterEventHotKey(
+                    code,
+                    carbon_modifiers(chord.modifiers),
+                    id,
+                    target,
+                    0,
+                    &mut r,
+                )
+            };
             ids.push(cmd);
             if status == 0 && !r.is_null() {
                 REFS.with(|refs| refs.borrow_mut().push(r));
@@ -328,7 +407,10 @@ mod platform {
 
     use crate::shortcuts::Command;
 
-    pub fn register(_ctx: &eframe::egui::Context, _wanted: &[(Command, KeyboardShortcut)]) -> Vec<(Command, KeyboardShortcut)> {
+    pub fn register(
+        _ctx: &eframe::egui::Context,
+        _wanted: &[(Command, KeyboardShortcut)],
+    ) -> Vec<(Command, KeyboardShortcut)> {
         Vec::new()
     }
 
@@ -349,15 +431,25 @@ mod tests {
         assert_eq!(w.len(), 1);
         assert_eq!(w[0].0, Command::Capture(Mode::Area));
         assert_eq!(crate::shortcuts::format(&w[0].1), "Command + Alt + E");
-        assert!(wanted(&keys, false).is_empty(), "the capture switch turns the capture keys off");
+        assert!(
+            wanted(&keys, false).is_empty(),
+            "the capture switch turns the capture keys off"
+        );
     }
 
     #[test]
     fn show_keys_ignore_the_capture_switch() {
         let mut keys = Shortcuts::default();
-        keys.set(Command::ShowFalcon, crate::shortcuts::parse("Ctrl + Alt + Space")).unwrap();
+        keys.set(
+            Command::ShowFalcon,
+            crate::shortcuts::parse("Ctrl + Alt + Space"),
+        )
+        .unwrap();
         let w = wanted(&keys, false);
-        assert_eq!(w.iter().map(|x| x.0).collect::<Vec<_>>(), [Command::ShowFalcon]);
+        assert_eq!(
+            w.iter().map(|x| x.0).collect::<Vec<_>>(),
+            [Command::ShowFalcon]
+        );
     }
 
     #[test]
@@ -365,36 +457,105 @@ mod tests {
         assert_eq!(key_code(Key::E), Some(0x0E));
         assert_eq!(key_code(Key::Space), Some(0x31));
         assert_eq!(key_code(Key::F1), Some(0x7A));
-        assert_eq!(carbon_modifiers(Modifiers { alt: true, ..Modifiers::COMMAND }), 256 | 2048);
+        assert_eq!(
+            carbon_modifiers(Modifiers {
+                alt: true,
+                ..Modifiers::COMMAND
+            }),
+            256 | 2048
+        );
         assert_eq!(carbon_modifiers(Modifiers::NONE), 0);
     }
 
     #[test]
     fn global_keys_never_reach_the_window() {
         let keys = Shortcuts::default();
-        assert_ne!(keys.resolve(Key::E, Modifiers { alt: true, ..Modifiers::COMMAND }), Some(Command::Capture(Mode::Area)));
+        assert_ne!(
+            keys.resolve(
+                Key::E,
+                Modifiers {
+                    alt: true,
+                    ..Modifiers::COMMAND
+                }
+            ),
+            Some(Command::Capture(Mode::Area))
+        );
     }
 
     #[test]
     fn letters_and_digits_have_distinct_key_codes() {
         use std::collections::HashSet;
         let keys = [
-            Key::A, Key::B, Key::C, Key::D, Key::E, Key::F, Key::G, Key::H, Key::I, Key::J, Key::K, Key::L, Key::M,
-            Key::N, Key::O, Key::P, Key::Q, Key::R, Key::S, Key::T, Key::U, Key::V, Key::W, Key::X, Key::Y, Key::Z,
-            Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9,
+            Key::A,
+            Key::B,
+            Key::C,
+            Key::D,
+            Key::E,
+            Key::F,
+            Key::G,
+            Key::H,
+            Key::I,
+            Key::J,
+            Key::K,
+            Key::L,
+            Key::M,
+            Key::N,
+            Key::O,
+            Key::P,
+            Key::Q,
+            Key::R,
+            Key::S,
+            Key::T,
+            Key::U,
+            Key::V,
+            Key::W,
+            Key::X,
+            Key::Y,
+            Key::Z,
+            Key::Num0,
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+            Key::Num6,
+            Key::Num7,
+            Key::Num8,
+            Key::Num9,
         ];
-        let codes: Vec<_> = keys.iter().map(|k| key_code(*k).unwrap_or_else(|| panic!("{k:?} has no code"))).collect();
+        let codes: Vec<_> = keys
+            .iter()
+            .map(|k| key_code(*k).unwrap_or_else(|| panic!("{k:?} has no code")))
+            .collect();
         assert_eq!(codes.iter().collect::<HashSet<_>>().len(), keys.len());
     }
 
     #[test]
     fn each_modifier_has_its_carbon_bit() {
         let none = Modifiers::NONE;
-        assert_eq!(carbon_modifiers(Modifiers { command: true, ..none }), 256);
-        assert_eq!(carbon_modifiers(Modifiers { shift: true, ..none }), 512);
+        assert_eq!(
+            carbon_modifiers(Modifiers {
+                command: true,
+                ..none
+            }),
+            256
+        );
+        assert_eq!(
+            carbon_modifiers(Modifiers {
+                shift: true,
+                ..none
+            }),
+            512
+        );
         assert_eq!(carbon_modifiers(Modifiers { alt: true, ..none }), 2048);
         assert_eq!(carbon_modifiers(Modifiers { ctrl: true, ..none }), 4096);
-        assert_eq!(carbon_modifiers(Modifiers { mac_cmd: true, ..none }), 256);
+        assert_eq!(
+            carbon_modifiers(Modifiers {
+                mac_cmd: true,
+                ..none
+            }),
+            256
+        );
     }
 
     #[test]
@@ -402,21 +563,56 @@ mod tests {
         let odd = Key::F21;
         assert_eq!(key_code(odd), None);
         let mut keys = Shortcuts::default();
-        keys.set(Command::ShowSearch, Some(KeyboardShortcut::new(Modifiers::COMMAND, odd))).unwrap();
-        assert!(keys.binding(Command::ShowSearch).is_some(), "the odd key is bound");
-        assert!(wanted(&keys, true).iter().all(|w| w.0 != Command::ShowSearch));
+        keys.set(
+            Command::ShowSearch,
+            Some(KeyboardShortcut::new(Modifiers::COMMAND, odd)),
+        )
+        .unwrap();
+        assert!(
+            keys.binding(Command::ShowSearch).is_some(),
+            "the odd key is bound"
+        );
+        assert!(
+            wanted(&keys, true)
+                .iter()
+                .all(|w| w.0 != Command::ShowSearch)
+        );
         // Bound out of table order, they still come back in the table's.
-        keys.set(Command::Capture(Mode::Window), crate::shortcuts::parse("Ctrl + Alt + W")).unwrap();
-        keys.set(Command::ShowFalcon, crate::shortcuts::parse("Ctrl + Alt + Space")).unwrap();
+        keys.set(
+            Command::Capture(Mode::Window),
+            crate::shortcuts::parse("Ctrl + Alt + W"),
+        )
+        .unwrap();
+        keys.set(
+            Command::ShowFalcon,
+            crate::shortcuts::parse("Ctrl + Alt + Space"),
+        )
+        .unwrap();
         let order: Vec<_> = wanted(&keys, true).iter().map(|w| w.0).collect();
-        assert_eq!(order, [Command::ShowFalcon, Command::Capture(Mode::Area), Command::Capture(Mode::Window)]);
+        assert_eq!(
+            order,
+            [
+                Command::ShowFalcon,
+                Command::Capture(Mode::Area),
+                Command::Capture(Mode::Window)
+            ]
+        );
     }
 
     /// A registrar that refuses `taken` and records each call.
-    fn fake(taken: Vec<KeyboardShortcut>, calls: std::rc::Rc<std::cell::RefCell<Vec<Vec<Command>>>>) -> HotKeys {
+    fn fake(
+        taken: Vec<KeyboardShortcut>,
+        calls: std::rc::Rc<std::cell::RefCell<Vec<Vec<Command>>>>,
+    ) -> HotKeys {
         HotKeys::with_registrar(Box::new(move |_ctx, wanted| {
-            calls.borrow_mut().push(wanted.iter().map(|w| w.0).collect());
-            wanted.iter().filter(|w| taken.contains(&w.1)).copied().collect()
+            calls
+                .borrow_mut()
+                .push(wanted.iter().map(|w| w.0).collect());
+            wanted
+                .iter()
+                .filter(|w| taken.contains(&w.1))
+                .copied()
+                .collect()
         }))
     }
 
@@ -440,12 +636,22 @@ mod tests {
         assert_eq!(calls.borrow().len(), 1);
         // A new chord is tried at once and succeeds.
         let mut moved = keys.clone();
-        moved.set(Command::Capture(Mode::Area), crate::shortcuts::parse("Ctrl + Alt + E")).unwrap();
+        moved
+            .set(
+                Command::Capture(Mode::Area),
+                crate::shortcuts::parse("Ctrl + Alt + E"),
+            )
+            .unwrap();
         let out = hk.sync(&ctx, wanted(&moved, true)).unwrap();
         assert!(out.refused.is_empty() && hk.refused().is_empty());
         // Switching off and on again retries the old chord.
         hk.sync(&ctx, wanted(&keys, false));
-        assert!(!hk.sync(&ctx, wanted(&keys, true)).unwrap().refused.is_empty());
+        assert!(
+            !hk.sync(&ctx, wanted(&keys, true))
+                .unwrap()
+                .refused
+                .is_empty()
+        );
         assert_eq!(calls.borrow().len(), 4);
     }
 }

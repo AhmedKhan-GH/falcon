@@ -86,7 +86,9 @@ pub enum FetchState {
     /// On disk: reading it won't wait.
     Local,
     /// iCloud is fetching it; `progress` (0..=1) when known.
-    Downloading { progress: Option<f32> },
+    Downloading {
+        progress: Option<f32>,
+    },
     Failed(String),
 }
 
@@ -99,7 +101,10 @@ impl FetchState {
     pub fn message(&self) -> String {
         match self {
             FetchState::Local => String::new(),
-            FetchState::Downloading { progress: Some(p) } => trf("Downloading from iCloud… {percent}%", &[("percent", &format!("{:.0}", p.clamp(0.0, 1.0) * 100.0))]),
+            FetchState::Downloading { progress: Some(p) } => trf(
+                "Downloading from iCloud… {percent}%",
+                &[("percent", &format!("{:.0}", p.clamp(0.0, 1.0) * 100.0))],
+            ),
             FetchState::Downloading { progress: None } => tr("Downloading from iCloud…").into(),
             FetchState::Failed(e) => trf("Couldn't download from iCloud: {e}", &[("e", e)]),
         }
@@ -125,7 +130,10 @@ pub struct Tracker {
 
 impl Tracker {
     pub fn new(timeout: Duration) -> Self {
-        Tracker { timeout, state: FetchState::Downloading { progress: None } }
+        Tracker {
+            timeout,
+            state: FetchState::Downloading { progress: None },
+        }
     }
 
     pub fn state(&self) -> &FetchState {
@@ -145,7 +153,11 @@ impl Tracker {
             Seen::Local => FetchState::Local,
             Seen::Error(e) => FetchState::Failed(e),
             _ if cancelled => FetchState::Failed(tr("cancelled").into()),
-            _ if elapsed >= self.timeout => FetchState::Failed(tr_n((self.timeout.as_secs() / 60) as usize, "no answer after {n} minute", "no answer after {n} minutes")),
+            _ if elapsed >= self.timeout => FetchState::Failed(tr_n(
+                (self.timeout.as_secs() / 60) as usize,
+                "no answer after {n} minute",
+                "no answer after {n} minutes",
+            )),
             Seen::Remote { progress } => FetchState::Downloading { progress },
         };
         &self.state
@@ -155,7 +167,12 @@ impl Tracker {
 /// Blocks until `path` is on disk, the download fails, `timeout` passes or
 /// `cancel` is set, reporting each state change. Call it off the UI thread.
 /// A file already local returns at once without any read.
-pub fn ensure_local(path: &Path, timeout: Duration, cancel: &AtomicBool, mut report: impl FnMut(&FetchState)) -> FetchState {
+pub fn ensure_local(
+    path: &Path,
+    timeout: Duration,
+    cancel: &AtomicBool,
+    mut report: impl FnMut(&FetchState),
+) -> FetchState {
     if !is_dataless(path) {
         return FetchState::Local;
     }
@@ -182,7 +199,9 @@ pub fn ensure_local(path: &Path, timeout: Duration, cancel: &AtomicBool, mut rep
                 Ok(Ok(())) => Seen::Local,
                 Ok(Err(e)) => Seen::Error(e),
                 Err(std::sync::mpsc::TryRecvError::Empty) => Seen::Remote { progress: None },
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => Seen::Error(tr("the read stopped").into()),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Seen::Error(tr("the read stopped").into())
+                }
             },
         };
         let before = tracker.state().clone();
@@ -208,7 +227,9 @@ fn first_byte(path: &Path) -> Result<(), String> {
 mod platform {
     use std::path::Path;
 
-    use objc2_foundation::{NSError, NSFileManager, NSString, NSURL, NSURLUbiquitousItemDownloadingErrorKey};
+    use objc2_foundation::{
+        NSError, NSFileManager, NSString, NSURL, NSURLUbiquitousItemDownloadingErrorKey,
+    };
 
     use super::{Seen, is_dataless};
 
@@ -219,7 +240,8 @@ mod platform {
     /// Asks iCloud to download the file; an error if it isn't an iCloud item.
     pub fn start_download(path: &Path) -> Result<(), String> {
         let fm = NSFileManager::defaultManager();
-        fm.startDownloadingUbiquitousItemAtURL_error(&url(path)).map_err(|e| e.localizedDescription().to_string())
+        fm.startDownloadingUbiquitousItemAtURL_error(&url(path))
+            .map_err(|e| e.localizedDescription().to_string())
     }
 
     /// Whether the file is local yet, or iCloud reported an error. A fresh
@@ -231,7 +253,9 @@ mod platform {
         let u = url(path);
         let mut value = None;
         // SAFETY: the key's value is an NSError (or nil), read as AnyObject.
-        let got = unsafe { u.getResourceValue_forKey_error(&mut value, NSURLUbiquitousItemDownloadingErrorKey) };
+        let got = unsafe {
+            u.getResourceValue_forKey_error(&mut value, NSURLUbiquitousItemDownloadingErrorKey)
+        };
         if got.is_ok()
             && let Some(v) = value
             && let Ok(err) = v.downcast::<NSError>()
@@ -254,7 +278,11 @@ mod platform {
     }
 
     pub fn look(path: &Path) -> Seen {
-        if is_dataless(path) { Seen::Remote { progress: None } } else { Seen::Local }
+        if is_dataless(path) {
+            Seen::Remote { progress: None }
+        } else {
+            Seen::Local
+        }
     }
 }
 
@@ -306,7 +334,12 @@ impl Fetches {
         }
         let state = Arc::new(Mutex::new(FetchState::Downloading { progress: None }));
         let cancel = Arc::new(AtomicBool::new(false));
-        let (s, c, p, ctx) = (state.clone(), cancel.clone(), path.to_path_buf(), ctx.clone());
+        let (s, c, p, ctx) = (
+            state.clone(),
+            cancel.clone(),
+            path.to_path_buf(),
+            ctx.clone(),
+        );
         std::thread::spawn(move || {
             let end = ensure_local(&p, TIMEOUT, &c, |st| {
                 *s.lock().unwrap() = st.clone();
@@ -316,7 +349,14 @@ impl Fetches {
             ctx.request_repaint();
         });
         let now = state.lock().unwrap().clone();
-        self.jobs.insert(path.to_path_buf(), Job { state, cancel, transient });
+        self.jobs.insert(
+            path.to_path_buf(),
+            Job {
+                state,
+                cancel,
+                transient,
+            },
+        );
         now
     }
 
@@ -374,27 +414,53 @@ mod tests {
     fn a_download_ends_local() {
         let mut t = Tracker::new(10 * S);
         assert_eq!(t.state(), &FetchState::Downloading { progress: None });
-        assert_eq!(t.observe(Seen::Remote { progress: Some(0.4) }, S, false), &FetchState::Downloading { progress: Some(0.4) });
+        assert_eq!(
+            t.observe(
+                Seen::Remote {
+                    progress: Some(0.4)
+                },
+                S,
+                false
+            ),
+            &FetchState::Downloading {
+                progress: Some(0.4)
+            }
+        );
         assert!(!t.finished());
         assert_eq!(t.observe(Seen::Local, 2 * S, false), &FetchState::Local);
         assert!(t.finished());
         // Ended states stay put.
-        assert_eq!(t.observe(Seen::Error("late".into()), 3 * S, true), &FetchState::Local);
+        assert_eq!(
+            t.observe(Seen::Error("late".into()), 3 * S, true),
+            &FetchState::Local
+        );
     }
 
     #[test]
     fn errors_cancels_and_timeouts_fail() {
         let mut t = Tracker::new(10 * S);
-        assert_eq!(t.observe(Seen::Error("offline".into()), S, false), &FetchState::Failed("offline".into()));
-        assert_eq!(t.observe(Seen::Local, S, false), &FetchState::Failed("offline".into()));
+        assert_eq!(
+            t.observe(Seen::Error("offline".into()), S, false),
+            &FetchState::Failed("offline".into())
+        );
+        assert_eq!(
+            t.observe(Seen::Local, S, false),
+            &FetchState::Failed("offline".into())
+        );
 
         let mut t = Tracker::new(10 * S);
-        assert_eq!(t.observe(Seen::Remote { progress: None }, S, true), &FetchState::Failed(tr("cancelled").into()));
+        assert_eq!(
+            t.observe(Seen::Remote { progress: None }, S, true),
+            &FetchState::Failed(tr("cancelled").into())
+        );
 
         let mut t = Tracker::new(10 * S);
         t.observe(Seen::Remote { progress: None }, 9 * S, false);
         assert!(!t.finished());
-        assert!(matches!(t.observe(Seen::Remote { progress: None }, 10 * S, false), FetchState::Failed(_)));
+        assert!(matches!(
+            t.observe(Seen::Remote { progress: None }, 10 * S, false),
+            FetchState::Failed(_)
+        ));
         // A file that arrives on the last look still counts.
         let mut t = Tracker::new(10 * S);
         assert_eq!(t.observe(Seen::Local, 11 * S, true), &FetchState::Local);
@@ -402,9 +468,21 @@ mod tests {
 
     #[test]
     fn messages_read_plainly() {
-        assert_eq!(FetchState::Downloading { progress: None }.message(), "Downloading from iCloud…");
-        assert_eq!(FetchState::Downloading { progress: Some(0.256) }.message(), "Downloading from iCloud… 26%");
-        assert_eq!(FetchState::Failed("offline".into()).message(), "Couldn't download from iCloud: offline");
+        assert_eq!(
+            FetchState::Downloading { progress: None }.message(),
+            "Downloading from iCloud…"
+        );
+        assert_eq!(
+            FetchState::Downloading {
+                progress: Some(0.256)
+            }
+            .message(),
+            "Downloading from iCloud… 26%"
+        );
+        assert_eq!(
+            FetchState::Failed("offline".into()).message(),
+            "Couldn't download from iCloud: offline"
+        );
     }
 
     #[test]
@@ -415,7 +493,10 @@ mod tests {
         let f = dir.path().join("book.pdf");
         std::fs::write(&f, b"%PDF").unwrap();
         assert!(!is_dataless(&f));
-        assert_eq!(placeholder(&f).unwrap(), dir.path().join(".book.pdf.icloud"));
+        assert_eq!(
+            placeholder(&f).unwrap(),
+            dir.path().join(".book.pdf.icloud")
+        );
         // A missing file with iCloud's placeholder beside it is remote.
         let gone = dir.path().join("gone.mp4");
         assert!(!is_dataless(&gone));
@@ -437,7 +518,9 @@ mod tests {
             let _ = tx.send((end, reports));
         });
         // The calling thread only waits on the channel, with a deadline.
-        let (end, reports) = rx.recv_timeout(Duration::from_secs(5)).expect("ensure_local returned");
+        let (end, reports) = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("ensure_local returned");
         assert_eq!(end, FetchState::Local);
         assert_eq!(reports, 0, "a local file reports nothing");
     }
@@ -466,7 +549,10 @@ mod tests {
         let ctx = egui::Context::default();
         let mut fetches = Fetches::default();
         let t = Instant::now();
-        assert_eq!(fetches.ensure(&ctx, &gone), FetchState::Downloading { progress: None });
+        assert_eq!(
+            fetches.ensure(&ctx, &gone),
+            FetchState::Downloading { progress: None }
+        );
         assert!(t.elapsed() < Duration::from_secs(1));
         let deadline = Instant::now() + Duration::from_secs(10);
         let end = loop {

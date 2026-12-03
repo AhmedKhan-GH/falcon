@@ -25,13 +25,20 @@ pub enum Status {
 impl Prefs {
     /// The ports to try for the MCP server, or None when it is off.
     pub fn mcp_ports(&self) -> Option<RangeInclusive<u16>> {
-        let first = if mcp_port_error(self.mcp_port).is_none() { self.mcp_port } else { mcp::DEFAULT_PORT };
+        let first = if mcp_port_error(self.mcp_port).is_none() {
+            self.mcp_port
+        } else {
+            mcp::DEFAULT_PORT
+        };
         self.mcp_enabled.then_some(first..=first + (PORT_SPAN - 1))
     }
 
     /// What a running MCP server is told.
     pub fn mcp_options(&self) -> mcp::Options {
-        mcp::Options { allow_writes: self.mcp_writes, token: self.mcp_require_token.then(|| self.api_token.clone()) }
+        mcp::Options {
+            allow_writes: self.mcp_writes,
+            token: self.mcp_require_token.then(|| self.api_token.clone()),
+        }
     }
 }
 
@@ -40,13 +47,21 @@ impl Prefs {
 pub fn mcp_port_error(first: u16) -> Option<String> {
     port_error(first).or_else(|| {
         let last = first + (PORT_SPAN - 1);
-        (first..=last).contains(&RESERVED_PORT).then(|| trf("{first}–{last} would include port {port}, used by other MCP servers", &[("first", &first), ("last", &last), ("port", &RESERVED_PORT)]))
+        (first..=last).contains(&RESERVED_PORT).then(|| {
+            trf(
+                "{first}–{last} would include port {port}, used by other MCP servers",
+                &[("first", &first), ("last", &last), ("port", &RESERVED_PORT)],
+            )
+        })
     })
 }
 
 /// Parses the pane's port field.
 pub fn parse_mcp_port(text: &str) -> Result<u16, String> {
-    let p: u16 = text.trim().parse().map_err(|_| tr("Enter a number from 1024 to 65531").to_string())?;
+    let p: u16 = text
+        .trim()
+        .parse()
+        .map_err(|_| tr("Enter a number from 1024 to 65531").to_string())?;
     match mcp_port_error(p) {
         Some(e) => Err(e),
         None => Ok(p),
@@ -95,18 +110,33 @@ pub(super) fn pane(p: &mut Page, d: &mut Draft, port_text: &mut String, status: 
         }
         note(ui, tr("Assistants must then send the token from the Developer pane. Without it, any program on this Mac can connect, while web pages are refused."));
     });
-    p.block(tr_key("Client configuration"), &["mcp", "client", "config", "json", "copy", "assistant", "url"], |ui| {
-        note(ui, tr("Add this to your assistant's MCP settings."));
-        let port = match status {
-            Status::Running(port) => port,
-            _ => parsed.clone().unwrap_or(pr.mcp_port),
-        };
-        let config = mcp::client_config(port, pr.mcp_require_token.then_some(pr.api_token.as_str()));
-        ui.add(egui::Label::new(RichText::new(&config).monospace().size(11.0)).selectable(true));
-        if ui.button(tr("Copy")).clicked() {
-            ui.ctx().copy_text(config);
-        }
-    });
+    p.block(
+        tr_key("Client configuration"),
+        &[
+            "mcp",
+            "client",
+            "config",
+            "json",
+            "copy",
+            "assistant",
+            "url",
+        ],
+        |ui| {
+            note(ui, tr("Add this to your assistant's MCP settings."));
+            let port = match status {
+                Status::Running(port) => port,
+                _ => parsed.clone().unwrap_or(pr.mcp_port),
+            };
+            let config =
+                mcp::client_config(port, pr.mcp_require_token.then_some(pr.api_token.as_str()));
+            ui.add(
+                egui::Label::new(RichText::new(&config).monospace().size(11.0)).selectable(true),
+            );
+            if ui.button(tr("Copy")).clicked() {
+                ui.ctx().copy_text(config);
+            }
+        },
+    );
 }
 
 fn address(port: u16) -> String {
@@ -124,15 +154,24 @@ mod tests {
         assert_eq!(p.mcp_ports(), None);
         assert_eq!(p.mcp_options(), mcp::Options::default());
         let old: Prefs = serde_json::from_str(r#"{"hover_zoom":false}"#).unwrap();
-        assert!(!old.mcp_enabled && !old.mcp_writes, "older saved state stays off");
+        assert!(
+            !old.mcp_enabled && !old.mcp_writes,
+            "older saved state stays off"
+        );
     }
 
     #[test]
     fn on_uses_its_own_ports() {
-        let on = Prefs { mcp_enabled: true, ..Default::default() };
+        let on = Prefs {
+            mcp_enabled: true,
+            ..Default::default()
+        };
         let ports = on.mcp_ports().unwrap();
         assert_eq!(*ports.start(), mcp::DEFAULT_PORT);
-        assert!(!on.api_ports().unwrap().any(|p| ports.contains(&p)), "clear of the HTTP API's ports");
+        assert!(
+            !on.api_ports().unwrap().any(|p| ports.contains(&p)),
+            "clear of the HTTP API's ports"
+        );
         assert!(!ports.contains(&EAGLE_PORT) && !ports.contains(&RESERVED_PORT));
     }
 
@@ -143,18 +182,38 @@ mod tests {
             assert!(parse_mcp_port(bad).is_err(), "{bad}");
         }
         // A bad saved port falls back, so the range is never one of those.
-        let bad = Prefs { mcp_enabled: true, mcp_port: 8000, ..Default::default() };
+        let bad = Prefs {
+            mcp_enabled: true,
+            mcp_port: 8000,
+            ..Default::default()
+        };
         assert_eq!(*bad.mcp_ports().unwrap().start(), mcp::DEFAULT_PORT);
     }
 
     #[test]
     fn the_token_follows_its_setting() {
-        let p = Prefs { api_token: "abc".into(), mcp_writes: true, ..Default::default() };
-        assert_eq!(p.mcp_options(), mcp::Options { allow_writes: true, token: None });
-        let required = Prefs { mcp_require_token: true, ..p };
+        let p = Prefs {
+            api_token: "abc".into(),
+            mcp_writes: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            p.mcp_options(),
+            mcp::Options {
+                allow_writes: true,
+                token: None
+            }
+        );
+        let required = Prefs {
+            mcp_require_token: true,
+            ..p
+        };
         assert_eq!(required.mcp_options().token.as_deref(), Some("abc"));
         // With no token to match, nobody gets in rather than everybody.
-        let empty = Prefs { mcp_require_token: true, ..Default::default() };
+        let empty = Prefs {
+            mcp_require_token: true,
+            ..Default::default()
+        };
         assert_eq!(empty.mcp_options().token.as_deref(), Some(""));
     }
 }

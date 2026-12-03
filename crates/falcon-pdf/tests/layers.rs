@@ -22,7 +22,8 @@ fn pdf(properties: &str, config: &str, extra: &str) -> Vec<u8> {
 
 /// As `pdf`, with more objects after the content stream, numbered from 8.
 fn pdf_with(properties: &str, config: &str, extra: &str, more: &[&str]) -> Vec<u8> {
-    let content = "/OC /A BDC 1 0 0 rg 50 50 100 100 re f EMC /OC /B BDC 0 0 1 rg 250 50 100 100 re f EMC";
+    let content =
+        "/OC /A BDC 1 0 0 rg 50 50 100 100 re f EMC /OC /B BDC 0 0 1 rg 250 50 100 100 re f EMC";
     let mut objs = vec![
         format!("<< /Type /Catalog /Pages 2 0 R /OCProperties {properties} {extra} >>"),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
@@ -44,13 +45,23 @@ fn pdf_with(properties: &str, config: &str, extra: &str, more: &[&str]) -> Vec<u
     for o in offsets {
         out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
     }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
     out
 }
 
 /// Both layers on, the configuration in an object of its own.
 fn plain() -> Vec<u8> {
-    pdf("6 0 R", "<< /OCGs [4 0 R 5 0 R] /D << /Name (Default) >> >>", "")
+    pdf(
+        "6 0 R",
+        "<< /OCGs [4 0 R 5 0 R] /D << /Name (Default) >> >>",
+        "",
+    )
 }
 
 fn write(dir: &Path, bytes: &[u8]) -> PathBuf {
@@ -87,7 +98,11 @@ fn a_table_file_switches() {
     let path = write(dir.path(), &plain());
     let before = std::fs::read(&path).unwrap();
     switches_all_ways(&path, None);
-    assert_eq!(std::fs::read(&path).unwrap(), before, "the file on disk is never written");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "the file on disk is never written"
+    );
 }
 
 #[test]
@@ -102,27 +117,51 @@ fn switching_changes_only_the_pixels_of_the_layer() {
     for y in 0..first.height {
         for x in 0..first.width {
             if first.pixel(x, y) != off.pixel(x, y) {
-                assert!(x < 200, "only the left side has the red layer, not ({x}, {y})");
+                assert!(
+                    x < 200,
+                    "only the left side has the red layer, not ({x}, {y})"
+                );
             }
         }
     }
-    assert_eq!(doc.thumbnail(0, 400).unwrap().pixel(100, 100), WHITE, "thumbnails follow");
-    assert!(doc.layers()[0].visible, "the list keeps saying what the default is");
+    assert_eq!(
+        doc.thumbnail(0, 400).unwrap().pixel(100, 100),
+        WHITE,
+        "thumbnails follow"
+    );
+    assert!(
+        doc.layers()[0].visible,
+        "the list keeps saying what the default is"
+    );
     doc.set_layers(&[true, true]).unwrap();
-    assert_eq!(doc.render(0, 1.0, 1000).unwrap(), first, "the default is the original drawing");
+    assert_eq!(
+        doc.render(0, 1.0, 1000).unwrap(),
+        first,
+        "the default is the original drawing"
+    );
 }
 
 #[test]
 fn a_direct_configuration_in_the_catalog_switches() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write(dir.path(), &pdf("<< /OCGs [4 0 R 5 0 R] /D << >> >>", "null", "/Lang (en)"));
+    let path = write(
+        dir.path(),
+        &pdf("<< /OCGs [4 0 R 5 0 R] /D << >> >>", "null", "/Lang (en)"),
+    );
     switches_all_ways(&path, None);
 }
 
 #[test]
 fn a_default_of_off_can_be_turned_on() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write(dir.path(), &pdf("6 0 R", "<< /OCGs [4 0 R 5 0 R] /D << /BaseState /OFF /ON [5 0 R] >> >>", ""));
+    let path = write(
+        dir.path(),
+        &pdf(
+            "6 0 R",
+            "<< /OCGs [4 0 R 5 0 R] /D << /BaseState /OFF /ON [5 0 R] >> >>",
+            "",
+        ),
+    );
     let mut doc = Document::open(&path).unwrap();
     assert_eq!(squares(&doc), (WHITE, BLUE));
     doc.set_layers(&[true, true]).unwrap();
@@ -145,8 +184,14 @@ fn an_automatic_state_doesnt_override_the_choice() {
 fn compressed_objects_and_a_stream_cross_reference_switch() {
     let dir = tempfile::tempdir().unwrap();
     let mut modern = Vec::new();
-    lopdf::Document::load_mem(&plain()).unwrap().save_modern(&mut modern).unwrap();
-    assert!(modern.windows(6).any(|w| w == b"ObjStm"), "the catalog and groups are in an object stream");
+    lopdf::Document::load_mem(&plain())
+        .unwrap()
+        .save_modern(&mut modern)
+        .unwrap();
+    assert!(
+        modern.windows(6).any(|w| w == b"ObjStm"),
+        "the catalog and groups are in an object stream"
+    );
     let path = write(dir.path(), &modern);
     switches_all_ways(&path, None);
 }
@@ -164,8 +209,20 @@ fn bytes_before_the_header_are_allowed_for() {
 fn an_encrypted_file_switches_with_its_password() {
     let dir = tempfile::tempdir().unwrap();
     let mut doc = lopdf::Document::load_mem(&plain()).unwrap();
-    doc.trailer.set("ID", lopdf::Object::Array(vec![lopdf::Object::string_literal("0123456789abcdef"), lopdf::Object::string_literal("0123456789abcdef")]));
-    let version = EncryptionVersion::V2 { document: &doc, owner_password: "owner", user_password: "secret", key_length: 128, permissions: Permissions::all() };
+    doc.trailer.set(
+        "ID",
+        lopdf::Object::Array(vec![
+            lopdf::Object::string_literal("0123456789abcdef"),
+            lopdf::Object::string_literal("0123456789abcdef"),
+        ]),
+    );
+    let version = EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "owner",
+        user_password: "secret",
+        key_length: 128,
+        permissions: Permissions::all(),
+    };
     let state = EncryptionState::try_from(version).unwrap();
     doc.encrypt(&state).unwrap();
     let mut bytes = Vec::new();
@@ -196,7 +253,12 @@ fn ordered(order: &str) -> Vec<u8> {
 }
 
 fn ordered_with(order: &str, more: &[&str]) -> Vec<u8> {
-    pdf_with("6 0 R", &format!("<< /OCGs [4 0 R 5 0 R] /D << /Order {order} >> >>"), "", more)
+    pdf_with(
+        "6 0 R",
+        &format!("<< /OCGs [4 0 R 5 0 R] /D << /Order {order} >> >>"),
+        "",
+        more,
+    )
 }
 
 fn layer(index: usize, children: Vec<LayerNode>) -> LayerNode {
@@ -204,12 +266,17 @@ fn layer(index: usize, children: Vec<LayerNode>) -> LayerNode {
 }
 
 fn label(text: &str, children: Vec<LayerNode>) -> LayerNode {
-    LayerNode::Label { text: text.into(), children }
+    LayerNode::Label {
+        text: text.into(),
+        children,
+    }
 }
 
 fn tree_of(bytes: &[u8], password: Option<&str>) -> Option<Vec<LayerNode>> {
     let dir = tempfile::tempdir().unwrap();
-    Document::open_with_password(&write(dir.path(), bytes), password).unwrap().layer_tree()
+    Document::open_with_password(&write(dir.path(), bytes), password)
+        .unwrap()
+        .layer_tree()
 }
 
 #[test]
@@ -220,7 +287,11 @@ fn the_order_becomes_a_tree() {
     let tree = tree_of(&bytes, None).unwrap();
     assert_eq!(
         tree,
-        vec![layer(0, vec![layer(1, vec![])]), label("\u{e9}L", vec![layer(0, vec![])]), label("A\u{2022}B", vec![layer(1, vec![])])],
+        vec![
+            layer(0, vec![layer(1, vec![])]),
+            label("\u{e9}L", vec![layer(0, vec![])]),
+            label("A\u{2022}B", vec![layer(1, vec![])])
+        ],
     );
 }
 
@@ -234,15 +305,31 @@ fn a_missing_order_means_a_flat_list() {
 fn unknown_groups_are_skipped_and_the_rest_listed_last() {
     // 3 0 R is a page, not a group; the red layer is never named.
     let tree = tree_of(&ordered("[3 0 R 5 0 R 99 0 R [(Empty)]]"), None).unwrap();
-    assert_eq!(tree, vec![layer(1, vec![]), LayerNode::Additional(vec![layer(0, vec![])])]);
+    assert_eq!(
+        tree,
+        vec![
+            layer(1, vec![]),
+            LayerNode::Additional(vec![layer(0, vec![])])
+        ]
+    );
     let tree = tree_of(&ordered("[]"), None).unwrap();
-    assert_eq!(tree, vec![LayerNode::Additional(vec![layer(0, vec![]), layer(1, vec![])])]);
+    assert_eq!(
+        tree,
+        vec![LayerNode::Additional(vec![
+            layer(0, vec![]),
+            layer(1, vec![])
+        ])]
+    );
 }
 
 #[test]
 fn a_cycle_in_the_order_ends() {
     // Object 8 is a labelled array holding the blue group and itself.
-    let tree = tree_of(&ordered_with("[4 0 R 8 0 R]", &["[(Loop) 5 0 R 8 0 R]"]), None).unwrap();
+    let tree = tree_of(
+        &ordered_with("[4 0 R 8 0 R]", &["[(Loop) 5 0 R 8 0 R]"]),
+        None,
+    )
+    .unwrap();
     assert_eq!(tree[0], layer(0, vec![]));
     let mut at = &tree[1];
     let mut depth = 0;
@@ -255,7 +342,10 @@ fn a_cycle_in_the_order_ends() {
             None => break,
         }
     }
-    assert!((1..=11).contains(&depth), "stopped at pdf.js's depth, not {depth}");
+    assert!(
+        (1..=11).contains(&depth),
+        "stopped at pdf.js's depth, not {depth}"
+    );
 }
 
 #[test]
@@ -263,22 +353,49 @@ fn compressed_objects_give_the_same_tree() {
     let bytes = ordered("[4 0 R [5 0 R] [(Notes) 4 0 R]]");
     let expected = tree_of(&bytes, None);
     let mut modern = Vec::new();
-    lopdf::Document::load_mem(&bytes).unwrap().save_modern(&mut modern).unwrap();
+    lopdf::Document::load_mem(&bytes)
+        .unwrap()
+        .save_modern(&mut modern)
+        .unwrap();
     assert!(modern.windows(6).any(|w| w == b"ObjStm"));
     assert_eq!(tree_of(&modern, None), expected);
-    assert_eq!(expected.unwrap(), vec![layer(0, vec![layer(1, vec![])]), label("Notes", vec![layer(0, vec![])])]);
+    assert_eq!(
+        expected.unwrap(),
+        vec![
+            layer(0, vec![layer(1, vec![])]),
+            label("Notes", vec![layer(0, vec![])])
+        ]
+    );
 }
 
 #[test]
 fn an_encrypted_files_labels_are_read() {
     let mut doc = lopdf::Document::load_mem(&ordered("[[(Secret label) 4 0 R 5 0 R]]")).unwrap();
-    doc.trailer.set("ID", lopdf::Object::Array(vec![lopdf::Object::string_literal("0123456789abcdef"), lopdf::Object::string_literal("0123456789abcdef")]));
-    let version = EncryptionVersion::V2 { document: &doc, owner_password: "owner", user_password: "secret", key_length: 128, permissions: Permissions::all() };
+    doc.trailer.set(
+        "ID",
+        lopdf::Object::Array(vec![
+            lopdf::Object::string_literal("0123456789abcdef"),
+            lopdf::Object::string_literal("0123456789abcdef"),
+        ]),
+    );
+    let version = EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "owner",
+        user_password: "secret",
+        key_length: 128,
+        permissions: Permissions::all(),
+    };
     let state = EncryptionState::try_from(version).unwrap();
     doc.encrypt(&state).unwrap();
     let mut bytes = Vec::new();
     doc.save_to(&mut bytes).unwrap();
-    assert_eq!(tree_of(&bytes, Some("secret")).unwrap(), vec![label("Secret label", vec![layer(0, vec![]), layer(1, vec![])])]);
+    assert_eq!(
+        tree_of(&bytes, Some("secret")).unwrap(),
+        vec![label(
+            "Secret label",
+            vec![layer(0, vec![]), layer(1, vec![])]
+        )]
+    );
 }
 
 /// What the print call is handed draws with the chosen layers, without
@@ -288,11 +405,26 @@ fn the_document_for_printing_shows_the_switched_layers() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(dir.path(), &plain());
     let before = std::fs::read(&path).unwrap();
-    assert_eq!(squares(&open_for_print(&path, None, None).unwrap()), (RED, BLUE));
-    assert_eq!(squares(&open_for_print(&path, None, Some(&[false, true])).unwrap()), (WHITE, BLUE));
-    assert_eq!(squares(&open_for_print(&path, None, Some(&[true, false])).unwrap()), (RED, WHITE));
-    assert_eq!(squares(&open_for_print(&path, None, Some(&[true, true])).unwrap()), (RED, BLUE));
-    assert!(open_for_print(&path, None, Some(&[true])).is_err(), "a list the file doesn't match is refused, not printed wrongly");
+    assert_eq!(
+        squares(&open_for_print(&path, None, None).unwrap()),
+        (RED, BLUE)
+    );
+    assert_eq!(
+        squares(&open_for_print(&path, None, Some(&[false, true])).unwrap()),
+        (WHITE, BLUE)
+    );
+    assert_eq!(
+        squares(&open_for_print(&path, None, Some(&[true, false])).unwrap()),
+        (RED, WHITE)
+    );
+    assert_eq!(
+        squares(&open_for_print(&path, None, Some(&[true, true])).unwrap()),
+        (RED, BLUE)
+    );
+    assert!(
+        open_for_print(&path, None, Some(&[true])).is_err(),
+        "a list the file doesn't match is refused, not printed wrongly"
+    );
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
 
@@ -300,11 +432,27 @@ fn the_document_for_printing_shows_the_switched_layers() {
 fn an_encrypted_file_prints_with_its_layers() {
     let dir = tempfile::tempdir().unwrap();
     let mut doc = lopdf::Document::load_mem(&plain()).unwrap();
-    doc.trailer.set("ID", lopdf::Object::Array(vec![lopdf::Object::string_literal("0123456789abcdef"), lopdf::Object::string_literal("0123456789abcdef")]));
-    let version = EncryptionVersion::V2 { document: &doc, owner_password: "owner", user_password: "secret", key_length: 128, permissions: Permissions::all() };
-    doc.encrypt(&EncryptionState::try_from(version).unwrap()).unwrap();
+    doc.trailer.set(
+        "ID",
+        lopdf::Object::Array(vec![
+            lopdf::Object::string_literal("0123456789abcdef"),
+            lopdf::Object::string_literal("0123456789abcdef"),
+        ]),
+    );
+    let version = EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "owner",
+        user_password: "secret",
+        key_length: 128,
+        permissions: Permissions::all(),
+    };
+    doc.encrypt(&EncryptionState::try_from(version).unwrap())
+        .unwrap();
     let mut bytes = Vec::new();
     doc.save_to(&mut bytes).unwrap();
     let path = write(dir.path(), &bytes);
-    assert_eq!(squares(&open_for_print(&path, Some("secret"), Some(&[false, true])).unwrap()), (WHITE, BLUE));
+    assert_eq!(
+        squares(&open_for_print(&path, Some("secret"), Some(&[false, true])).unwrap()),
+        (WHITE, BLUE)
+    );
 }

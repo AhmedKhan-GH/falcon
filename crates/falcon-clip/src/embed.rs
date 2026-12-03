@@ -31,7 +31,8 @@ pub fn pixel_values(image: &DynamicImage) -> Vec<f32> {
     let mut out = vec![0.0; 3 * side * side];
     for (x, y, p) in rgb.enumerate_pixels() {
         for c in 0..3 {
-            out[c * side * side + y as usize * side + x as usize] = (f32::from(p[c]) / 255.0 - MEAN[c]) / STD[c];
+            out[c * side * side + y as usize * side + x as usize] =
+                (f32::from(p[c]) / 255.0 - MEAN[c]) / STD[c];
         }
     }
     out
@@ -58,7 +59,14 @@ fn center_square(rgb: &RgbImage) -> RgbImage {
     let nw = ((f64::from(w) * scale).round() as u32).max(IMAGE_SIZE);
     let nh = ((f64::from(h) * scale).round() as u32).max(IMAGE_SIZE);
     let scaled = image::imageops::resize(rgb, nw, nh, FilterType::CatmullRom);
-    image::imageops::crop_imm(&scaled, (nw - IMAGE_SIZE) / 2, (nh - IMAGE_SIZE) / 2, IMAGE_SIZE, IMAGE_SIZE).to_image()
+    image::imageops::crop_imm(
+        &scaled,
+        (nw - IMAGE_SIZE) / 2,
+        (nh - IMAGE_SIZE) / 2,
+        IMAGE_SIZE,
+        IMAGE_SIZE,
+    )
+    .to_image()
 }
 
 #[cfg(test)]
@@ -72,7 +80,10 @@ mod tests {
         let v = pixel_values(&img);
         assert_eq!(v.len(), 3 * 224 * 224);
         let side = 224 * 224;
-        assert!((v[0] - (1.0 - MEAN[0]) / STD[0]).abs() < 1e-3, "red channel comes first");
+        assert!(
+            (v[0] - (1.0 - MEAN[0]) / STD[0]).abs() < 1e-3,
+            "red channel comes first"
+        );
         assert!((v[side] - (0.0 - MEAN[1]) / STD[1]).abs() < 1e-3);
         assert!((v[2 * side] - (0.0 - MEAN[2]) / STD[2]).abs() < 1e-3);
     }

@@ -18,11 +18,11 @@ use falcon_library::model::Item;
 use falcon_library::{Library, thumbnail};
 
 use crate::app::{Action, App};
-use crate::ui::grid::GRID_PAD_X;
 use crate::loader::{Tier, job_for};
 use crate::locale::{tr, tr_key, tr_n, tr_nf, trf};
 use crate::logic::{self, DupGroup, Scope};
 use crate::theme::{self as t, font, mono};
+use crate::ui::grid::GRID_PAD_X;
 
 /// Phosphor's copy glyph, for the sidebar entry.
 pub(crate) const ICON: &str = "\u{E1CA}";
@@ -169,15 +169,30 @@ impl App {
 /// Size and mtime (ms) of a file, as the library's cache keys them.
 fn stamp(path: &Path) -> Option<(u64, u64)> {
     let m = std::fs::metadata(path).ok()?;
-    let mtime = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+    let mtime = m
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis() as u64;
     Some((m.len(), mtime))
 }
 
 /// The cache entry for an item, replaced if its file changed.
 fn entry<'a>(cache: &'a mut HashCache, id: &str, (size, mtime): (u64, u64)) -> &'a mut CacheEntry {
-    let e = cache.entries.entry(id.to_string()).or_insert(CacheEntry { size, mtime, content: None, perceptual: None });
+    let e = cache.entries.entry(id.to_string()).or_insert(CacheEntry {
+        size,
+        mtime,
+        content: None,
+        perceptual: None,
+    });
     if e.size != size || e.mtime != mtime {
-        *e = CacheEntry { size, mtime, content: None, perceptual: None };
+        *e = CacheEntry {
+            size,
+            mtime,
+            content: None,
+            perceptual: None,
+        };
     }
     e
 }
@@ -185,14 +200,26 @@ fn entry<'a>(cache: &'a mut HashCache, id: &str, (size, mtime): (u64, u64)) -> &
 /// The picture a perceptual hash is taken from, as the library picks it:
 /// the thumbnail, or a small original shown without one.
 fn picture(item: &Item, root: &Path) -> Option<PathBuf> {
-    item.thumbnail_path(root).or_else(|| (thumbnail::is_supported(&item.ext) && item.ext != "svg").then(|| item.original_path(root)))
+    item.thumbnail_path(root).or_else(|| {
+        (thumbnail::is_supported(&item.ext) && item.ext != "svg").then(|| item.original_path(root))
+    })
 }
 
 /// Fills the cache item by item, so progress can be shown, then lets the
 /// library group the items (among `only`, when given) from the cached
 /// hashes. Similar groups put the best copy first, as Eagle does.
-fn scan(lib: Library, method: Method, only: Option<&HashSet<String>>, threshold: u32, cache: &Mutex<HashCache>, progress: &Mutex<Progress>, ctx: &egui::Context) -> Vec<DupGroup> {
-    let Ok(mut cache) = cache.lock() else { return Vec::new() };
+fn scan(
+    lib: Library,
+    method: Method,
+    only: Option<&HashSet<String>>,
+    threshold: u32,
+    cache: &Mutex<HashCache>,
+    progress: &Mutex<Progress>,
+    ctx: &egui::Context,
+) -> Vec<DupGroup> {
+    let Ok(mut cache) = cache.lock() else {
+        return Vec::new();
+    };
     let root = lib.root().to_path_buf();
     let live: Vec<(&Item, (u64, u64))> = lib
         .items()
@@ -222,14 +249,19 @@ fn scan(lib: Library, method: Method, only: Option<&HashSet<String>>, threshold:
                 }
             }
             set(tr_key("Grouping"), candidates.len(), candidates.len());
-            duplicates::find_exact_duplicates_in(&lib, only, &mut cache).into_iter().map(|ids| logic::dup_group(true, ids, |_| None)).collect()
+            duplicates::find_exact_duplicates_in(&lib, only, &mut cache)
+                .into_iter()
+                .map(|ids| logic::dup_group(true, ids, |_| None))
+                .collect()
         }
         Method::Similar => {
             for (n, (item, st)) in live.iter().enumerate() {
                 set(tr_key("Comparing pictures"), n, live.len());
                 let e = entry(&mut cache, &item.id, *st);
                 if e.perceptual.is_none() {
-                    e.perceptual = picture(item, &root).and_then(|p| thumbnail::decode(&p).ok()).map(|img| duplicates::perceptual_hash(&img));
+                    e.perceptual = picture(item, &root)
+                        .and_then(|p| thumbnail::decode(&p).ok())
+                        .map(|img| duplicates::perceptual_hash(&img));
                 }
             }
             set(tr_key("Grouping"), live.len(), live.len());
@@ -239,7 +271,9 @@ fn scan(lib: Library, method: Method, only: Option<&HashSet<String>>, threshold:
                     let mut items: Vec<&Item> = ids.iter().filter_map(|id| lib.item(id)).collect();
                     merge::best_first(&mut items);
                     let ids = items.iter().map(|i| i.id.clone()).collect();
-                    logic::dup_group(false, ids, |id| cache.entries.get(id).and_then(|e| e.perceptual))
+                    logic::dup_group(false, ids, |id| {
+                        cache.entries.get(id).and_then(|e| e.perceptual)
+                    })
                 })
                 .collect()
         }
@@ -252,7 +286,13 @@ fn saving(groups: &[DupGroup], lib: &Library) -> (usize, u64) {
     let mut bytes = 0;
     for g in groups.iter().filter(|g| g.picked) {
         files += g.ids.len();
-        bytes += g.ids.iter().filter(|id| **id != g.keep).filter_map(|id| lib.item(id)).map(|i| i.size).sum::<u64>();
+        bytes += g
+            .ids
+            .iter()
+            .filter(|id| **id != g.keep)
+            .filter_map(|id| lib.item(id))
+            .map(|i| i.size)
+            .sum::<u64>();
     }
     (files, bytes)
 }
@@ -270,17 +310,38 @@ impl App {
     fn start_duplicate_scan(&mut self, lib: &Library) {
         let d = &mut self.ws.duplicates;
         if d.root.as_deref() != Some(lib.root()) {
-            *d = Duplicates { threshold: d.threshold, method: d.method, ..Default::default() };
+            *d = Duplicates {
+                threshold: d.threshold,
+                method: d.method,
+                ..Default::default()
+            };
             d.root = Some(lib.root().to_path_buf());
         }
         let only = d.range_ids();
         d.scanned = Some((d.method, only.clone()));
         d.review = None;
-        let progress = Arc::new(Mutex::new(Progress { phase: tr_key("Starting"), ..Default::default() }));
+        let progress = Arc::new(Mutex::new(Progress {
+            phase: tr_key("Starting"),
+            ..Default::default()
+        }));
         d.progress = Some(progress.clone());
-        let (snapshot, method, threshold, cache, ctx) = (lib.clone(), d.method, d.threshold, d.cache.clone(), self.ctx.clone());
+        let (snapshot, method, threshold, cache, ctx) = (
+            lib.clone(),
+            d.method,
+            d.threshold,
+            d.cache.clone(),
+            self.ctx.clone(),
+        );
         std::thread::spawn(move || {
-            let groups = scan(snapshot, method, only.as_ref(), threshold, &cache, &progress, &ctx);
+            let groups = scan(
+                snapshot,
+                method,
+                only.as_ref(),
+                threshold,
+                &cache,
+                &progress,
+                &ctx,
+            );
             if let Ok(mut p) = progress.lock() {
                 p.result = Some(groups);
             }
@@ -289,17 +350,38 @@ impl App {
     }
 
     pub(crate) fn duplicates_page(&mut self, ui: &mut Ui, lib: &Library) {
-        if self.ws.duplicates.root.as_deref().is_some_and(|r| r != lib.root()) {
+        if self
+            .ws
+            .duplicates
+            .root
+            .as_deref()
+            .is_some_and(|r| r != lib.root())
+        {
             let d = &self.ws.duplicates;
-            self.ws.duplicates = Duplicates { threshold: d.threshold, method: d.method, came_from: d.came_from.clone(), ..Default::default() };
+            self.ws.duplicates = Duplicates {
+                threshold: d.threshold,
+                method: d.method,
+                came_from: d.came_from.clone(),
+                ..Default::default()
+            };
         }
         // A finished scan hands over its groups.
-        let finished = self.ws.duplicates.progress.as_ref().and_then(|p| p.lock().ok().and_then(|mut p| p.result.take()));
+        let finished = self
+            .ws
+            .duplicates
+            .progress
+            .as_ref()
+            .and_then(|p| p.lock().ok().and_then(|mut p| p.result.take()));
         if let Some(g) = finished {
             self.ws.duplicates.groups = Some(g);
             self.ws.duplicates.progress = None;
         }
-        let running = self.ws.duplicates.progress.as_ref().and_then(|p| p.lock().ok().map(|p| (p.phase, p.done, p.total)));
+        let running = self
+            .ws
+            .duplicates
+            .progress
+            .as_ref()
+            .and_then(|p| p.lock().ok().map(|p| (p.phase, p.done, p.total)));
         // Trashed members (merged, or trashed elsewhere) leave the results.
         if let Some(g) = &self.ws.duplicates.groups {
             let live = logic::live_groups(g, |id| lib.item(id).is_some_and(|i| !i.is_deleted));
@@ -308,7 +390,13 @@ impl App {
         let groups = self.ws.duplicates.groups.clone();
         // Selection and arrow keys walk the members in page order.
         let mut seen = HashSet::new();
-        self.ws.order = groups.iter().flatten().flat_map(|g| g.ids.iter()).filter(|id| seen.insert(id.as_str())).cloned().collect();
+        self.ws.order = groups
+            .iter()
+            .flatten()
+            .flat_map(|g| g.ids.iter())
+            .filter(|id| seen.insert(id.as_str()))
+            .cloned()
+            .collect();
 
         let area = ui.max_rect();
         let mut rescan = false;
@@ -487,12 +575,18 @@ impl App {
     fn scan_controls(&mut self, ui: &mut Ui, lib: &Library, has_results: bool, rescan: &mut bool) {
         let d = &mut self.ws.duplicates;
         let before = (d.method, d.range);
-        ui.selectable_value(&mut d.method, Method::Same, tr("Identical Files")).on_hover_text(tr("Files with exactly the same bytes"));
-        ui.selectable_value(&mut d.method, Method::Similar, tr("Similar Pictures")).on_hover_text(tr("Pictures that look alike, at any size or format"));
+        ui.selectable_value(&mut d.method, Method::Same, tr("Identical Files"))
+            .on_hover_text(tr("Files with exactly the same bytes"));
+        ui.selectable_value(&mut d.method, Method::Similar, tr("Similar Pictures"))
+            .on_hover_text(tr("Pictures that look alike, at any size or format"));
         ui.add_space(6.0);
         let live = lib.items().iter().filter(|i| !i.is_deleted).count();
         let (view, view_n, sel_n) = match &d.came_from {
-            Some((scope, order, selected)) => (scope.title(&lib.metadata.folders), order.len(), selected.len()),
+            Some((scope, order, selected)) => (
+                scope.title(&lib.metadata.folders),
+                order.len(),
+                selected.len(),
+            ),
             None => (String::new(), 0, 0),
         };
         let label = |r: Range| match r {
@@ -500,15 +594,17 @@ impl App {
             Range::View => trf("{view} ({count})", &[("view", &view), ("count", &view_n)]),
             Range::Selected => trf("Selected Items ({count})", &[("count", &sel_n)]),
         };
-        egui::ComboBox::from_id_salt("dup-range").selected_text(label(d.range)).show_ui(ui, |ui| {
-            ui.selectable_value(&mut d.range, Range::All, label(Range::All));
-            if view_n > 0 {
-                ui.selectable_value(&mut d.range, Range::View, label(Range::View));
-            }
-            if sel_n > 1 {
-                ui.selectable_value(&mut d.range, Range::Selected, label(Range::Selected));
-            }
-        });
+        egui::ComboBox::from_id_salt("dup-range")
+            .selected_text(label(d.range))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.range, Range::All, label(Range::All));
+                if view_n > 0 {
+                    ui.selectable_value(&mut d.range, Range::View, label(Range::View));
+                }
+                if sel_n > 1 {
+                    ui.selectable_value(&mut d.range, Range::Selected, label(Range::Selected));
+                }
+            });
         // Changing what to look for starts over, as Eagle's back button does.
         if (d.method, d.range) != before {
             d.groups = None;
@@ -519,11 +615,18 @@ impl App {
             let mut strict = 20 - d.threshold.min(20) as i32;
             let s = ui.add(egui::Slider::new(&mut strict, 0..=20).show_value(false));
             d.threshold = (20 - strict) as u32;
-            if s.on_hover_text(tr("How alike similar pictures must be")).drag_stopped() && has_results {
+            if s.on_hover_text(tr("How alike similar pictures must be"))
+                .drag_stopped()
+                && has_results
+            {
                 *rescan = true;
             }
         }
-        let label = if has_results && d.groups.is_some() { tr("Scan Again") } else { tr("Scan") };
+        let label = if has_results && d.groups.is_some() {
+            tr("Scan Again")
+        } else {
+            tr("Scan")
+        };
         if ui.button(label).clicked() {
             *rescan = true;
         }
@@ -532,7 +635,9 @@ impl App {
     /// Opens the merge review for the ticked groups, with Eagle's starting
     /// values.
     fn open_merge_review(&mut self, lib: &Library) {
-        let Some(groups) = &self.ws.duplicates.groups else { return };
+        let Some(groups) = &self.ws.duplicates.groups else {
+            return;
+        };
         let review: Vec<ReviewGroup> = groups
             .iter()
             .filter(|g| g.picked)
@@ -541,11 +646,19 @@ impl App {
                 let choices = Choices::of(&items);
                 let trash = g.ids.iter().filter(|id| **id != g.keep).cloned().collect();
                 let merge = choices.defaults(&g.keep, trash);
-                ReviewGroup { choices, merge, joined: false }
+                ReviewGroup {
+                    choices,
+                    merge,
+                    joined: false,
+                }
             })
             .collect();
         if !review.is_empty() {
-            self.ws.duplicates.review = Some(Review { groups: review, current: 0, confirming: false });
+            self.ws.duplicates.review = Some(Review {
+                groups: review,
+                current: 0,
+                confirming: false,
+            });
         }
     }
 
@@ -553,17 +666,36 @@ impl App {
     /// note (one of the group's, or every note joined), and which of the
     /// group's folders and tags it keeps.
     fn merge_review(&mut self, ctx: &egui::Context, lib: &Library) {
-        let Some(mut review) = self.ws.duplicates.review.take() else { return };
+        let Some(mut review) = self.ws.duplicates.review.take() else {
+            return;
+        };
         let mut close = false;
         let mut merge = false;
-        let folder_name = |id: &str| logic::find_folder(&lib.metadata.folders, id).map_or_else(|| id.to_string(), |f| f.name.clone());
+        let folder_name = |id: &str| {
+            logic::find_folder(&lib.metadata.folders, id)
+                .map_or_else(|| id.to_string(), |f| f.name.clone())
+        };
         let n_trash: usize = review.groups.iter().map(|g| g.merge.trash.len()).sum();
         let modal = egui::Modal::new(egui::Id::unique("merge-review")).show(ctx, |ui| {
             ui.set_width(640.0);
             if review.confirming {
-                ui.label(RichText::new(tr_n(review.groups.len(), "Merge {n} group?", "Merge {n} groups?")).size(15.0));
+                ui.label(
+                    RichText::new(tr_n(
+                        review.groups.len(),
+                        "Merge {n} group?",
+                        "Merge {n} groups?",
+                    ))
+                    .size(15.0),
+                );
                 ui.add_space(4.0);
-                ui.label(RichText::new(tr_n(n_trash, "{n} file goes to the Trash. ⌘Z undoes the merge.", "{n} files go to the Trash. ⌘Z undoes the merge.")).color(t::p().text_muted));
+                ui.label(
+                    RichText::new(tr_n(
+                        n_trash,
+                        "{n} file goes to the Trash. ⌘Z undoes the merge.",
+                        "{n} files go to the Trash. ⌘Z undoes the merge.",
+                    ))
+                    .color(t::p().text_muted),
+                );
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(tr("Merge")).clicked() {
@@ -580,105 +712,150 @@ impl App {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(150.0);
-                    egui::ScrollArea::vertical().id_salt("merge-groups").max_height(380.0).show(ui, |ui| {
-                        for (n, g) in review.groups.iter().enumerate() {
-                            let name = lib.item(&g.merge.keep).map_or_else(String::new, |i| i.name.clone());
-                            let text = format!("{}\n{}", name, tr_n(g.merge.trash.len() + 1, "{n} file", "{n} files"));
-                            if ui.selectable_label(n == review.current, text).clicked() {
-                                review.current = n;
+                    egui::ScrollArea::vertical()
+                        .id_salt("merge-groups")
+                        .max_height(380.0)
+                        .show(ui, |ui| {
+                            for (n, g) in review.groups.iter().enumerate() {
+                                let name = lib
+                                    .item(&g.merge.keep)
+                                    .map_or_else(String::new, |i| i.name.clone());
+                                let text = format!(
+                                    "{}\n{}",
+                                    name,
+                                    tr_n(g.merge.trash.len() + 1, "{n} file", "{n} files")
+                                );
+                                if ui.selectable_label(n == review.current, text).clicked() {
+                                    review.current = n;
+                                }
                             }
-                        }
-                    });
+                        });
                 });
                 ui.separator();
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt("merge-props").max_height(380.0).show(ui, |ui| {
-                        let g = &mut review.groups[review.current];
-                        if let Some(item) = lib.item(&g.merge.keep) {
-                            let (r, _) = ui.allocate_exact_size(vec2(120.0, 90.0), Sense::hover());
-                            if let Some(j) = job_for(item, lib.root(), Tier::Grid) {
-                                self.ws.frame_jobs.push(j);
+                    egui::ScrollArea::vertical()
+                        .id_salt("merge-props")
+                        .max_height(380.0)
+                        .show(ui, |ui| {
+                            let g = &mut review.groups[review.current];
+                            if let Some(item) = lib.item(&g.merge.keep) {
+                                let (r, _) =
+                                    ui.allocate_exact_size(vec2(120.0, 90.0), Sense::hover());
+                                if let Some(j) = job_for(item, lib.root(), Tier::Grid) {
+                                    self.ws.frame_jobs.push(j);
+                                }
+                                self.draw_image(ui, lib, item, r, false);
                             }
-                            self.draw_image(ui, lib, item, r, false);
-                        }
-                        let section = |ui: &mut Ui, title: &str| {
-                            ui.add_space(6.0);
-                            ui.label(RichText::new(title).color(t::p().text_muted).size(12.0));
-                        };
-                        let empty = |ui: &mut Ui, text: &str| {
-                            ui.label(RichText::new(text).color(t::p().text_muted).italics());
-                        };
-                        section(ui, tr("File Name"));
-                        for name in &g.choices.names {
-                            if ui.radio(g.merge.name.as_ref() == Some(name), name).clicked() {
-                                g.merge.name = Some(name.clone());
-                            }
-                        }
-                        section(ui, tr("Link"));
-                        if g.choices.urls.is_empty() {
-                            empty(ui, tr("No link"));
-                        }
-                        for url in &g.choices.urls {
-                            if ui.radio(g.merge.url == *url, url).clicked() {
-                                g.merge.url = url.clone();
-                            }
-                        }
-                        section(ui, tr("Note"));
-                        if g.choices.notes.is_empty() {
-                            empty(ui, tr("No note"));
-                        }
-                        for note in &g.choices.notes {
-                            let short: String = note.lines().next().unwrap_or("").chars().take(60).collect();
-                            if ui.radio(!g.joined && g.merge.note == *note, short).on_hover_text(note).clicked() {
-                                g.merge.note = note.clone();
-                                g.joined = false;
-                            }
-                        }
-                        if g.choices.merged_note.is_some() && ui.radio(g.joined, tr("Join all notes")).clicked() {
-                            g.joined = true;
-                        }
-                        section(ui, tr("Folders"));
-                        if g.choices.folders.is_empty() {
-                            empty(ui, tr("No folders"));
-                        }
-                        ui.horizontal_wrapped(|ui| {
-                            for f in g.choices.folders.clone() {
-                                let on = g.merge.folders.contains(&f);
-                                if ui.selectable_label(on, folder_name(&f)).clicked() {
-                                    let mut set: HashSet<String> = g.merge.folders.iter().cloned().collect();
-                                    if on {
-                                        set.remove(&f);
-                                    } else {
-                                        set.insert(f);
-                                    }
-                                    g.merge.folders = g.choices.folders.iter().filter(|x| set.contains(*x)).cloned().collect();
+                            let section = |ui: &mut Ui, title: &str| {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(title).color(t::p().text_muted).size(12.0));
+                            };
+                            let empty = |ui: &mut Ui, text: &str| {
+                                ui.label(RichText::new(text).color(t::p().text_muted).italics());
+                            };
+                            section(ui, tr("File Name"));
+                            for name in &g.choices.names {
+                                if ui
+                                    .radio(g.merge.name.as_ref() == Some(name), name)
+                                    .clicked()
+                                {
+                                    g.merge.name = Some(name.clone());
                                 }
                             }
-                        });
-                        section(ui, tr("Tags"));
-                        if g.choices.tags.is_empty() {
-                            empty(ui, tr("No tags"));
-                        }
-                        ui.horizontal_wrapped(|ui| {
-                            for tag in g.choices.tags.clone() {
-                                let on = g.merge.tags.contains(&tag);
-                                if ui.selectable_label(on, &tag).clicked() {
-                                    let mut set: HashSet<String> = g.merge.tags.iter().cloned().collect();
-                                    if on {
-                                        set.remove(&tag);
-                                    } else {
-                                        set.insert(tag);
-                                    }
-                                    g.merge.tags = g.choices.tags.iter().filter(|x| set.contains(*x)).cloned().collect();
+                            section(ui, tr("Link"));
+                            if g.choices.urls.is_empty() {
+                                empty(ui, tr("No link"));
+                            }
+                            for url in &g.choices.urls {
+                                if ui.radio(g.merge.url == *url, url).clicked() {
+                                    g.merge.url = url.clone();
                                 }
                             }
+                            section(ui, tr("Note"));
+                            if g.choices.notes.is_empty() {
+                                empty(ui, tr("No note"));
+                            }
+                            for note in &g.choices.notes {
+                                let short: String =
+                                    note.lines().next().unwrap_or("").chars().take(60).collect();
+                                if ui
+                                    .radio(!g.joined && g.merge.note == *note, short)
+                                    .on_hover_text(note)
+                                    .clicked()
+                                {
+                                    g.merge.note = note.clone();
+                                    g.joined = false;
+                                }
+                            }
+                            if g.choices.merged_note.is_some()
+                                && ui.radio(g.joined, tr("Join all notes")).clicked()
+                            {
+                                g.joined = true;
+                            }
+                            section(ui, tr("Folders"));
+                            if g.choices.folders.is_empty() {
+                                empty(ui, tr("No folders"));
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                for f in g.choices.folders.clone() {
+                                    let on = g.merge.folders.contains(&f);
+                                    if ui.selectable_label(on, folder_name(&f)).clicked() {
+                                        let mut set: HashSet<String> =
+                                            g.merge.folders.iter().cloned().collect();
+                                        if on {
+                                            set.remove(&f);
+                                        } else {
+                                            set.insert(f);
+                                        }
+                                        g.merge.folders = g
+                                            .choices
+                                            .folders
+                                            .iter()
+                                            .filter(|x| set.contains(*x))
+                                            .cloned()
+                                            .collect();
+                                    }
+                                }
+                            });
+                            section(ui, tr("Tags"));
+                            if g.choices.tags.is_empty() {
+                                empty(ui, tr("No tags"));
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                for tag in g.choices.tags.clone() {
+                                    let on = g.merge.tags.contains(&tag);
+                                    if ui.selectable_label(on, &tag).clicked() {
+                                        let mut set: HashSet<String> =
+                                            g.merge.tags.iter().cloned().collect();
+                                        if on {
+                                            set.remove(&tag);
+                                        } else {
+                                            set.insert(tag);
+                                        }
+                                        g.merge.tags = g
+                                            .choices
+                                            .tags
+                                            .iter()
+                                            .filter(|x| set.contains(*x))
+                                            .cloned()
+                                            .collect();
+                                    }
+                                }
+                            });
                         });
-                    });
                 });
             });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tr_nf(review.groups.len(), "{n} group · {files} go to the Trash", "{n} groups · {files} go to the Trash", &[("files", &tr_n(n_trash, "{n} file", "{n} files"))])).color(t::p().text_muted));
+                ui.label(
+                    RichText::new(tr_nf(
+                        review.groups.len(),
+                        "{n} group · {files} go to the Trash",
+                        "{n} groups · {files} go to the Trash",
+                        &[("files", &tr_n(n_trash, "{n} file", "{n} files"))],
+                    ))
+                    .color(t::p().text_muted),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(tr("Merge…")).clicked() {
                         review.confirming = true;
@@ -714,13 +891,23 @@ impl App {
 
     /// What the last merge did, with the choice to go on or start over.
     fn merge_summary(&mut self, ctx: &egui::Context) {
-        let Some(report) = self.ws.duplicates.report else { return };
+        let Some(report) = self.ws.duplicates.report else {
+            return;
+        };
         let mut done = None;
         let modal = egui::Modal::new(egui::Id::unique("merge-summary")).show(ctx, |ui| {
             ui.set_width(320.0);
             ui.label(RichText::new(tr("Merged")).size(15.0));
             ui.add_space(4.0);
-            ui.label(RichText::new(tr_nf(report.trashed, "{n} file moved to the Trash, saving {size}.", "{n} files moved to the Trash, saving {size}.", &[("size", &logic::format_size(report.bytes))])).color(t::p().text_muted));
+            ui.label(
+                RichText::new(tr_nf(
+                    report.trashed,
+                    "{n} file moved to the Trash, saving {size}.",
+                    "{n} files moved to the Trash, saving {size}.",
+                    &[("size", &logic::format_size(report.bytes))],
+                ))
+                .color(t::p().text_muted),
+            );
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(tr("Keep Merging")).clicked() {
@@ -753,7 +940,11 @@ mod tests {
         DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| {
             let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
             if stripes {
-                if (x / 16 + y / 24) % 2 == 0 { Rgb([20, 20, 20]) } else { Rgb([230, 240, 250]) }
+                if (x / 16 + y / 24) % 2 == 0 {
+                    Rgb([20, 20, 20])
+                } else {
+                    Rgb([230, 240, 250])
+                }
             } else if ((fx - 0.3).powi(2) + (fy - 0.4).powi(2)).sqrt() < 0.2 {
                 Rgb([240, 200, 40])
             } else {
@@ -766,7 +957,10 @@ mod tests {
     fn scan_groups_copies_and_reports_progress() {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::create(tmp.path().join("D.library")).unwrap();
-        let opts = ImportOptions { palette: false, ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
         let mut import = |name: &str, img: DynamicImage| {
             let p = tmp.path().join(name);
             img.save(&p).unwrap();
@@ -780,13 +974,29 @@ mod tests {
         let progress = Mutex::new(Progress::default());
         let ctx = egui::Context::default();
 
-        let same = scan(lib.clone(), Method::Same, None, THRESHOLD, &cache, &progress, &ctx);
+        let same = scan(
+            lib.clone(),
+            Method::Same,
+            None,
+            THRESHOLD,
+            &cache,
+            &progress,
+            &ctx,
+        );
         assert_eq!(same.len(), 1, "{same:?}");
         assert!(same[0].exact && same[0].picked);
         assert_eq!(same[0].ids, [a.clone(), b.clone()]);
         assert_eq!(same[0].keep, a);
 
-        let similar = scan(lib.clone(), Method::Similar, None, THRESHOLD, &cache, &progress, &ctx);
+        let similar = scan(
+            lib.clone(),
+            Method::Similar,
+            None,
+            THRESHOLD,
+            &cache,
+            &progress,
+            &ctx,
+        );
         assert_eq!(similar.len(), 1, "{similar:?}");
         assert!(!similar[0].exact);
         // The biggest picture comes first and is kept, though c came first.
@@ -799,16 +1009,43 @@ mod tests {
         // Every item was hashed once and kept in memory for the next scan.
         let cached = cache.lock().unwrap().clone();
         assert!(cached.entries.values().all(|e| e.perceptual.is_some()));
-        let again = scan(lib.clone(), Method::Similar, None, THRESHOLD, &cache, &progress, &ctx);
+        let again = scan(
+            lib.clone(),
+            Method::Similar,
+            None,
+            THRESHOLD,
+            &cache,
+            &progress,
+            &ctx,
+        );
         assert_eq!(again, similar);
         assert_eq!(*cache.lock().unwrap(), cached);
 
         // A narrower range only groups its own items.
         let only: HashSet<String> = [c.clone(), b.clone(), d.clone()].into_iter().collect();
-        let some = scan(lib.clone(), Method::Similar, Some(&only), THRESHOLD, &cache, &progress, &ctx);
+        let some = scan(
+            lib.clone(),
+            Method::Similar,
+            Some(&only),
+            THRESHOLD,
+            &cache,
+            &progress,
+            &ctx,
+        );
         assert_eq!(some.len(), 1);
         assert_eq!(some[0].ids, [b.clone(), c.clone()]);
-        assert!(scan(lib.clone(), Method::Same, Some(&only), THRESHOLD, &cache, &progress, &ctx).is_empty());
+        assert!(
+            scan(
+                lib.clone(),
+                Method::Same,
+                Some(&only),
+                THRESHOLD,
+                &cache,
+                &progress,
+                &ctx
+            )
+            .is_empty()
+        );
         assert_eq!(saving(&some, &lib), (2, lib.item(&c).unwrap().size));
     }
 

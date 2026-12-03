@@ -85,9 +85,11 @@ fn percent(fraction: f32) -> f64 {
 mod imp {
     use std::cell::RefCell;
 
-    use objc2::rc::Retained;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSApplication, NSImageView, NSProgressIndicator, NSProgressIndicatorStyle, NSView};
+    use objc2::rc::Retained;
+    use objc2_app_kit::{
+        NSApplication, NSImageView, NSProgressIndicator, NSProgressIndicatorStyle, NSView,
+    };
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     struct Tile {
@@ -100,7 +102,9 @@ mod imp {
     }
 
     pub(super) fn set(progress: Option<Option<f32>>) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let dock = NSApplication::sharedApplication(mtm).dockTile();
         TILE.with(|cell| {
             let mut tile = cell.borrow_mut();
@@ -116,8 +120,15 @@ mod imp {
                 let size = dock.size();
                 let frame = NSRect::new(NSPoint::new(0.0, 0.0), size);
                 let icon = NSImageView::initWithFrame(mtm.alloc(), frame);
-                icon.setImage(NSApplication::sharedApplication(mtm).applicationIconImage().as_deref());
-                let bar_frame = NSRect::new(NSPoint::new(size.width * 0.08, size.height * 0.06), NSSize::new(size.width * 0.84, size.height * 0.1));
+                icon.setImage(
+                    NSApplication::sharedApplication(mtm)
+                        .applicationIconImage()
+                        .as_deref(),
+                );
+                let bar_frame = NSRect::new(
+                    NSPoint::new(size.width * 0.08, size.height * 0.06),
+                    NSSize::new(size.width * 0.84, size.height * 0.1),
+                );
                 let bar = NSProgressIndicator::initWithFrame(mtm.alloc(), bar_frame);
                 bar.setStyle(NSProgressIndicatorStyle::Bar);
                 bar.setIndeterminate(false);

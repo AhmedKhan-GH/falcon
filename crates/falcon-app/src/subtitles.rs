@@ -15,7 +15,11 @@ pub struct Cue {
 /// The subtitle files Eagle loads for a video: `<name>.vtt` and
 /// `<name>.srt` beside the original in its `.info` folder, in that order.
 pub fn sidecars(original: &Path) -> Vec<PathBuf> {
-    ["vtt", "srt"].iter().map(|ext| original.with_extension(ext)).filter(|p| p.is_file()).collect()
+    ["vtt", "srt"]
+        .iter()
+        .map(|ext| original.with_extension(ext))
+        .filter(|p| p.is_file())
+        .collect()
 }
 
 /// Reads a subtitle file; `None` if it can't be read or holds no cues.
@@ -30,12 +34,17 @@ pub fn load(path: &Path) -> Option<Vec<Cue>> {
 /// Blocks without a timing line (numbers on their own, `WEBVTT`, `NOTE`,
 /// `STYLE`, `REGION`) are skipped, as are cues with bad times.
 pub fn parse(text: &str) -> Vec<Cue> {
-    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    let text = text
+        .trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
     let mut cues = Vec::new();
     for block in text.split("\n\n") {
         let mut lines = block.lines().skip_while(|l| !l.contains("-->"));
         let Some(timing) = lines.next() else { continue };
-        let Some((start, end)) = timing_line(timing) else { continue };
+        let Some((start, end)) = timing_line(timing) else {
+            continue;
+        };
         let body: Vec<String> = lines.map(strip_tags).collect();
         let text = body.join("\n").trim().to_string();
         if !text.is_empty() && end > start {
@@ -60,7 +69,11 @@ pub fn timestamp(s: &str) -> Option<f64> {
     let s = s.replace(',', ".");
     let parts: Vec<&str> = s.split(':').collect();
     let (h, m, sec) = match parts.as_slice() {
-        [h, m, sec] => (h.parse::<f64>().ok()?, m.parse::<f64>().ok()?, sec.parse::<f64>().ok()?),
+        [h, m, sec] => (
+            h.parse::<f64>().ok()?,
+            m.parse::<f64>().ok()?,
+            sec.parse::<f64>().ok()?,
+        ),
         [m, sec] => (0.0, m.parse::<f64>().ok()?, sec.parse::<f64>().ok()?),
         _ => return None,
     };
@@ -95,12 +108,20 @@ fn strip_tags(line: &str) -> String {
             _ => out.push(c),
         }
     }
-    out.replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", "\u{a0}").replace("&amp;", "&")
+    out.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", "\u{a0}")
+        .replace("&amp;", "&")
 }
 
 /// The text of every cue showing at `t`, joined by line breaks, if any.
 pub fn showing(cues: &[Cue], t: f64) -> Option<String> {
-    let on: Vec<&str> = cues.iter().take_while(|c| c.start <= t).filter(|c| t < c.end).map(|c| c.text.as_str()).collect();
+    let on: Vec<&str> = cues
+        .iter()
+        .take_while(|c| c.start <= t)
+        .filter(|c| t < c.end)
+        .map(|c| c.text.as_str())
+        .collect();
     (!on.is_empty()).then(|| on.join("\n"))
 }
 
@@ -113,7 +134,11 @@ mod tests {
         assert_eq!(timestamp("00:01:02,500"), Some(62.5));
         assert_eq!(timestamp("01:00:00.000"), Some(3600.0));
         assert_eq!(timestamp("01:02.250"), Some(62.25));
-        assert_eq!(timestamp("100:00:01.000"), Some(360_001.0), "hours may run past 99");
+        assert_eq!(
+            timestamp("100:00:01.000"),
+            Some(360_001.0),
+            "hours may run past 99"
+        );
         assert_eq!(timestamp("00:61:00.000"), None);
         assert_eq!(timestamp("abc"), None);
         assert_eq!(timestamp("12"), None);
@@ -124,7 +149,14 @@ mod tests {
         let srt = "\u{feff}1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i> there\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n{\\an8}Two\r\nlines &amp; more\r\n\r\n3\r\n00:00:05,000 --> 00:00:04,000\r\nbackwards\r\n";
         let cues = parse(srt);
         assert_eq!(cues.len(), 2, "a cue ending before it starts is dropped");
-        assert_eq!(cues[0], Cue { start: 1.0, end: 2.5, text: "Hello there".into() });
+        assert_eq!(
+            cues[0],
+            Cue {
+                start: 1.0,
+                end: 2.5,
+                text: "Hello there".into()
+            }
+        );
         assert_eq!(cues[1].text, "Two\nlines & more");
     }
 
@@ -134,16 +166,33 @@ mod tests {
         let cues = parse(vtt);
         assert_eq!(cues.len(), 2);
         assert_eq!(cues[0].text, "first", "cues come out in time order");
-        assert_eq!(cues[1], Cue { start: 1.0, end: 2.0, text: "Hi you".into() });
+        assert_eq!(
+            cues[1],
+            Cue {
+                start: 1.0,
+                end: 2.0,
+                text: "Hi you".into()
+            }
+        );
     }
 
     #[test]
     fn what_shows_when() {
-        let cues = parse("00:01.000 --> 00:03.000\nA\n\n00:02.000 --> 00:04.000\nB\n\n00:10.000 --> 00:11.000\nC\n");
+        let cues = parse(
+            "00:01.000 --> 00:03.000\nA\n\n00:02.000 --> 00:04.000\nB\n\n00:10.000 --> 00:11.000\nC\n",
+        );
         assert_eq!(showing(&cues, 0.5), None);
         assert_eq!(showing(&cues, 1.0).as_deref(), Some("A"));
-        assert_eq!(showing(&cues, 2.5).as_deref(), Some("A\nB"), "overlapping cues stack");
-        assert_eq!(showing(&cues, 3.0).as_deref(), Some("B"), "a cue ends at its end time");
+        assert_eq!(
+            showing(&cues, 2.5).as_deref(),
+            Some("A\nB"),
+            "overlapping cues stack"
+        );
+        assert_eq!(
+            showing(&cues, 3.0).as_deref(),
+            Some("B"),
+            "a cue ends at its end time"
+        );
         assert_eq!(showing(&cues, 10.5).as_deref(), Some("C"));
         assert_eq!(showing(&cues, 11.0), None);
         assert!(parse("").is_empty());
@@ -156,10 +205,18 @@ mod tests {
         let video = dir.path().join("Clip.mp4");
         std::fs::write(&video, b"").unwrap();
         assert!(sidecars(&video).is_empty());
-        std::fs::write(dir.path().join("Clip.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi\n").unwrap();
+        std::fs::write(
+            dir.path().join("Clip.srt"),
+            "1\n00:00:01,000 --> 00:00:02,000\nHi\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("Clip.vtt"), "WEBVTT\n").unwrap();
         let found = sidecars(&video);
-        assert_eq!(found, vec![dir.path().join("Clip.vtt"), dir.path().join("Clip.srt")], "vtt first, as Eagle adds it first");
+        assert_eq!(
+            found,
+            vec![dir.path().join("Clip.vtt"), dir.path().join("Clip.srt")],
+            "vtt first, as Eagle adds it first"
+        );
         assert_eq!(load(&found[0]), None, "an empty file gives no cues");
         assert_eq!(load(&found[1]).map(|c| c.len()), Some(1));
     }

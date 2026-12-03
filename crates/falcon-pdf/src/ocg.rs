@@ -69,7 +69,11 @@ impl Patcher {
         options.filter = Some(keep);
         let doc = lopdf::Document::load_mem_with_options(bytes, options).map_err(pdf_err)?;
 
-        let root = doc.trailer.get(b"Root").and_then(Object::as_reference).map_err(pdf_err)?;
+        let root = doc
+            .trailer
+            .get(b"Root")
+            .and_then(Object::as_reference)
+            .map_err(pdf_err)?;
         let root_dict = doc.get_dictionary(root).map_err(pdf_err)?;
         let (object, source, catalog) = match root_dict.get(b"OCProperties").map_err(pdf_err)? {
             Object::Reference(id) => (*id, doc.get_dictionary(*id).map_err(pdf_err)?, None),
@@ -78,7 +82,13 @@ impl Patcher {
         };
         let ocgs = source.get(b"OCGs").map_err(pdf_err)?;
         let (_, list) = doc.dereference(ocgs).map_err(pdf_err)?;
-        let groups = list.as_array().map_err(pdf_err)?.iter().map(Object::as_reference).collect::<lopdf::Result<Vec<_>>>().map_err(pdf_err)?;
+        let groups = list
+            .as_array()
+            .map_err(pdf_err)?
+            .iter()
+            .map(Object::as_reference)
+            .collect::<lopdf::Result<Vec<_>>>()
+            .map_err(pdf_err)?;
         let intent = source
             .get(b"D")
             .and_then(|d| doc.dereference(d))
@@ -91,8 +101,14 @@ impl Patcher {
         properties.set("OCGs", ocgs.clone());
 
         let encrypted = doc.encryption_state.is_some() || doc.trailer.has(b"Encrypt");
-        if encrypted && catalog.as_ref().is_some_and(|c| c.iter().any(|(k, v)| k != b"OCProperties" && has_string(v))) {
-            return Err(err("the PDF's encryption keeps its layers from being switched"));
+        if encrypted
+            && catalog
+                .as_ref()
+                .is_some_and(|c| c.iter().any(|(k, v)| k != b"OCProperties" && has_string(v)))
+        {
+            return Err(err(
+                "the PDF's encryption keeps its layers from being switched",
+            ));
         }
 
         let mut trailer = Dictionary::new();
@@ -103,13 +119,34 @@ impl Patcher {
             }
         }
         // lopdf takes /Encrypt out of its trailer when it decrypts.
-        let encrypt = doc.encryption_state.as_ref().and_then(|s| s.encrypt_object_id()).map(Object::Reference).or_else(|| doc.trailer.get(b"Encrypt").ok().cloned());
+        let encrypt = doc
+            .encryption_state
+            .as_ref()
+            .and_then(|s| s.encrypt_object_id())
+            .map(Object::Reference)
+            .or_else(|| doc.trailer.get(b"Encrypt").ok().cloned());
         if let Some(e) = encrypt {
             trailer.set("Encrypt", e);
         }
-        let stated = doc.trailer.get(b"Size").and_then(Object::as_i64).unwrap_or(0).max(0) as u32;
+        let stated = doc
+            .trailer
+            .get(b"Size")
+            .and_then(Object::as_i64)
+            .unwrap_or(0)
+            .max(0) as u32;
         let size = stated.max(doc.max_id + 1).max(object.0 + 1);
-        Ok(Patcher { groups, object, properties, intent, catalog, trailer, size, prev, xref_stream, header })
+        Ok(Patcher {
+            groups,
+            object,
+            properties,
+            intent,
+            catalog,
+            trailer,
+            size,
+            prev,
+            xref_stream,
+            header,
+        })
     }
 
     /// How many groups the file has.
@@ -121,7 +158,16 @@ impl Patcher {
     /// the groups `visible` marks. An automatic state (`/AS`) would override
     /// the choice, so the new configuration has none.
     pub fn update(&self, visible: &[bool], file_len: usize) -> Vec<u8> {
-        let list = |on: bool| Object::Array(self.groups.iter().zip(visible).filter(|&(_, &v)| v == on).map(|(g, _)| Object::Reference(*g)).collect());
+        let list = |on: bool| {
+            Object::Array(
+                self.groups
+                    .iter()
+                    .zip(visible)
+                    .filter(|&(_, &v)| v == on)
+                    .map(|(g, _)| Object::Reference(*g))
+                    .collect(),
+            )
+        };
         let mut config = Dictionary::new();
         config.set("BaseState", Object::Name(b"ON".to_vec()));
         config.set("ON", list(true));
@@ -157,7 +203,15 @@ impl Patcher {
             trailer.set("Type", Object::Name(b"XRef".to_vec()));
             trailer.set("Size", Object::Integer(i64::from(own) + 1));
             trailer.set("W", Object::Array(vec![1.into(), 8.into(), 2.into()]));
-            trailer.set("Index", Object::Array(vec![i64::from(n).into(), 1.into(), i64::from(own).into(), 1.into()]));
+            trailer.set(
+                "Index",
+                Object::Array(vec![
+                    i64::from(n).into(),
+                    1.into(),
+                    i64::from(own).into(),
+                    1.into(),
+                ]),
+            );
             let mut entries = Vec::new();
             for (offset, g) in [(at, generation), (xref, 0)] {
                 entries.push(1u8);
@@ -173,7 +227,9 @@ impl Patcher {
         } else {
             trailer.set("Size", Object::Integer(i64::from(self.size)));
             // Each table entry is exactly 20 bytes, line end included.
-            out.extend_from_slice(format!("xref\n{n} 1\n{at:010} {generation:05} n \ntrailer\n").as_bytes());
+            out.extend_from_slice(
+                format!("xref\n{n} 1\n{at:010} {generation:05} n \ntrailer\n").as_bytes(),
+            );
             write(&mut out, &Object::Dictionary(trailer));
             out.push(b'\n');
         }
@@ -244,13 +300,35 @@ fn has_string(object: &Object) -> bool {
 /// counts them, whether it is a stream, and the bytes before the header.
 fn last_section(bytes: &[u8]) -> Result<(u64, bool, u64)> {
     let bad = || err("the PDF's cross-reference table can't be read");
-    let header = bytes.windows(5).take(1024).position(|w| w == b"%PDF-").unwrap_or(0);
-    let keyword = bytes.windows(9).rposition(|w| w == b"startxref").ok_or_else(bad)?;
-    let digits: Vec<u8> = bytes[keyword + 9..].iter().copied().skip_while(u8::is_ascii_whitespace).take_while(u8::is_ascii_digit).collect();
-    let prev: u64 = std::str::from_utf8(&digits).ok().and_then(|s| s.parse().ok()).ok_or_else(bad)?;
-    let start = usize::try_from(prev).ok().and_then(|p| p.checked_add(header)).filter(|&s| s < bytes.len()).ok_or_else(bad)?;
+    let header = bytes
+        .windows(5)
+        .take(1024)
+        .position(|w| w == b"%PDF-")
+        .unwrap_or(0);
+    let keyword = bytes
+        .windows(9)
+        .rposition(|w| w == b"startxref")
+        .ok_or_else(bad)?;
+    let digits: Vec<u8> = bytes[keyword + 9..]
+        .iter()
+        .copied()
+        .skip_while(u8::is_ascii_whitespace)
+        .take_while(u8::is_ascii_digit)
+        .collect();
+    let prev: u64 = std::str::from_utf8(&digits)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(bad)?;
+    let start = usize::try_from(prev)
+        .ok()
+        .and_then(|p| p.checked_add(header))
+        .filter(|&s| s < bytes.len())
+        .ok_or_else(bad)?;
     let section = &bytes[start..];
-    let skip = section.iter().take_while(|b| b.is_ascii_whitespace()).count();
+    let skip = section
+        .iter()
+        .take_while(|b| b.is_ascii_whitespace())
+        .count();
     let section = &section[skip..];
     if section.starts_with(b"xref") {
         Ok((prev, false, header as u64))

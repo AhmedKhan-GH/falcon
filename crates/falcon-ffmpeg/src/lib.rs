@@ -79,7 +79,9 @@ pub fn available() -> bool {
 /// File extensions macOS can't play that falcon hands to FFmpeg first:
 /// Eagle's video formats outside mp4, mov and m4v (and the 360, afx, vap
 /// and eva camera formats, which go to macOS first).
-pub const EXTENSIONS: [&str; 11] = ["mkv", "webm", "avi", "wmv", "flv", "f4v", "ts", "mts", "m2ts", "mpg", "3gp"];
+pub const EXTENSIONS: [&str; 11] = [
+    "mkv", "webm", "avi", "wmv", "flv", "f4v", "ts", "mts", "m2ts", "mpg", "3gp",
+];
 
 /// Whether files with extension `ext` (any case) go to FFmpeg first.
 pub fn handles(ext: &str) -> bool {

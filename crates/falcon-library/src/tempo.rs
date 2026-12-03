@@ -9,7 +9,6 @@
 
 use std::path::Path;
 
-
 use crate::media;
 
 /// The tempo range searched, in beats per minute.
@@ -60,8 +59,14 @@ fn mono(path: &Path, ext: &str, seconds: Option<f64>) -> Option<(Vec<f32>, u32)>
     let max = seconds.map_or(usize::MAX, |s| (s * f64::from(rate)) as usize);
     let mut out = Vec::new();
     while out.len() < max {
-        let Some(block) = source.next_block() else { break };
-        out.extend(block.frames().map(|f| f.iter().sum::<f32>() / f.len() as f32));
+        let Some(block) = source.next_block() else {
+            break;
+        };
+        out.extend(
+            block
+                .frames()
+                .map(|f| f.iter().sum::<f32>() / f.len() as f32),
+        );
     }
     out.truncate(max);
     Some((out, rate))
@@ -82,7 +87,9 @@ pub fn estimate(samples: &[f32], rate: u32) -> Option<f64> {
         return None;
     }
     let max_lag = max_lag.min(onset.len() - 1);
-    let ac: Vec<f64> = (0..=max_lag).map(|lag| onset.iter().zip(&onset[lag..]).map(|(a, b)| a * b).sum()).collect();
+    let ac: Vec<f64> = (0..=max_lag)
+        .map(|lag| onset.iter().zip(&onset[lag..]).map(|(a, b)| a * b).sum())
+        .collect();
     if ac[0] <= 0.0 {
         return None;
     }
@@ -90,8 +97,18 @@ pub fn estimate(samples: &[f32], rate: u32) -> Option<f64> {
     let at = |lag: f64| -> Option<f64> {
         let i = lag.floor() as usize;
         let t = lag - lag.floor();
-        let (p0, p1, p2, p3) = (*ac.get(i.checked_sub(1)?)?, *ac.get(i)?, *ac.get(i + 1)?, *ac.get(i + 2)?);
-        Some(p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0))))
+        let (p0, p1, p2, p3) = (
+            *ac.get(i.checked_sub(1)?)?,
+            *ac.get(i)?,
+            *ac.get(i + 1)?,
+            *ac.get(i + 2)?,
+        );
+        Some(
+            p1 + 0.5
+                * t
+                * (p2 - p0
+                    + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0))),
+        )
     };
     let mut best: Option<(f64, f64)> = None;
     let steps = ((MAX_BPM - MIN_BPM) / STEP).round() as usize;
@@ -121,7 +138,9 @@ fn onset_envelope(samples: &[f32], hop: usize) -> Vec<f64> {
     let level: Vec<f64> = (0..frames)
         .map(|i| {
             let w = &samples[i * hop..((i + 2) * hop).min(samples.len())];
-            let rms = (w.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / w.len() as f64).sqrt();
+            let rms = (w.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>()
+                / w.len() as f64)
+                .sqrt();
             (1.0 + 1000.0 * rms).ln()
         })
         .collect();
@@ -146,7 +165,11 @@ fn prior(bpm: f64) -> f64 {
 
 /// `bpm` as Eagle's JSON holds it: a whole tempo without a fraction.
 pub fn json_value(bpm: f64) -> serde_json::Value {
-    if bpm.fract() == 0.0 { serde_json::json!(bpm as i64) } else { serde_json::json!(bpm) }
+    if bpm.fract() == 0.0 {
+        serde_json::json!(bpm as i64)
+    } else {
+        serde_json::json!(bpm)
+    }
 }
 
 #[cfg(test)]
@@ -161,12 +184,18 @@ mod tests {
                 return 0.0;
             }
             let since = t % beat;
-            if since < 0.004 { 0.8 * (since * 1500.0 * std::f64::consts::TAU).sin() * (1.0 - since / 0.004) } else { 0.0 }
+            if since < 0.004 {
+                0.8 * (since * 1500.0 * std::f64::consts::TAU).sin() * (1.0 - since / 0.004)
+            } else {
+                0.0
+            }
         }
     }
 
     fn samples(rate: u32, secs: f64, f: impl Fn(f64) -> f64) -> Vec<f32> {
-        (0..(f64::from(rate) * secs) as usize).map(|i| f(i as f64 / f64::from(rate)) as f32).collect()
+        (0..(f64::from(rate) * secs) as usize)
+            .map(|i| f(i as f64 / f64::from(rate)) as f32)
+            .collect()
     }
 
     #[test]
@@ -180,11 +209,16 @@ mod tests {
     #[test]
     fn silence_and_short_clips_have_no_tempo() {
         assert_eq!(estimate(&vec![0.0; 22050 * 10], 22050), None);
-        assert_eq!(estimate(&samples(22050, 1.0, clicks(120.0, 1.0)), 22050), None);
+        assert_eq!(
+            estimate(&samples(22050, 1.0, clicks(120.0, 1.0)), 22050),
+            None
+        );
         assert_eq!(estimate(&[], 44100), None);
         assert_eq!(estimate(&[0.5; 100], 0), None);
         // A steady tone and a hiss have no beat either.
-        let tone = samples(22050, 10.0, |t| 0.5 * (t * 440.0 * std::f64::consts::TAU).sin());
+        let tone = samples(22050, 10.0, |t| {
+            0.5 * (t * 440.0 * std::f64::consts::TAU).sin()
+        });
         assert_eq!(estimate(&tone, 22050), None);
         let mut rng = fastrand::Rng::with_seed(1);
         let hiss: Vec<f32> = (0..22050 * 10).map(|_| rng.f32() - 0.5).collect();
@@ -199,9 +233,20 @@ mod tests {
             .map(|i| {
                 let t = i as f64 / 22050.0;
                 let (b, e) = (t % 0.5, t % 0.25);
-                let kick = if b < 0.08 { (b * 60.0 * std::f64::consts::TAU).sin() * (1.0 - b / 0.08) } else { 0.0 };
-                let hat = if e < 0.02 { (rng.f64() - 0.5) * 0.4 * (1.0 - e / 0.02) } else { 0.0 };
-                (0.8 * kick + hat + (rng.f64() - 0.5) * 0.1 + 0.2 * (t * 220.0 * std::f64::consts::TAU).sin()) as f32
+                let kick = if b < 0.08 {
+                    (b * 60.0 * std::f64::consts::TAU).sin() * (1.0 - b / 0.08)
+                } else {
+                    0.0
+                };
+                let hat = if e < 0.02 {
+                    (rng.f64() - 0.5) * 0.4 * (1.0 - e / 0.02)
+                } else {
+                    0.0
+                };
+                (0.8 * kick
+                    + hat
+                    + (rng.f64() - 0.5) * 0.1
+                    + 0.2 * (t * 220.0 * std::f64::consts::TAU).sin()) as f32
             })
             .collect();
         let got = estimate(&mix, 22050).unwrap();

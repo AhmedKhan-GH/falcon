@@ -7,7 +7,9 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui::{self, Align2, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, Ui, vec2};
+use eframe::egui::{
+    self, Align2, Color32, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, Ui, vec2,
+};
 use falcon_pdf::{Bitmap, Document};
 
 use super::kind::{key_scale, render_key, step_page};
@@ -25,7 +27,11 @@ struct Req {
 enum Reply {
     Opened(Vec<(f64, f64)>),
     Failed,
-    Page { page: usize, key: i32, bitmap: Option<Bitmap> },
+    Page {
+        page: usize,
+        key: i32,
+        bitmap: Option<Bitmap>,
+    },
 }
 
 fn work(path: PathBuf, rx: Receiver<Req>, tx: Sender<Reply>, ctx: egui::Context, max_side: usize) {
@@ -55,8 +61,14 @@ fn work(path: PathBuf, rx: Receiver<Req>, tx: Sender<Reply>, ctx: egui::Context,
             req = next;
         }
         let size = sizes.get(req.page).copied().unwrap_or((612.0, 792.0));
-        let bitmap = doc.render(req.page, key_scale(req.key, size), max_side).ok();
-        if !send(Reply::Page { page: req.page, key: req.key, bitmap }) {
+        let bitmap = doc
+            .render(req.page, key_scale(req.key, size), max_side)
+            .ok();
+        if !send(Reply::Page {
+            page: req.page,
+            key: req.key,
+            bitmap,
+        }) {
             return;
         }
     }
@@ -87,11 +99,26 @@ impl PdfPane {
         let (wtx, rx) = channel();
         let max_side = ctx.input(|i| i.max_texture_side).clamp(1024, 8192);
         let ctx = ctx.clone();
-        let spawned = std::thread::Builder::new().name("falcon-preview-pdf".into()).spawn(move || work(path, wrx, wtx, ctx, max_side));
-        PdfPane { tx, rx, sizes: Vec::new(), failed: spawned.is_err(), page: 0, shown: None, asked: None }
+        let spawned = std::thread::Builder::new()
+            .name("falcon-preview-pdf".into())
+            .spawn(move || work(path, wrx, wtx, ctx, max_side));
+        PdfPane {
+            tx,
+            rx,
+            sizes: Vec::new(),
+            failed: spawned.is_err(),
+            page: 0,
+            shown: None,
+            asked: None,
+        }
     }
 
-    fn upload(ctx: &egui::Context, bitmap: &Bitmap, gray: bool, old: Option<TextureHandle>) -> TextureHandle {
+    fn upload(
+        ctx: &egui::Context,
+        bitmap: &Bitmap,
+        gray: bool,
+        old: Option<TextureHandle>,
+    ) -> TextureHandle {
         let mut rgba = bitmap.rgba.clone();
         if gray {
             crate::logic::grayscale_rgba(&mut rgba);
@@ -120,7 +147,13 @@ impl PdfPane {
                         Some(bitmap) if page == self.page => {
                             let old = self.shown.take().map(|s| s.tex);
                             let tex = Self::upload(ctx, &bitmap, gray, old);
-                            self.shown = Some(Shown { page, key, bitmap, tex, gray });
+                            self.shown = Some(Shown {
+                                page,
+                                key,
+                                bitmap,
+                                tex,
+                                gray,
+                            });
                         }
                         Some(_) => {}
                         None => self.failed = true,
@@ -148,7 +181,12 @@ impl PdfPane {
         let step = ctx.input(|i| {
             use egui::Key::{ArrowLeft, ArrowRight, PageDown, PageUp};
             let mut d = 0isize;
-            for (key, by) in [(ArrowLeft, -1), (PageUp, -1), (ArrowRight, 1), (PageDown, 1)] {
+            for (key, by) in [
+                (ArrowLeft, -1),
+                (PageUp, -1),
+                (ArrowRight, 1),
+                (PageDown, 1),
+            ] {
                 if i.key_pressed(key) {
                     d += by;
                 }
@@ -159,12 +197,28 @@ impl PdfPane {
 
         // The stepper along the bottom.
         let bar = Rect::from_min_max(Pos2::new(full.left(), full.bottom() - BAR), full.max);
-        ui.painter().rect_filled(bar, 0.0, Color32::from_black_alpha(90));
+        ui.painter()
+            .rect_filled(bar, 0.0, Color32::from_black_alpha(90));
         let button = |ui: &mut Ui, x: f32, label: &str, enabled: bool| {
-            ui.put(Rect::from_center_size(Pos2::new(x, bar.center().y), vec2(28.0, 22.0)), egui::Button::new(label).small()).clicked() && enabled
+            ui.put(
+                Rect::from_center_size(Pos2::new(x, bar.center().y), vec2(28.0, 22.0)),
+                egui::Button::new(label).small(),
+            )
+            .clicked()
+                && enabled
         };
         let label = format!("{} / {count}", self.page + 1);
-        ui.painter().text(bar.center(), Align2::CENTER_CENTER, label, font(12.0), if gray { Color32::from_gray(200) } else { t::p().text_value });
+        ui.painter().text(
+            bar.center(),
+            Align2::CENTER_CENTER,
+            label,
+            font(12.0),
+            if gray {
+                Color32::from_gray(200)
+            } else {
+                t::p().text_value
+            },
+        );
         prev |= button(ui, bar.center().x - 60.0, "<", self.page > 0);
         next |= button(ui, bar.center().x + 60.0, ">", self.page + 1 < count);
         let delta = step + if prev { -1 } else { 0 } + if next { 1 } else { 0 };
@@ -180,23 +234,46 @@ impl PdfPane {
         // The page, fitted to the room above the stepper.
         let room = Rect::from_min_max(full.min, Pos2::new(full.right(), bar.top())).shrink(8.0);
         let (w, h) = self.sizes[self.page];
-        let fit = (room.width() / w.max(1.0) as f32).min(room.height() / h.max(1.0) as f32).max(0.01);
+        let fit = (room.width() / w.max(1.0) as f32)
+            .min(room.height() / h.max(1.0) as f32)
+            .max(0.01);
         let rect = Rect::from_center_size(room.center(), vec2(w as f32 * fit, h as f32 * fit));
         let key = render_key(fit, ctx.pixels_per_point());
-        let have = self.shown.as_ref().is_some_and(|s| s.page == self.page && s.key == key);
+        let have = self
+            .shown
+            .as_ref()
+            .is_some_and(|s| s.page == self.page && s.key == key);
         if !have && self.asked != Some((self.page, key)) {
             self.asked = Some((self.page, key));
-            if self.tx.send(Req { page: self.page, key }).is_err() {
+            if self
+                .tx
+                .send(Req {
+                    page: self.page,
+                    key,
+                })
+                .is_err()
+            {
                 self.failed = true;
             }
         }
         match &self.shown {
             Some(s) => {
-                ui.painter().image(s.tex.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(
+                    s.tex.id(),
+                    rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
             }
             None => {
                 ui.painter().rect_filled(rect, 0.0, Color32::WHITE);
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr("Rendering…"), font(13.0), Color32::from_gray(120));
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    tr("Rendering…"),
+                    font(13.0),
+                    Color32::from_gray(120),
+                );
             }
         }
         true

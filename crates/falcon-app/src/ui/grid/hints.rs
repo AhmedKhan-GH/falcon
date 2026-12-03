@@ -28,7 +28,10 @@ const RECHECK: f64 = 3.0;
 impl App {
     /// Refreshes the frame's card hints from the open view.
     pub(crate) fn update_card_hints(&mut self, lib: &Library) {
-        self.ws.card_hints.random_sort = matches!(self.own_sort(lib), Some((_, Some((FolderOrder::Random, _)))));
+        self.ws.card_hints.random_sort = matches!(
+            self.own_sort(lib),
+            Some((_, Some((FolderOrder::Random, _))))
+        );
         self.ws.card_hints.pin_scope = match &self.ws.scope {
             Scope::Folder(id) if !self.ws.folders.combined() => Some(id.clone()),
             _ => None,
@@ -37,13 +40,26 @@ impl App {
 
     /// Whether `item` shows the pin badge in this view.
     pub(crate) fn shows_pin(&self, item: &Item) -> bool {
-        crate::logic::pinned_here(item, self.ws.card_hints.pin_scope.as_deref(), self.ws.card_hints.random_sort)
+        crate::logic::pinned_here(
+            item,
+            self.ws.card_hints.pin_scope.as_deref(),
+            self.ws.card_hints.random_sort,
+        )
     }
 
     /// The tooltip for an item whose thumbnail failed to load. The files
     /// are only looked at for failed cards, and not again for a few seconds.
-    pub(crate) fn broken_hint(&mut self, ui: &Ui, lib: &Library, item: &Item) -> Option<&'static str> {
-        if !self.ws.loader.has_failed(&item.id, crate::loader::Tier::Grid) {
+    pub(crate) fn broken_hint(
+        &mut self,
+        ui: &Ui,
+        lib: &Library,
+        item: &Item,
+    ) -> Option<&'static str> {
+        if !self
+            .ws
+            .loader
+            .has_failed(&item.id, crate::loader::Tier::Grid)
+        {
             return None;
         }
         let now = ui.input(|i| i.time);
@@ -54,8 +70,16 @@ impl App {
         }
         let root = lib.root();
         let thumb = item.info_dir(root).join(item.thumbnail_name());
-        let hint = crate::logic::broken_thumb_hint(true, thumb.to_string_lossy().chars().count(), item.original_path(root).is_file(), thumb.is_file());
-        self.ws.card_hints.broken.insert(item.id.clone(), (now, hint));
+        let hint = crate::logic::broken_thumb_hint(
+            true,
+            thumb.to_string_lossy().chars().count(),
+            item.original_path(root).is_file(),
+            thumb.is_file(),
+        );
+        self.ws
+            .card_hints
+            .broken
+            .insert(item.id.clone(), (now, hint));
         hint
     }
 }

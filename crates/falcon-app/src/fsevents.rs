@@ -29,7 +29,14 @@ mod imp {
 
     type CFTypeRef = *const c_void;
     type StreamRef = *mut c_void;
-    type Callback = extern "C" fn(stream: StreamRef, info: *mut c_void, count: usize, paths: *mut c_void, flags: *const u32, ids: *const u64);
+    type Callback = extern "C" fn(
+        stream: StreamRef,
+        info: *mut c_void,
+        count: usize,
+        paths: *mut c_void,
+        flags: *const u32,
+        ids: *const u64,
+    );
 
     #[repr(C)]
     struct Context {
@@ -51,7 +58,15 @@ mod imp {
 
     #[link(name = "CoreServices", kind = "framework")]
     unsafe extern "C" {
-        fn FSEventStreamCreate(alloc: CFTypeRef, callback: Callback, context: *const Context, paths: CFTypeRef, since: u64, latency: f64, flags: u32) -> StreamRef;
+        fn FSEventStreamCreate(
+            alloc: CFTypeRef,
+            callback: Callback,
+            context: *const Context,
+            paths: CFTypeRef,
+            since: u64,
+            latency: f64,
+            flags: u32,
+        ) -> StreamRef;
         fn FSEventStreamSetDispatchQueue(stream: StreamRef, queue: *mut c_void);
         fn FSEventStreamStart(stream: StreamRef) -> u8;
         fn FSEventStreamStop(stream: StreamRef);
@@ -61,8 +76,17 @@ mod imp {
 
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
-        fn CFStringCreateWithCString(alloc: CFTypeRef, s: *const c_char, encoding: u32) -> CFTypeRef;
-        fn CFArrayCreate(alloc: CFTypeRef, values: *const CFTypeRef, count: isize, callbacks: *const c_void) -> CFTypeRef;
+        fn CFStringCreateWithCString(
+            alloc: CFTypeRef,
+            s: *const c_char,
+            encoding: u32,
+        ) -> CFTypeRef;
+        fn CFArrayCreate(
+            alloc: CFTypeRef,
+            values: *const CFTypeRef,
+            count: isize,
+            callbacks: *const c_void,
+        ) -> CFTypeRef;
         fn CFRelease(cf: CFTypeRef);
         static kCFTypeArrayCallBacks: [usize; 5];
     }
@@ -82,7 +106,14 @@ mod imp {
     // release them, which FSEvents allows from any thread.
     unsafe impl Send for Handle {}
 
-    extern "C" fn on_events(_: StreamRef, info: *mut c_void, _: usize, _: *mut c_void, _: *const u32, _: *const u64) {
+    extern "C" fn on_events(
+        _: StreamRef,
+        info: *mut c_void,
+        _: usize,
+        _: *mut c_void,
+        _: *const u32,
+        _: *const u64,
+    ) {
         // SAFETY: `info` is the boxed sender, alive until the stream's
         // release callback frees it, after the last event.
         let tx = unsafe { &*(info as *const Sender<()>) };
@@ -100,7 +131,13 @@ mod imp {
         let label = CString::new("falcon.auto-import.events").ok()?;
         let (tx, rx) = channel();
         let info = Box::into_raw(Box::new(tx)) as *mut c_void;
-        let context = Context { version: 0, info, retain: None, release: Some(release_sender), copy_description: None };
+        let context = Context {
+            version: 0,
+            info,
+            retain: None,
+            release: Some(release_sender),
+            copy_description: None,
+        };
         // SAFETY: plain CoreFoundation and FSEvents calls with valid
         // arguments; every object made here is released on each path out.
         unsafe {
@@ -109,13 +146,26 @@ mod imp {
                 release_sender(info);
                 return None;
             }
-            let paths = CFArrayCreate(std::ptr::null(), &cf_path, 1, kCFTypeArrayCallBacks.as_ptr() as *const c_void);
+            let paths = CFArrayCreate(
+                std::ptr::null(),
+                &cf_path,
+                1,
+                kCFTypeArrayCallBacks.as_ptr() as *const c_void,
+            );
             CFRelease(cf_path);
             if paths.is_null() {
                 release_sender(info);
                 return None;
             }
-            let stream = FSEventStreamCreate(std::ptr::null(), on_events, &context, paths, SINCE_NOW, latency, FLAGS);
+            let stream = FSEventStreamCreate(
+                std::ptr::null(),
+                on_events,
+                &context,
+                paths,
+                SINCE_NOW,
+                latency,
+                FLAGS,
+            );
             CFRelease(paths);
             if stream.is_null() {
                 release_sender(info);

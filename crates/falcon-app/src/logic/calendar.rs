@@ -14,10 +14,17 @@ pub fn format_ymd(date: NaiveDate) -> String {
 
 /// The cells of a month in a Monday-first week: blanks before day 1, then each day.
 pub fn month_grid(year: i32, month: u32) -> Vec<Option<NaiveDate>> {
-    let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else { return Vec::new() };
+    let Some(first) = NaiveDate::from_ymd_opt(year, month, 1) else {
+        return Vec::new();
+    };
     let blanks = first.weekday().num_days_from_monday() as usize;
     let mut cells = vec![None; blanks];
-    cells.extend(first.iter_days().take_while(|d| d.month() == month).map(Some));
+    cells.extend(
+        first
+            .iter_days()
+            .take_while(|d| d.month() == month)
+            .map(Some),
+    );
     cells
 }
 
@@ -76,7 +83,14 @@ mod tests {
 
     #[test]
     fn bad_text_is_rejected() {
-        for bad in ["", "2026-13-01", "2026-02-30", "03/09/2026", "2026-3", "abc"] {
+        for bad in [
+            "",
+            "2026-13-01",
+            "2026-02-30",
+            "03/09/2026",
+            "2026-3",
+            "abc",
+        ] {
             assert_eq!(parse_ymd(bad), None, "{bad}");
         }
     }

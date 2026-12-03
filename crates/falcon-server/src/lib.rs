@@ -31,10 +31,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use base64::Engine;
+use falcon_library::Library;
 use falcon_library::import::ImportOptions;
 use falcon_library::model::{Folder, Item};
 use falcon_library::search::{self, Query};
-use falcon_library::Library;
 use serde_json::{Map, Value, json};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -92,13 +92,19 @@ impl State {
     }
 
     fn preferences(&self) -> Value {
-        self.preferences.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.preferences
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// The folder ids of the library at `root` unlocked this session.
     fn unlocked_in(&self, root: &str) -> HashSet<String> {
         let u = self.unlocked.lock().unwrap_or_else(|p| p.into_inner());
-        u.iter().filter(|(r, _)| r == root).map(|(_, id)| id.clone()).collect()
+        u.iter()
+            .filter(|(r, _)| r == root)
+            .map(|(_, id)| id.clone())
+            .collect()
     }
 }
 
@@ -112,7 +118,9 @@ fn default_preferences() -> Value {
 pub fn serve(lib: Shared, port: u16) -> std::io::Result<()> {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200)).is_ok() {
-        return Err(std::io::Error::other(format!("port {port} is in use (is Eagle running?)")));
+        return Err(std::io::Error::other(format!(
+            "port {port} is in use (is Eagle running?)"
+        )));
     }
     let server = Server::http(("127.0.0.1", port)).map_err(std::io::Error::other)?;
     let state = State::new(&lib);
@@ -150,7 +158,10 @@ impl Handle {
     /// libraries list), newest first. Duplicates are dropped.
     pub fn set_history(&self, paths: Vec<String>) {
         let mut seen = HashSet::new();
-        let paths = paths.into_iter().filter(|p| seen.insert(p.clone())).collect();
+        let paths = paths
+            .into_iter()
+            .filter(|p| seen.insert(p.clone()))
+            .collect();
         *self.state.history.lock().unwrap_or_else(|p| p.into_inner()) = paths;
     }
 
@@ -165,8 +176,14 @@ impl Handle {
     /// (`{"general": {...}, "developer": {...}, ...}`). Values are strings
     /// where Eagle uses strings (`"true"`, `"false"`).
     pub fn set_preferences(&self, preferences: Value) {
-        *self.state.preferences.lock().unwrap_or_else(|p| p.into_inner()) = preferences;
-        self.state.preferences_changed.store(false, Ordering::SeqCst);
+        *self
+            .state
+            .preferences
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = preferences;
+        self.state
+            .preferences_changed
+            .store(false, Ordering::SeqCst);
     }
 
     /// Hands over what answers the `aiSearch/*` routes. Without one they
@@ -179,7 +196,10 @@ impl Handle {
     /// [`Handle::set_preferences`] (`preferences/collect/on` and `off` set
     /// `general.showCollectModal`).
     pub fn take_preferences(&self) -> Option<Value> {
-        self.state.preferences_changed.swap(false, Ordering::SeqCst).then(|| self.state.preferences())
+        self.state
+            .preferences_changed
+            .swap(false, Ordering::SeqCst)
+            .then(|| self.state.preferences())
     }
 }
 
@@ -212,7 +232,9 @@ pub fn start(
         // (Eagle listens on *:41595), which would capture that server's
         // localhost traffic. Skip any port where something already answers.
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-        if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200)).is_ok() {
+        if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200))
+            .is_ok()
+        {
             last = Some(format!("port {port} is in use"));
             continue;
         }
@@ -230,12 +252,20 @@ pub fn start(
                         on_request();
                     }
                 });
-                return Ok(Handle { server, thread: Some(thread), slot, state, port });
+                return Ok(Handle {
+                    server,
+                    thread: Some(thread),
+                    slot,
+                    state,
+                    port,
+                });
             }
             Err(e) => last = Some(e.to_string()),
         }
     }
-    Err(std::io::Error::other(last.unwrap_or_else(|| "no ports given".to_string())))
+    Err(std::io::Error::other(
+        last.unwrap_or_else(|| "no ports given".to_string()),
+    ))
 }
 
 /// A handler outcome before it is wrapped in Eagle's envelope.
@@ -263,7 +293,11 @@ fn handle(lib: &Shared, state: &State, port: u16, mut req: Request) {
     let url = req.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let path = path.trim_end_matches('/').to_string();
-    let path = if path.is_empty() { "/".to_string() } else { path };
+    let path = if path.is_empty() {
+        "/".to_string()
+    } else {
+        path
+    };
     let mut args = parse_query(query);
     let method = req.method().clone();
     if matches!(method, Method::Post | Method::Put) {
@@ -279,12 +313,23 @@ fn handle(lib: &Shared, state: &State, port: u16, mut req: Request) {
 
     // Eagle serves a request whose Host is its own address, or one that
     // carries the Developer token (a POST may also put it in the query).
-    let host = req.headers().iter().find(|h| h.field.equiv("Host")).map(|h| h.value.as_str().to_string());
-    let allowed_hosts = [format!("localhost:{port}"), format!("127.0.0.1:{port}"), format!("0.0.0.0:{port}")];
+    let host = req
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Host"))
+        .map(|h| h.value.as_str().to_string());
+    let allowed_hosts = [
+        format!("localhost:{port}"),
+        format!("127.0.0.1:{port}"),
+        format!("0.0.0.0:{port}"),
+    ];
     let host_ok = host.as_ref().is_some_and(|h| allowed_hosts.contains(h));
     let token = match args.get("token") {
         Some(Value::String(t)) => Some(t.clone()),
-        _ => parse_query(query).get("token").and_then(Value::as_str).map(String::from),
+        _ => parse_query(query)
+            .get("token")
+            .and_then(Value::as_str)
+            .map(String::from),
     };
     if !state.allows(host_ok, token.as_deref()) {
         return send(req, Reply::Unauthorized);
@@ -304,14 +349,25 @@ fn link_redirect(lib: &Library, path: &str, id: Option<&str>) -> Reply {
     let id = id.unwrap_or("");
     let (found, missing) = match path {
         "/item" => (lib.item(id).is_some(), "File does not exist."),
-        "/folder" => (lib.all_folders().iter().any(|f| f.id == id), "Folder does not exist."),
-        _ => (find_smart(&lib.smart_folders(), id), "Smart Folder does not exist."),
+        "/folder" => (
+            lib.all_folders().iter().any(|f| f.id == id),
+            "Folder does not exist.",
+        ),
+        _ => (
+            find_smart(&lib.smart_folders(), id),
+            "Smart Folder does not exist.",
+        ),
     };
-    if found && !id.is_empty() { Reply::Redirect(format!("eagle:/{path}/{id}")) } else { Reply::Missing(missing) }
+    if found && !id.is_empty() {
+        Reply::Redirect(format!("eagle:/{path}/{id}"))
+    } else {
+        Reply::Missing(missing)
+    }
 }
 
 fn find_smart(list: &[falcon_library::smart::SmartFolder], id: &str) -> bool {
-    list.iter().any(|f| f.id == id || find_smart(&f.children, id))
+    list.iter()
+        .any(|f| f.id == id || find_smart(&f.children, id))
 }
 
 /// The interactive API page served at `/api/v2/playground`.
@@ -368,7 +424,9 @@ fn send(req: Request, reply: Reply) {
             return;
         }
         Reply::Page(html) => {
-            let resp = Response::from_string(html).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
+            let resp = Response::from_string(html).with_header(
+                Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),
+            );
             let _ = req.respond(resp);
             return;
         }
@@ -376,9 +434,18 @@ fn send(req: Request, reply: Reply) {
         Reply::Empty => (200, json!({"status": "success"})),
         Reply::Fail(m) => (500, json!({"status": "error", "data": m})),
         Reply::Error(m) => (500, json!({"status": "error", "message": m, "data": {}})),
-        Reply::BadRequest => (400, json!({"status": "error", "code": 400, "message": "Bad Request"})),
-        Reply::NotFound => (404, json!({"status": "error", "code": 404, "message": "method not allowed"})),
-        Reply::WrongMethod => (405, json!({"status": "error", "code": 405, "message": "method not allowed"})),
+        Reply::BadRequest => (
+            400,
+            json!({"status": "error", "code": 400, "message": "Bad Request"}),
+        ),
+        Reply::NotFound => (
+            404,
+            json!({"status": "error", "code": 404, "message": "method not allowed"}),
+        ),
+        Reply::WrongMethod => (
+            405,
+            json!({"status": "error", "code": 405, "message": "method not allowed"}),
+        ),
         Reply::Unauthorized => (
             401,
             json!({"status": "error", "code": 401, "message": "Unauthorized: Access is denied due to invalid token."}),
@@ -395,13 +462,20 @@ fn send(req: Request, reply: Reply) {
 // Argument helpers
 
 fn s<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    args.get(key).and_then(Value::as_str).filter(|v| !v.is_empty())
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
 }
 
 fn strings(args: &Map<String, Value>, key: &str) -> Vec<String> {
     match args.get(key) {
-        Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
-        Some(Value::String(v)) if !v.is_empty() => v.split(',').map(|x| x.trim().to_string()).collect(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect(),
+        Some(Value::String(v)) if !v.is_empty() => {
+            v.split(',').map(|x| x.trim().to_string()).collect()
+        }
         _ => Vec::new(),
     }
 }
@@ -446,8 +520,21 @@ fn folder_json(f: &Folder) -> Value {
 fn folder_json_with(f: &Folder, unlocked: &HashSet<String>) -> Value {
     let mut v = serde_json::to_value(f).unwrap_or(Value::Null);
     if let Value::Object(m) = &mut v {
-        m.insert("children".into(), Value::Array(f.children.iter().map(|c| folder_json_with(c, unlocked)).collect()));
-        for (k, d) in [("extendTags", json!([])), ("icon", json!("")), ("iconColor", json!("")), ("coverId", json!(""))] {
+        m.insert(
+            "children".into(),
+            Value::Array(
+                f.children
+                    .iter()
+                    .map(|c| folder_json_with(c, unlocked))
+                    .collect(),
+            ),
+        );
+        for (k, d) in [
+            ("extendTags", json!([])),
+            ("icon", json!("")),
+            ("iconColor", json!("")),
+            ("coverId", json!("")),
+        ] {
             m.entry(k).or_insert(d);
         }
         let open = f.password.is_empty() || unlocked.contains(&f.id);
@@ -468,18 +555,26 @@ fn tag_objects(lib: &Library) -> Vec<Value> {
     }
     let mut v: Vec<_> = counts.into_iter().collect();
     v.sort_by(|a, b| search::natural_cmp(a.0, b.0));
-    v.into_iter().map(|(name, n)| json!({"name": name, "imageCount": n})).collect()
+    v.into_iter()
+        .map(|(name, n)| json!({"name": name, "imageCount": n}))
+        .collect()
 }
 
 fn library_name(lib: &Library) -> String {
-    lib.root().file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    lib.root()
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn library_info(lib: &Library) -> Value {
     let mut v = serde_json::to_value(&lib.metadata).unwrap_or(json!({}));
     let name = library_name(lib);
     if let Value::Object(m) = &mut v {
-        m.insert("library".into(), json!({"path": lib.root().display().to_string(), "name": name}));
+        m.insert(
+            "library".into(),
+            json!({"path": lib.root().display().to_string(), "name": name}),
+        );
     }
     v
 }
@@ -495,7 +590,13 @@ fn paginate(items: Vec<Value>, args: &Map<String, Value>) -> Value {
 // ---------------------------------------------------------------------------
 // Routing
 
-fn route(lib: &Shared, state: &State, method: &Method, path: &str, args: &Map<String, Value>) -> Reply {
+fn route(
+    lib: &Shared,
+    state: &State,
+    method: &Method,
+    path: &str,
+    args: &Map<String, Value>,
+) -> Reply {
     use Method::{Get, Post};
     let routes: &[(&str, &[Method])] = &[
         ("/", &[Get]),
@@ -621,14 +722,29 @@ fn route(lib: &Shared, state: &State, method: &Method, path: &str, args: &Map<St
             Reply::Data(v)
         }
         "/api/library/history" => Reply::Data(json!(state.history())),
-        "/api/v2/library/history" => Reply::Data(paginate(state.history().into_iter().map(Value::from).collect(), args)),
+        "/api/v2/library/history" => Reply::Data(paginate(
+            state.history().into_iter().map(Value::from).collect(),
+            args,
+        )),
         "/api/folder/list" => {
             let open = state.unlocked_in(&lib.root().display().to_string());
-            Reply::Data(Value::Array(lib.metadata.folders.iter().map(|f| folder_json_with(f, &open)).collect()))
+            Reply::Data(Value::Array(
+                lib.metadata
+                    .folders
+                    .iter()
+                    .map(|f| folder_json_with(f, &open))
+                    .collect(),
+            ))
         }
         "/api/folder/listRecent" => {
             let open = state.unlocked_in(&lib.root().display().to_string());
-            Reply::Data(Value::Array(lib.all_folders().into_iter().take(16).map(|f| folder_json_with(f, &open)).collect()))
+            Reply::Data(Value::Array(
+                lib.all_folders()
+                    .into_iter()
+                    .take(16)
+                    .map(|f| folder_json_with(f, &open))
+                    .collect(),
+            ))
         }
         "/api/folder/unlock" => {
             let id = s(args, "folderId").unwrap_or("");
@@ -647,7 +763,11 @@ fn route(lib: &Shared, state: &State, method: &Method, path: &str, args: &Map<St
                 return Reply::Fail("Password is incorrect.".into());
             }
             let root = lib.root().display().to_string();
-            state.unlocked.lock().unwrap_or_else(|p| p.into_inner()).insert((root, id.to_string()));
+            state
+                .unlocked
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .insert((root, id.to_string()));
             Reply::Empty
         }
         "/api/preferences/collect/on" | "/api/preferences/collect/off" => {
@@ -656,19 +776,27 @@ fn route(lib: &Shared, state: &State, method: &Method, path: &str, args: &Map<St
             let Some(general) = prefs.get_mut("general").and_then(Value::as_object_mut) else {
                 return Reply::Fail("preferences file not exist.".into());
             };
-            general.insert("showCollectModal".into(), json!(if on { "true" } else { "false" }));
+            general.insert(
+                "showCollectModal".into(),
+                json!(if on { "true" } else { "false" }),
+            );
             state.preferences_changed.store(true, Ordering::SeqCst);
             Reply::Empty
         }
         "/api/folder/create" => {
-            let Some(name) = s(args, "folderName") else { return Reply::Fail("Missing required parameters.".into()) };
+            let Some(name) = s(args, "folderName") else {
+                return Reply::Fail("Missing required parameters.".into());
+            };
             match lib.create_folder(s(args, "parent"), name) {
                 Ok(id) => folder_reply(lib, &id),
                 Err(e) => Reply::Fail(e.to_string()),
             }
         }
         "/api/folder/rename" => {
-            let (Some(id), Some(name)) = (s(args, "folderId").or(s(args, "folderID")), s(args, "newName")) else {
+            let (Some(id), Some(name)) = (
+                s(args, "folderId").or(s(args, "folderID")),
+                s(args, "newName"),
+            ) else {
                 return Reply::Fail("Missing required parameters.".into());
             };
             match lib.rename_folder(id, name) {
@@ -744,7 +872,10 @@ fn route(lib: &Shared, state: &State, method: &Method, path: &str, args: &Map<St
                 return Reply::Fail("File does not exist.".into());
             };
             if let Some(Value::Array(tags)) = args.get("tags") {
-                item.tags = tags.iter().filter_map(|t| t.as_str().map(String::from)).collect();
+                item.tags = tags
+                    .iter()
+                    .filter_map(|t| t.as_str().map(String::from))
+                    .collect();
             }
             if let Some(u) = args.get("url").and_then(Value::as_str) {
                 item.url = u.to_string();
@@ -793,8 +924,11 @@ fn route(lib: &Shared, state: &State, method: &Method, path: &str, args: &Map<St
             let q = Query::parse(s(args, "query").unwrap_or(""));
             let index = search::folder_index(&lib.metadata.folders);
             let qlen = s(args, "query").map_or(0, |q| q.chars().count());
-            let mut items: Vec<&Item> =
-                lib.items().iter().filter(|i| !i.is_deleted && q.matches(&search::search_text(i, &index, qlen))).collect();
+            let mut items: Vec<&Item> = lib
+                .items()
+                .iter()
+                .filter(|i| !i.is_deleted && q.matches(&search::search_text(i, &index, qlen)))
+                .collect();
             search::sort(&mut items, search::OrderBy::Import, true);
             let items: Vec<Value> = items.into_iter().map(item_json).collect();
             Reply::Data(paginate(project(items, args), args))
@@ -829,7 +963,9 @@ fn lock(lib: &Shared) -> MutexGuard<'_, Library> {
 fn import_route(lib: &Shared, path: &str, args: &Map<String, Value>) -> Option<Reply> {
     Some(match path {
         "/api/item/addFromPath" => {
-            let Some(p) = s(args, "path") else { return Some(Reply::Fail("Missing required parameters.".into())) };
+            let Some(p) = s(args, "path") else {
+                return Some(Reply::Fail("Missing required parameters.".into()));
+            };
             match add_path(lib, PathBuf::from(p), args, args, false) {
                 Ok(id) => Reply::Data(json!(id)),
                 Err(e) => Reply::Fail(e),
@@ -837,7 +973,10 @@ fn import_route(lib: &Shared, path: &str, args: &Map<String, Value>) -> Option<R
         }
         "/api/item/addFromPaths" => {
             let entries: Vec<Map<String, Value>> = match (args.get("items"), args.get("paths")) {
-                (Some(Value::Array(items)), _) => items.iter().filter_map(|v| v.as_object().cloned()).collect(),
+                (Some(Value::Array(items)), _) => items
+                    .iter()
+                    .filter_map(|v| v.as_object().cloned())
+                    .collect(),
                 (_, Some(Value::Array(paths))) => paths
                     .iter()
                     .filter_map(|p| p.as_str())
@@ -860,7 +999,9 @@ fn import_route(lib: &Shared, path: &str, args: &Map<String, Value>) -> Option<R
             Reply::Data(json!(ids))
         }
         "/api/item/addFromURL" => {
-            let Some(url) = s(args, "url") else { return Some(Reply::Fail("Missing required parameters.".into())) };
+            let Some(url) = s(args, "url") else {
+                return Some(Reply::Fail("Missing required parameters.".into()));
+            };
             let added = add_url(lib, url, args, args);
             record_tags(lib, args);
             match added {
@@ -869,7 +1010,9 @@ fn import_route(lib: &Shared, path: &str, args: &Map<String, Value>) -> Option<R
             }
         }
         "/api/item/addFromURLs" => {
-            let Some(Value::Array(items)) = args.get("items") else { return Some(Reply::Fail("Missing required parameters.".into())) };
+            let Some(Value::Array(items)) = args.get("items") else {
+                return Some(Reply::Fail("Missing required parameters.".into()));
+            };
             for e in items.iter().filter_map(Value::as_object) {
                 if let Some(url) = s(e, "url") {
                     let _ = add_url(lib, url, e, args);
@@ -886,7 +1029,12 @@ fn import_route(lib: &Shared, path: &str, args: &Map<String, Value>) -> Option<R
 /// Routes that read or write files. Like the add routes, they hold the
 /// library lock only to look things up and to commit, never while a file
 /// is read, decoded or written.
-fn unlocked_route(lib: &Shared, state: &State, path: &str, args: &Map<String, Value>) -> Option<Reply> {
+fn unlocked_route(
+    lib: &Shared,
+    state: &State,
+    path: &str,
+    args: &Map<String, Value>,
+) -> Option<Reply> {
     use falcon_library::{palette, thumbnail};
     Some(match path {
         "/api/library/switch" | "/api/v2/library/switch" => {
@@ -895,23 +1043,37 @@ fn unlocked_route(lib: &Shared, state: &State, path: &str, args: &Map<String, Va
                 Ok(new) => {
                     state.remember(new.root().display().to_string());
                     *lock(lib) = new;
-                    if v2 { Reply::Data(json!(true)) } else { Reply::Empty }
+                    if v2 {
+                        Reply::Data(json!(true))
+                    } else {
+                        Reply::Empty
+                    }
                 }
                 Err(e) if v2 => Reply::Error(e),
                 Err(e) => Reply::Fail(e),
             }
         }
-        "/api/library/icon" => v2::library_icon(s(args, "libraryPath")).map_or_else(Reply::Fail, Reply::Data),
-        "/api/v2/library/icon" => v2::library_icon(s(args, "libraryPath")).map_or_else(Reply::Error, Reply::Data),
+        "/api/library/icon" => {
+            v2::library_icon(s(args, "libraryPath")).map_or_else(Reply::Fail, Reply::Data)
+        }
+        "/api/v2/library/icon" => {
+            v2::library_icon(s(args, "libraryPath")).map_or_else(Reply::Error, Reply::Data)
+        }
 
         // v1 resolves `true` once the thumbnail is in place; v2 answers
         // `true` or `false` and never throws.
         "/api/item/setCustomThumbnail" | "/api/v2/item/setCustomThumbnail" => {
             let v2 = path.starts_with("/api/v2/");
-            let (id, file) = if v2 { (s(args, "itemId"), s(args, "filePath")) } else { (s(args, "id"), s(args, "thumbnailPath")) };
+            let (id, file) = if v2 {
+                (s(args, "itemId"), s(args, "filePath"))
+            } else {
+                (s(args, "id"), s(args, "thumbnailPath"))
+            };
             let file = PathBuf::from(file.unwrap_or(""));
             let done = restage(lib, id.unwrap_or(""), |root, item| {
-                thumbnail::custom_thumbnailed(root, item.clone(), &file).map(Some).map_err(|e| e.to_string())
+                thumbnail::custom_thumbnailed(root, item.clone(), &file)
+                    .map(Some)
+                    .map_err(|e| e.to_string())
             });
             match done {
                 Restaged::Done => Reply::Data(json!(true)),
@@ -922,16 +1084,21 @@ fn unlocked_route(lib: &Shared, state: &State, path: &str, args: &Map<String, Va
         }
         // Eagle queues the work and replies at once, so only an unknown
         // item is an error; falcon finishes the work first.
-        "/api/item/refreshPalette" => match restage(lib, s(args, "id").unwrap_or(""), |root, item| {
-            if falcon_library::media::is_audio(&item.ext) {
-                return Ok(None);
+        "/api/item/refreshPalette" => {
+            match restage(lib, s(args, "id").unwrap_or(""), |root, item| {
+                if falcon_library::media::is_audio(&item.ext) {
+                    return Ok(None);
+                }
+                let img = palette::refresh_source(item, root).ok_or("nothing to analyse")?;
+                Ok(Some(Item {
+                    palettes: palette::extract(&img),
+                    ..item.clone()
+                }))
+            }) {
+                Restaged::NoItem => Reply::Fail("File does not exist.".into()),
+                _ => Reply::Empty,
             }
-            let img = palette::refresh_source(item, root).ok_or("nothing to analyse")?;
-            Ok(Some(Item { palettes: palette::extract(&img), ..item.clone() }))
-        }) {
-            Restaged::NoItem => Reply::Fail("File does not exist.".into()),
-            _ => Reply::Empty,
-        },
+        }
         "/api/item/refreshThumbnail" | "/api/v2/item/refreshThumbnail" => {
             let v2 = path.starts_with("/api/v2/");
             let id = if v2 { s(args, "itemId") } else { s(args, "id") };
@@ -940,7 +1107,9 @@ fn unlocked_route(lib: &Shared, state: &State, path: &str, args: &Map<String, Va
                 if thumbnail::has_custom_thumbnail(item) {
                     return Ok(None);
                 }
-                thumbnail::redrawn(root, item.clone()).map(Some).map_err(|e| e.to_string())
+                thumbnail::redrawn(root, item.clone())
+                    .map(Some)
+                    .map_err(|e| e.to_string())
             });
             match done {
                 Restaged::NoItem if v2 => Reply::Data(json!(false)),
@@ -963,7 +1132,11 @@ enum Restaged {
 /// saves what it changed. `work` returns `None` when there is nothing to
 /// save. Only the keys `work` changed are written over the item as it is
 /// at commit time, so edits made meanwhile (by the app, say) survive.
-fn restage(lib: &Shared, id: &str, work: impl FnOnce(&Path, &Item) -> Result<Option<Item>, String>) -> Restaged {
+fn restage(
+    lib: &Shared,
+    id: &str,
+    work: impl FnOnce(&Path, &Item) -> Result<Option<Item>, String>,
+) -> Restaged {
     let (root, before) = {
         let lib = lock(lib);
         match lib.item(id) {
@@ -981,8 +1154,12 @@ fn restage(lib: &Shared, id: &str, work: impl FnOnce(&Path, &Item) -> Result<Opt
     if lib.root() != root {
         return Restaged::NoItem;
     }
-    let Some(current) = lib.item(id).cloned() else { return Restaged::NoItem };
-    let Some(merged) = merge_changes(&before, &after, &current) else { return Restaged::Failed };
+    let Some(current) = lib.item(id).cloned() else {
+        return Restaged::NoItem;
+    };
+    let Some(merged) = merge_changes(&before, &after, &current) else {
+        return Restaged::Failed;
+    };
     match lib.update_item(merged) {
         Ok(()) => Restaged::Done,
         Err(_) => Restaged::Failed,
@@ -992,9 +1169,11 @@ fn restage(lib: &Shared, id: &str, work: impl FnOnce(&Path, &Item) -> Result<Opt
 /// `current` with the keys that differ between `before` and `after` taken
 /// from `after` (and the keys `after` dropped removed). Key order is kept.
 fn merge_changes(before: &Item, after: &Item, current: &Item) -> Option<Item> {
-    let (Value::Object(b), Value::Object(a), Value::Object(mut c)) =
-        (serde_json::to_value(before).ok()?, serde_json::to_value(after).ok()?, serde_json::to_value(current).ok()?)
-    else {
+    let (Value::Object(b), Value::Object(a), Value::Object(mut c)) = (
+        serde_json::to_value(before).ok()?,
+        serde_json::to_value(after).ok()?,
+        serde_json::to_value(current).ok()?,
+    ) else {
         return None;
     };
     for (k, v) in &a {
@@ -1011,7 +1190,10 @@ fn merge_changes(before: &Item, after: &Item, current: &Item) -> Option<Item> {
 /// v1's URL routes put the tags they were given at the front of the
 /// recent tags, as Eagle's do (its path routes don't).
 fn record_tags(lib: &Shared, entry: &Map<String, Value>) {
-    let tags: Vec<String> = strings(entry, "tags").into_iter().filter(|t| !t.is_empty()).collect();
+    let tags: Vec<String> = strings(entry, "tags")
+        .into_iter()
+        .filter(|t| !t.is_empty())
+        .collect();
     if !tags.is_empty() {
         let _ = lock(lib).record_tag_use(&tags);
     }
@@ -1031,7 +1213,10 @@ fn thumbnail_path(lib: &Library, item: &Item) -> String {
         Some(t) => t,
         None => item.original_path(lib.root()),
     };
-    path.display().to_string().replace(' ', "%20").replace('#', "%23")
+    path.display()
+        .to_string()
+        .replace(' ', "%20")
+        .replace('#', "%23")
 }
 
 /// Imports a file with the metadata Eagle's add routes accept.
@@ -1043,14 +1228,24 @@ fn thumbnail_path(lib: &Library, item: &Item) -> String {
 ///
 /// With `auto_tags`, the auto-tags of the target folders come first, then
 /// the given tags, as Eagle's URL imports do (its path imports add none).
-fn add_path(lib: &Shared, path: PathBuf, item: &Map<String, Value>, outer: &Map<String, Value>, auto_tags: bool) -> Result<String, String> {
+fn add_path(
+    lib: &Shared,
+    path: PathBuf,
+    item: &Map<String, Value>,
+    outer: &Map<String, Value>,
+    auto_tags: bool,
+) -> Result<String, String> {
     let (folders, tags) = {
         let lib = lock(lib);
         let mut folders = folder_ids(&lib, item);
         if folders.is_empty() {
             folders = folder_ids(&lib, outer);
         }
-        let mut tags = if auto_tags { falcon_library::autotag::auto_tags_for(&lib.metadata.folders, &folders) } else { Vec::new() };
+        let mut tags = if auto_tags {
+            falcon_library::autotag::auto_tags_for(&lib.metadata.folders, &folders)
+        } else {
+            Vec::new()
+        };
         falcon_library::autotag::append_new(&mut tags, &strings(item, "tags"));
         (folders, tags)
     };
@@ -1087,37 +1282,69 @@ fn add_path(lib: &Shared, path: PathBuf, item: &Map<String, Value>, outer: &Map<
 
 /// Downloads an http(s) or data URL to a temporary file and imports it,
 /// all without holding the library lock until the commit.
-fn add_url(lib: &Shared, url: &str, item: &Map<String, Value>, outer: &Map<String, Value>) -> Result<String, String> {
+fn add_url(
+    lib: &Shared,
+    url: &str,
+    item: &Map<String, Value>,
+    outer: &Map<String, Value>,
+) -> Result<String, String> {
     let (bytes, ext) = if let Some(rest) = url.strip_prefix("data:") {
         let (meta, data) = rest.split_once(',').ok_or("Invalid data URL.")?;
-        let ext = meta.split(';').next().and_then(|m| m.split('/').nth(1)).unwrap_or("png");
-        let ext = if ext == "svg+xml" { "svg" } else if ext == "jpeg" { "jpg" } else { ext };
-        let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+        let ext = meta
+            .split(';')
+            .next()
+            .and_then(|m| m.split('/').nth(1))
+            .unwrap_or("png");
+        let ext = if ext == "svg+xml" {
+            "svg"
+        } else if ext == "jpeg" {
+            "jpg"
+        } else {
+            ext
+        };
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|e| e.to_string())?;
         (bytes, ext.to_string())
     } else if url.starts_with("http://") || url.starts_with("https://") {
         let mut resp = ureq::get(url).call().map_err(|e| e.to_string())?;
         let bytes = resp.body_mut().read_to_vec().map_err(|e| e.to_string())?;
         let path = url.split(['?', '#']).next().unwrap_or(url);
-        let ext = path.rsplit('/').next().and_then(|f| f.rsplit_once('.')).map_or("jpg", |(_, e)| e).to_lowercase();
+        let ext = path
+            .rsplit('/')
+            .next()
+            .and_then(|f| f.rsplit_once('.'))
+            .map_or("jpg", |(_, e)| e)
+            .to_lowercase();
         (bytes, ext)
     } else {
         return Err("Unsupported URL.".into());
     };
     let name = s(item, "name").map(String::from).unwrap_or_else(|| {
-        url.split(['?', '#']).next().and_then(|p| p.rsplit('/').next()).and_then(|f| f.rsplit_once('.')).map_or("image".into(), |(n, _)| n.to_string())
+        url.split(['?', '#'])
+            .next()
+            .and_then(|p| p.rsplit('/').next())
+            .and_then(|f| f.rsplit_once('.'))
+            .map_or("image".into(), |(n, _)| n.to_string())
     });
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let file = dir.path().join(format!("{name}.{ext}"));
     std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
     let mut entry = item.clone();
-    entry.entry("website").or_insert_with(|| json!(if url.starts_with("data:") { "" } else { url }));
+    entry
+        .entry("website")
+        .or_insert_with(|| json!(if url.starts_with("data:") { "" } else { url }));
     add_path(lib, file, &entry, outer, true)
 }
 
 /// `/api/item/list` with Eagle's quirks: `offset` is a page number, no limit
 /// means 200, and the page is re-sorted newest first after being cut.
 fn v1_list(lib: &Library, args: &Map<String, Value>) -> Vec<Value> {
-    let names = strings(args, "keyword").into_iter().chain(strings(args, "name")).map(|k| k.to_lowercase()).collect::<Vec<_>>();
+    let names = strings(args, "keyword")
+        .into_iter()
+        .chain(strings(args, "name"))
+        .map(|k| k.to_lowercase())
+        .collect::<Vec<_>>();
     let urls = strings(args, "url");
     let tags = strings(args, "tags");
     let folders = strings(args, "folders");
@@ -1159,17 +1386,25 @@ fn sort_v1(items: &mut [&Item], order: &str) {
 
 /// `/api/v2/item/get` filters, AND-ed; trash excluded; newest first.
 /// `only`, from `smartFolders`, keeps the items of those smart folders.
-fn v2_get(lib: &Library, args: &Map<String, Value>, only: Option<&std::collections::HashSet<String>>) -> Vec<Value> {
+fn v2_get(
+    lib: &Library,
+    args: &Map<String, Value>,
+    only: Option<&std::collections::HashSet<String>>,
+) -> Vec<Value> {
     let id = s(args, "id");
     let ids = strings(args, "ids");
-    let keywords: Vec<String> = strings(args, "keywords").into_iter().map(|k| k.to_lowercase()).collect();
+    let keywords: Vec<String> = strings(args, "keywords")
+        .into_iter()
+        .map(|k| k.to_lowercase())
+        .collect();
     let tags = strings(args, "tags");
     let folders = strings(args, "folders");
     let ext = s(args, "ext").map(str::to_lowercase);
     let annotation = s(args, "annotation").map(str::to_lowercase);
     let url = s(args, "url");
     let rating = number(args, "rating");
-    let flag = |k: &str| matches!(args.get(k), Some(Value::Bool(true))) || s(args, k) == Some("true");
+    let flag =
+        |k: &str| matches!(args.get(k), Some(Value::Bool(true))) || s(args, k) == Some("true");
     let mut items: Vec<&Item> = lib
         .items()
         .iter()
@@ -1183,9 +1418,15 @@ fn v2_get(lib: &Library, args: &Map<String, Value>, only: Option<&std::collectio
         .filter(|i| tags.iter().all(|t| i.tags.contains(t)))
         .filter(|i| folders.iter().all(|f| i.folders.contains(f)))
         .filter(|i| ext.as_ref().is_none_or(|e| i.ext == *e))
-        .filter(|i| annotation.as_ref().is_none_or(|a| i.annotation.to_lowercase().contains(a)))
+        .filter(|i| {
+            annotation
+                .as_ref()
+                .is_none_or(|a| i.annotation.to_lowercase().contains(a))
+        })
         .filter(|i| url.is_none_or(|u| i.url.contains(u)))
-        .filter(|i| rating.is_none_or(|r| i.extra.get("star").and_then(Value::as_u64).unwrap_or(0) == r))
+        .filter(|i| {
+            rating.is_none_or(|r| i.extra.get("star").and_then(Value::as_u64).unwrap_or(0) == r)
+        })
         .collect();
     items.sort_by_key(|i| std::cmp::Reverse(i.modification_time));
     items.into_iter().map(item_json).collect()
@@ -1200,7 +1441,9 @@ fn project(items: Vec<Value>, args: &Map<String, Value>) -> Vec<Value> {
     items
         .into_iter()
         .map(|v| match v {
-            Value::Object(m) => Value::Object(m.into_iter().filter(|(k, _)| fields.contains(k)).collect()),
+            Value::Object(m) => {
+                Value::Object(m.into_iter().filter(|(k, _)| fields.contains(k)).collect())
+            }
             other => other,
         })
         .collect()
@@ -1237,7 +1480,10 @@ mod tests {
         assert!(!authorized(false, "", None));
         assert!(!authorized(false, "", Some("")));
         assert!(!authorized(false, "", Some("abc")));
-        assert!(!authorized(false, "  ", Some("  ")), "a blank token is no token");
+        assert!(
+            !authorized(false, "  ", Some("  ")),
+            "a blank token is no token"
+        );
     }
 
     #[test]

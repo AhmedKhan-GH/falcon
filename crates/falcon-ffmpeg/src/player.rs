@@ -41,7 +41,10 @@ const CHUNK: usize = 1024;
 enum VideoMsg {
     Packet(Packet),
     /// Start of a new generation: flush the decoder, drop frames before `target`.
-    Flush { generation: u64, target: f64 },
+    Flush {
+        generation: u64,
+        target: f64,
+    },
     End,
 }
 
@@ -142,7 +145,12 @@ impl AudioOut {
             return Some(());
         }
         let span = (n / OUT_CHANNELS) as f64 * st.samples_rate / f64::from(OUT_RATE);
-        st.clock = Some(AudioClock { pts: st.samples_pts, taken_at: self.shared.wall(), span, rate: st.samples_rate });
+        st.clock = Some(AudioClock {
+            pts: st.samples_pts,
+            taken_at: self.shared.wall(),
+            span,
+            rate: st.samples_rate,
+        });
         st.samples_pts += span;
         drop(st);
         self.shared.cv.notify_all();
@@ -201,17 +209,34 @@ impl Player {
     /// stop after the packet they are on. Opening reads and probes the
     /// file, so it may take a moment; call it off the UI thread (a `Player`
     /// and its [`AudioOut`] can be sent to the thread that draws).
-    pub fn open_preview(path: &Path, audio: bool, max_side: u32) -> Result<(Player, Option<AudioOut>)> {
+    pub fn open_preview(
+        path: &Path,
+        audio: bool,
+        max_side: u32,
+    ) -> Result<(Player, Option<AudioOut>)> {
         Player::open_sized(path, audio, max_side, true)
     }
 
-    fn open_sized(path: &Path, audio: bool, max_side: u32, detach: bool) -> Result<(Player, Option<AudioOut>)> {
+    fn open_sized(
+        path: &Path,
+        audio: bool,
+        max_side: u32,
+        detach: bool,
+    ) -> Result<(Player, Option<AudioOut>)> {
         let input = Input::open(path)?;
         let api = input.api();
-        let (vi, vcodec) = input.best(ffi::AVMEDIA_TYPE_VIDEO).ok_or_else(|| Error("no video stream FFmpeg can decode".into()))?;
+        let (vi, vcodec) = input
+            .best(ffi::AVMEDIA_TYPE_VIDEO)
+            .ok_or_else(|| Error("no video stream FFmpeg can decode".into()))?;
         let video = Decoder::open(&input, vi, vcodec)?;
         let info = media::info(&input, &video);
-        let sound = if audio { input.best(ffi::AVMEDIA_TYPE_AUDIO).and_then(|(ai, ac)| Decoder::open(&input, ai, ac).ok()) } else { None };
+        let sound = if audio {
+            input
+                .best(ffi::AVMEDIA_TYPE_AUDIO)
+                .and_then(|(ai, ac)| Decoder::open(&input, ai, ac).ok())
+        } else {
+            None
+        };
         let audio_out = sound.is_some();
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
@@ -236,7 +261,11 @@ impl Player {
             volume: AtomicU32::new(1.0f32.to_bits()),
             epoch: Instant::now(),
         });
-        let fps = if info.fps > 0.0 { f64::from(info.fps) } else { 30.0 };
+        let fps = if info.fps > 0.0 {
+            f64::from(info.fps)
+        } else {
+            30.0
+        };
         let packet = Packet::new(api)?;
         let demux = {
             let shared = shared.clone();
@@ -254,7 +283,11 @@ impl Player {
                 .spawn(move || video_loop(&shared, video, scaler, fps, max_side))
                 .map_err(|e| Error(e.to_string()))?
         };
-        let out = audio_out.then(|| AudioOut { shared: shared.clone(), buf: Vec::new(), pos: 0 });
+        let out = audio_out.then(|| AudioOut {
+            shared: shared.clone(),
+            buf: Vec::new(),
+            pos: 0,
+        });
         let player = Player {
             shared,
             threads: vec![demux, decode],
@@ -287,7 +320,11 @@ impl Player {
     }
 
     fn fps(&self) -> f64 {
-        if self.info.fps > 0.0 { f64::from(self.info.fps) } else { 30.0 }
+        if self.info.fps > 0.0 {
+            f64::from(self.info.fps)
+        } else {
+            30.0
+        }
     }
 
     /// Plays at the current speed; from the end, plays from the start.
@@ -313,7 +350,11 @@ impl Player {
     }
 
     pub fn toggle(&mut self) {
-        if self.playing { self.pause() } else { self.play() }
+        if self.playing {
+            self.pause()
+        } else {
+            self.play()
+        }
     }
 
     pub fn is_playing(&self) -> bool {
@@ -383,7 +424,9 @@ impl Player {
 
     /// 0..=1.
     pub fn set_volume(&mut self, volume: f32) {
-        self.shared.volume.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.shared
+            .volume
+            .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     /// Muting stops decoding the sound and runs the picture on the wall
@@ -428,12 +471,16 @@ impl Player {
         if !self.playing {
             return self.pos;
         }
-        self.read_clock(self.snapshot()).clamp(0.0, self.info.duration.max(0.0))
+        self.read_clock(self.snapshot())
+            .clamp(0.0, self.info.duration.max(0.0))
     }
 
     fn snapshot(&self) -> Snapshot {
         let st = self.shared.lock();
-        Snapshot { audio: st.audio_on && !(st.demux_done && st.samples.is_empty()), clock: st.clock }
+        Snapshot {
+            audio: st.audio_on && !(st.demux_done && st.samples.is_empty()),
+            clock: st.clock,
+        }
     }
 
     /// The master clock's time: the audio clock while sound plays, else
@@ -452,7 +499,8 @@ impl Player {
     fn follow_clock(&mut self, s: Snapshot) {
         if self.on_audio && !s.audio {
             let wall = self.shared.wall();
-            self.wall.set(s.clock.map_or(self.pos, |c| c.now(wall)), wall);
+            self.wall
+                .set(s.clock.map_or(self.pos, |c| c.now(wall)), wall);
         }
         self.on_audio = s.audio;
     }
@@ -516,7 +564,10 @@ impl Player {
         if !self.playing {
             return None;
         }
-        let snapshot = Snapshot { audio: st.audio_on && !(st.demux_done && st.samples.is_empty()), clock: st.clock };
+        let snapshot = Snapshot {
+            audio: st.audio_on && !(st.demux_done && st.samples.is_empty()),
+            clock: st.clock,
+        };
         self.follow_clock(snapshot);
         let now = self.read_clock(snapshot);
         let due = st.frames.pop_due(now);
@@ -548,7 +599,14 @@ impl Drop for Player {
 }
 
 /// Reads packets, decodes sound, queues video packets and carries out seeks.
-fn demux_loop(shared: &Shared, mut input: Input, vi: i32, mut sound: Option<Decoder>, mut resampler: Resampler, mut packet: Packet) {
+fn demux_loop(
+    shared: &Shared,
+    mut input: Input,
+    vi: i32,
+    mut sound: Option<Decoder>,
+    mut resampler: Resampler,
+    mut packet: Packet,
+) {
     let api = input.api();
     let mut stretch = Stretch::new(api);
     let mut target = f64::NEG_INFINITY;
@@ -572,7 +630,10 @@ fn demux_loop(shared: &Shared, mut input: Input, vi: i32, mut sound: Option<Deco
                 if st.generation == generation {
                     st.packets.clear();
                     st.packet_bytes = 0;
-                    st.packets.push_back(VideoMsg::Flush { generation, target: t });
+                    st.packets.push_back(VideoMsg::Flush {
+                        generation,
+                        target: t,
+                    });
                     st.samples.clear();
                     st.demux_done = false;
                     shared.cv.notify_all();
@@ -619,12 +680,16 @@ fn demux_loop(shared: &Shared, mut input: Input, vi: i32, mut sound: Option<Deco
         while s.receive() {
             let f = s.frame();
             let pts = s.pts(f);
-            let Ok(mut samples) = resampler.convert(f, resampled_for) else { continue };
+            let Ok(mut samples) = resampler.convert(f, resampled_for) else {
+                continue;
+            };
             let t = pts.unwrap_or(f64::NAN);
             let mut start = t.is_finite().then_some(t);
             if t.is_finite() && t < target {
                 // Drop the part before a seek's target.
-                let skip = (((target - t) * f64::from(OUT_RATE) / resampled_for) as usize * OUT_CHANNELS).min(samples.len());
+                let skip = (((target - t) * f64::from(OUT_RATE) / resampled_for) as usize
+                    * OUT_CHANNELS)
+                    .min(samples.len());
                 samples.drain(..skip);
                 if samples.is_empty() {
                     continue;
@@ -686,7 +751,10 @@ fn video_loop(shared: &Shared, mut video: Decoder, mut scaler: Scaler, fps: f64,
                 if st.stop {
                     return;
                 }
-                let control = matches!(st.packets.front(), Some(VideoMsg::Flush { .. } | VideoMsg::End));
+                let control = matches!(
+                    st.packets.front(),
+                    Some(VideoMsg::Flush { .. } | VideoMsg::End)
+                );
                 if st.packets.front().is_some() && (control || st.frames.len() < st.frame_cap) {
                     break;
                 }
@@ -702,7 +770,10 @@ fn video_loop(shared: &Shared, mut video: Decoder, mut scaler: Scaler, fps: f64,
         };
         let Some(msg) = msg else { continue };
         let ended = match msg {
-            VideoMsg::Flush { generation: g, target: t } => {
+            VideoMsg::Flush {
+                generation: g,
+                target: t,
+            } => {
                 video.flush();
                 generation = g;
                 target = t;
@@ -726,7 +797,9 @@ fn video_loop(shared: &Shared, mut video: Decoder, mut scaler: Scaler, fps: f64,
                 video.hold();
                 continue;
             }
-            let Some(frame) = scaler.convert(f, &video.info, max_side) else { continue };
+            let Some(frame) = scaler.convert(f, &video.info, max_side) else {
+                continue;
+            };
             delivered = true;
             push(shared, generation, pts, frame);
         }

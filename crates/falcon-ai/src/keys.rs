@@ -84,7 +84,9 @@ impl Keychain {
     pub const SERVICE: &'static str = "Falcon AI Models";
 
     pub fn new(service: impl Into<String>) -> Keychain {
-        Keychain { service: service.into() }
+        Keychain {
+            service: service.into(),
+        }
     }
 }
 
@@ -92,27 +94,33 @@ impl Keychain {
 mod mac {
     use security_framework::base::Error;
     use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
-    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+    use security_framework::passwords::{
+        delete_generic_password, get_generic_password, set_generic_password,
+    };
 
     use super::*;
 
     const NOT_FOUND: i32 = -25300;
 
     fn text(e: &Error) -> String {
-        e.message().unwrap_or_else(|| format!("Keychain error {}", e.code()))
+        e.message()
+            .unwrap_or_else(|| format!("Keychain error {}", e.code()))
     }
 
     impl KeyStore for Keychain {
         fn get(&self, provider: ProviderId) -> Result<Option<Secret>, String> {
             match get_generic_password(&self.service, provider.id()) {
-                Ok(bytes) => String::from_utf8(bytes).map(|k| Some(Secret(k))).map_err(|_| "The stored key is not text".to_string()),
+                Ok(bytes) => String::from_utf8(bytes)
+                    .map(|k| Some(Secret(k)))
+                    .map_err(|_| "The stored key is not text".to_string()),
                 Err(e) if e.code() == NOT_FOUND => Ok(None),
                 Err(e) => Err(text(&e)),
             }
         }
 
         fn set(&self, provider: ProviderId, key: &Secret) -> Result<(), String> {
-            set_generic_password(&self.service, provider.id(), key.expose().as_bytes()).map_err(|e| text(&e))
+            set_generic_password(&self.service, provider.id(), key.expose().as_bytes())
+                .map_err(|e| text(&e))
         }
 
         fn delete(&self, provider: ProviderId) -> Result<(), String> {
@@ -124,7 +132,13 @@ mod mac {
         }
 
         fn has(&self, provider: ProviderId) -> Result<bool, String> {
-            let found = ItemSearchOptions::new().class(ItemClass::generic_password()).service(&self.service).account(provider.id()).load_attributes(true).limit(Limit::Max(1)).search();
+            let found = ItemSearchOptions::new()
+                .class(ItemClass::generic_password())
+                .service(&self.service)
+                .account(provider.id())
+                .load_attributes(true)
+                .limit(Limit::Max(1))
+                .search();
             match found {
                 Ok(items) => Ok(!items.is_empty()),
                 Err(e) if e.code() == NOT_FOUND => Ok(false),
@@ -181,7 +195,14 @@ mod tests {
     #[test]
     #[ignore = "uses the login Keychain"]
     fn keychain_round_trip_with_a_throwaway_service() {
-        let service = format!("falcon-test-{}-{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let service = format!(
+            "falcon-test-{}-{:x}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
         let k = Keychain::new(service);
         let p = ProviderId::OpenAi;
         assert_eq!(k.get(p).unwrap(), None);

@@ -54,7 +54,11 @@ impl Clone for LiveCount {
 /// The key for a set of rules inside `parent`: their JSON text, so any
 /// edit that changes what is saved changes the key.
 pub fn key(conditions: &[Value], parent: Option<&str>) -> String {
-    format!("{}\u{0}{}", parent.unwrap_or(""), Value::Array(conditions.to_vec()))
+    format!(
+        "{}\u{0}{}",
+        parent.unwrap_or(""),
+        Value::Array(conditions.to_vec())
+    )
 }
 
 impl LiveCount {
@@ -68,13 +72,19 @@ impl LiveCount {
         if self.key.as_deref() != Some(key) {
             self.key = Some(key.to_string());
             // The first rules count at once; later edits wait for a pause.
-            self.changed = if self.started.is_none() { None } else { Some(now) };
+            self.changed = if self.started.is_none() {
+                None
+            } else {
+                Some(now)
+            };
         }
         if self.started.as_deref() == Some(key) {
             return Step::Wait(None);
         }
         match self.changed {
-            Some(at) if now.duration_since(at) < DEBOUNCE => Step::Wait(Some(DEBOUNCE - now.duration_since(at))),
+            Some(at) if now.duration_since(at) < DEBOUNCE => {
+                Step::Wait(Some(DEBOUNCE - now.duration_since(at)))
+            }
             _ => Step::Start(key.to_string()),
         }
     }
@@ -105,8 +115,18 @@ impl LiveCount {
     /// Counts `conditions` inside `parent` on a worker thread, over the
     /// snapshot (taken with `snapshot` the first time), and asks `ctx` to
     /// redraw when done.
-    pub fn start(&mut self, key: String, conditions: Vec<Value>, parent: Option<String>, snapshot: impl FnOnce() -> Snapshot, ctx: &eframe::egui::Context) {
-        let snap = self.snapshot.get_or_insert_with(|| Arc::new(snapshot())).clone();
+    pub fn start(
+        &mut self,
+        key: String,
+        conditions: Vec<Value>,
+        parent: Option<String>,
+        snapshot: impl FnOnce() -> Snapshot,
+        ctx: &eframe::egui::Context,
+    ) {
+        let snap = self
+            .snapshot
+            .get_or_insert_with(|| Arc::new(snapshot()))
+            .clone();
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         self.started = Some(key.clone());
@@ -114,7 +134,13 @@ impl LiveCount {
         std::thread::Builder::new()
             .name("smart-count".into())
             .spawn(move || {
-                let n = smart::count_draft(&snap.items, &snap.folders, &snap.roots, parent.as_deref(), &conditions);
+                let n = smart::count_draft(
+                    &snap.items,
+                    &snap.folders,
+                    &snap.roots,
+                    parent.as_deref(),
+                    &conditions,
+                );
                 let _ = tx.send((key, n));
                 ctx.request_repaint();
             })
@@ -143,8 +169,14 @@ mod tests {
         assert_eq!(c.step(Some("ab"), t0), Step::Wait(Some(DEBOUNCE)));
         let t1 = t0 + Duration::from_millis(100);
         assert_eq!(c.step(Some("abc"), t1), Step::Wait(Some(DEBOUNCE)));
-        assert_eq!(c.step(Some("abc"), t1 + Duration::from_millis(200)), Step::Wait(Some(Duration::from_millis(50))));
-        assert_eq!(c.step(Some("abc"), t1 + DEBOUNCE), Step::Start("abc".into()));
+        assert_eq!(
+            c.step(Some("abc"), t1 + Duration::from_millis(200)),
+            Step::Wait(Some(Duration::from_millis(50)))
+        );
+        assert_eq!(
+            c.step(Some("abc"), t1 + DEBOUNCE),
+            Step::Start("abc".into())
+        );
     }
 
     #[test]

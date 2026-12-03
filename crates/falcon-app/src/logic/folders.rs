@@ -1,10 +1,10 @@
 //! Folders: tree lookups and counts, dropping items on a folder, selecting rows in
 //! the folder tree, and cleaning folder names.
 
-use crate::locale::tr_n;
-use std::collections::{HashMap, HashSet};
-use falcon_library::model::{Folder, Item};
 use super::scope::Scope;
+use crate::locale::tr_n;
+use falcon_library::model::{Folder, Item};
+use std::collections::{HashMap, HashSet};
 
 /// Finds a folder by id anywhere in the tree.
 pub fn find_folder<'a>(roots: &'a [Folder], id: &str) -> Option<&'a Folder> {
@@ -95,7 +95,12 @@ pub fn folder_drop(scope: &Scope, target: &str, alt: bool) -> Option<FolderDrop>
 /// (⌘- or ⇧-clicks). With two or more picked, a drop without ⌥ takes the
 /// items out of every picked folder, as Eagle does with its selected
 /// folders, whichever view is open.
-pub fn folder_drop_picked(scope: &Scope, picked: &[String], target: &str, alt: bool) -> Option<FolderDrop> {
+pub fn folder_drop_picked(
+    scope: &Scope,
+    picked: &[String],
+    target: &str,
+    alt: bool,
+) -> Option<FolderDrop> {
     match scope {
         _ if picked.len() > 1 && !alt => Some(FolderDrop::Move(picked.to_vec())),
         Scope::Folder(open) if open == target => None,
@@ -108,7 +113,12 @@ pub fn folder_drop_picked(scope: &Scope, picked: &[String], target: &str, alt: b
 /// joins the target, gets the target's `auto_tags` it lacks (even when it
 /// was in the target already, as in Eagle) and comes out of the Trash.
 /// Returns whether the item changed.
-pub fn apply_folder_drop(item: &mut Item, target: &str, drop: &FolderDrop, auto_tags: &[String]) -> bool {
+pub fn apply_folder_drop(
+    item: &mut Item,
+    target: &str,
+    drop: &FolderDrop,
+    auto_tags: &[String],
+) -> bool {
     let before = (item.folders.clone(), item.is_deleted, item.tags.len());
     falcon_library::autotag::append_new(&mut item.tags, auto_tags);
     if let FolderDrop::Move(from) = drop {
@@ -161,7 +171,11 @@ impl TreeSel {
     /// What a drag that begins on row `id` carries: every picked row if `id`
     /// is one of them, as Eagle's `draggedFolders`, else just `id`.
     pub fn dragged(&self, id: &str) -> Vec<String> {
-        if self.contains(id) { self.ids.clone() } else { vec![id.to_string()] }
+        if self.contains(id) {
+            self.ids.clone()
+        } else {
+            vec![id.to_string()]
+        }
     }
 
     /// A ⌘-click on `id` while `open` is the folder shown. A first ⌘-click
@@ -190,8 +204,15 @@ impl TreeSel {
     /// the picked ones; the anchor stays. Returns false, changing nothing,
     /// when there is no start row among `rows`, as Eagle ignores the click.
     pub fn extend(&mut self, rows: &[String], open: Option<&str>, id: &str) -> bool {
-        let Some(start) = self.anchor.as_deref().or(open) else { return false };
-        let (Some(a), Some(b)) = (rows.iter().position(|r| r == start), rows.iter().position(|r| r == id)) else { return false };
+        let Some(start) = self.anchor.as_deref().or(open) else {
+            return false;
+        };
+        let (Some(a), Some(b)) = (
+            rows.iter().position(|r| r == start),
+            rows.iter().position(|r| r == id),
+        ) else {
+            return false;
+        };
         for r in &rows[a.min(b)..=a.max(b)] {
             if !self.contains(r) {
                 self.ids.push(r.clone());
@@ -225,7 +246,12 @@ mod tests {
     #[test]
     fn ancestor_chain_runs_from_the_folder_up_to_the_top() {
         let (roots, _) = fixture();
-        let ids = |id: &str| ancestor_chain(&roots, id).into_iter().map(|(i, _)| i).collect::<Vec<_>>();
+        let ids = |id: &str| {
+            ancestor_chain(&roots, id)
+                .into_iter()
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(ids("B"), ["B", "A"]);
         assert_eq!(ids("C"), ["C"]);
         assert_eq!(ancestor_chain(&roots, "B")[1].1, "A-name");
@@ -261,15 +287,35 @@ mod folder_drop_tests {
     #[test]
     fn a_folder_moves_and_alt_adds() {
         let open = Scope::Folder("A".into());
-        assert_eq!(folder_drop(&open, "B", false), Some(FolderDrop::Move(vec!["A".into()])));
+        assert_eq!(
+            folder_drop(&open, "B", false),
+            Some(FolderDrop::Move(vec!["A".into()]))
+        );
         assert_eq!(folder_drop(&open, "B", true), Some(FolderDrop::Add));
     }
 
     #[test]
     fn other_views_add() {
-        for scope in [Scope::All, Scope::Uncategorized, Scope::Untagged, Scope::Recent, Scope::Random(3), Scope::Trash, Scope::Tag("t".into()), Scope::Smart("S".into())] {
-            assert_eq!(folder_drop(&scope, "B", false), Some(FolderDrop::Add), "{scope:?}");
-            assert_eq!(folder_drop(&scope, "B", true), Some(FolderDrop::Add), "{scope:?}");
+        for scope in [
+            Scope::All,
+            Scope::Uncategorized,
+            Scope::Untagged,
+            Scope::Recent,
+            Scope::Random(3),
+            Scope::Trash,
+            Scope::Tag("t".into()),
+            Scope::Smart("S".into()),
+        ] {
+            assert_eq!(
+                folder_drop(&scope, "B", false),
+                Some(FolderDrop::Add),
+                "{scope:?}"
+            );
+            assert_eq!(
+                folder_drop(&scope, "B", true),
+                Some(FolderDrop::Add),
+                "{scope:?}"
+            );
         }
     }
 
@@ -283,10 +329,20 @@ mod folder_drop_tests {
     #[test]
     fn applying_a_move() {
         let mut it = item(&["A", "C"], false);
-        assert!(apply_folder_drop(&mut it, "B", &FolderDrop::Move(vec!["A".into()]), &[]));
+        assert!(apply_folder_drop(
+            &mut it,
+            "B",
+            &FolderDrop::Move(vec!["A".into()]),
+            &[]
+        ));
         assert_eq!(it.folders, ["C", "B"]);
         // Already there and not in the open folder: nothing to write.
-        assert!(!apply_folder_drop(&mut it, "B", &FolderDrop::Move(vec!["A".into()]), &[]));
+        assert!(!apply_folder_drop(
+            &mut it,
+            "B",
+            &FolderDrop::Move(vec!["A".into()]),
+            &[]
+        ));
         assert_eq!(it.folders, ["C", "B"]);
     }
 
@@ -310,13 +366,19 @@ mod folder_drop_tests {
         it.tags = vec!["k".into()];
         // Nothing moves, but the missing auto-tag is still added.
         assert!(apply_folder_drop(&mut it, "B", &FolderDrop::Add, &tags));
-        assert_eq!((it.folders.as_slice(), it.tags.as_slice()), (["B".to_string()].as_slice(), tags.as_slice()));
+        assert_eq!(
+            (it.folders.as_slice(), it.tags.as_slice()),
+            (["B".to_string()].as_slice(), tags.as_slice())
+        );
         assert!(!apply_folder_drop(&mut it, "B", &FolderDrop::Add, &tags));
     }
 
     #[test]
     fn a_drag_carries_the_picked_rows_if_it_begins_on_one() {
-        let sel = TreeSel { ids: vec!["a".into(), "b".into()], anchor: None };
+        let sel = TreeSel {
+            ids: vec!["a".into(), "b".into()],
+            anchor: None,
+        };
         assert_eq!(sel.dragged("b"), ["a", "b"]);
         assert_eq!(sel.dragged("c"), ["c"]);
         assert_eq!(TreeSel::default().dragged("c"), ["c"]);
@@ -326,19 +388,33 @@ mod folder_drop_tests {
     fn several_picked_folders_all_lose_the_items() {
         let picked = vec!["A".to_string(), "C".to_string()];
         let open = Scope::Folder("A".into());
-        assert_eq!(folder_drop_picked(&open, &picked, "B", false), Some(FolderDrop::Move(picked.clone())));
+        assert_eq!(
+            folder_drop_picked(&open, &picked, "B", false),
+            Some(FolderDrop::Move(picked.clone()))
+        );
         // ⌥ still only adds; one picked folder is the plain rule.
-        assert_eq!(folder_drop_picked(&open, &picked, "B", true), Some(FolderDrop::Add));
+        assert_eq!(
+            folder_drop_picked(&open, &picked, "B", true),
+            Some(FolderDrop::Add)
+        );
         assert_eq!(folder_drop_picked(&open, &picked[..1], "A", false), None);
         // Dropping on one of the picked folders: out of the others, kept in it.
         let mut it = item(&["A", "C", "D"], false);
-        assert!(apply_folder_drop(&mut it, "C", &FolderDrop::Move(picked), &[]));
+        assert!(apply_folder_drop(
+            &mut it,
+            "C",
+            &FolderDrop::Move(picked),
+            &[]
+        ));
         assert_eq!(it.folders, ["D", "C"]);
     }
 
     #[test]
     fn notices() {
-        assert_eq!(folder_drop_lead(&FolderDrop::Move(vec!["A".into()]), 3), "Moved 3 items to");
+        assert_eq!(
+            folder_drop_lead(&FolderDrop::Move(vec!["A".into()]), 3),
+            "Moved 3 items to"
+        );
         assert_eq!(folder_drop_lead(&FolderDrop::Add, 1), "Added 1 item to");
     }
 }
@@ -412,9 +488,16 @@ mod clean_name_tests {
 
     #[test]
     fn folder_names_are_cleaned_like_eagle() {
-        assert_eq!(clean_folder_name("  Mood\tboard   2026 "), "Mood board 2026");
+        assert_eq!(
+            clean_folder_name("  Mood\tboard   2026 "),
+            "Mood board 2026"
+        );
         assert_eq!(clean_folder_name("a/b:c\\d"), "a b c d");
-        assert_eq!(clean_folder_name("a / b"), "a   b", "slashes go after the spaces are squeezed");
+        assert_eq!(
+            clean_folder_name("a / b"),
+            "a   b",
+            "slashes go after the spaces are squeezed"
+        );
         assert_eq!(clean_folder_name(" / "), "");
     }
 }

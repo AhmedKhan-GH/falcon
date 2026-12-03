@@ -2,19 +2,19 @@
 //! fill mode, the sort, the caption and badge switches, the panel switches
 //! and Refresh. The options live in `logic::Display`.
 
-use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Ui, vec2};
 use crate::app::{Action, App};
-use falcon_library::Library;
 use crate::icons as ic;
-use falcon_library::search::OrderBy;
 use crate::locale::{tr, trf};
 use crate::logic::{self, Layout};
-use crate::theme::{self as t, font};
-use crate::ui::widgets::{galley, icon};
-use crate::ui::organize::OrderTarget;
 use crate::organize;
-use falcon_library::model::FolderOrder;
+use crate::theme::{self as t, font};
 use crate::ui::grid::{GRID_PAD_X, list_span};
+use crate::ui::organize::OrderTarget;
+use crate::ui::widgets::{galley, icon};
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Ui, vec2};
+use falcon_library::Library;
+use falcon_library::model::FolderOrder;
+use falcon_library::search::OrderBy;
 
 /// The sort part of the panel: the view's own sort while a folder or smart
 /// folder owns it, else the global one.
@@ -57,7 +57,11 @@ fn switch_row(ui: &mut Ui, label: &str, on: &mut bool) -> bool {
         p.rect_filled(rect, t::RADIUS, t::p().row_hover);
     }
     let g = galley(ui, label, font(13.0), t::p().text, rect.width() - 50.0);
-    p.galley(Pos2::new(rect.left() + 6.0, rect.center().y - g.size().y / 2.0), g, t::p().text);
+    p.galley(
+        Pos2::new(rect.left() + 6.0, rect.center().y - g.size().y / 2.0),
+        g,
+        t::p().text,
+    );
     switch(ui, Pos2::new(rect.right() - 22.0, rect.center().y), *on);
     if resp.clicked() {
         *on = !*on;
@@ -70,8 +74,16 @@ fn switch_row(ui: &mut Ui, label: &str, on: &mut bool) -> bool {
 fn switch(ui: &Ui, c: Pos2, on: bool) {
     let track = Rect::from_center_size(c, vec2(28.0, 16.0));
     let p = ui.painter();
-    p.rect_filled(track, CornerRadius::same(8), if on { t::p().primary } else { t::p().button });
-    let x = if on { track.right() - 8.0 } else { track.left() + 8.0 };
+    p.rect_filled(
+        track,
+        CornerRadius::same(8),
+        if on { t::p().primary } else { t::p().button },
+    );
+    let x = if on {
+        track.right() - 8.0
+    } else {
+        track.left() + 8.0
+    };
     p.circle_filled(Pos2::new(x, c.y), 6.0, Color32::WHITE);
 }
 
@@ -81,7 +93,10 @@ fn segments(ui: &mut Ui, labels: &[&str], current: usize) -> Option<usize> {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (i, label) in labels.iter().enumerate() {
-            if ui.add(egui::Button::selectable(i == current, *label)).clicked() {
+            if ui
+                .add(egui::Button::selectable(i == current, *label))
+                .clicked()
+            {
                 picked = Some(i);
             }
         }
@@ -108,14 +123,18 @@ impl App {
         ui.set_max_width(250.0);
         heading(ui, tr("Layout"));
         let labels: Vec<&str> = Layout::ALL.iter().map(|l| label_text(l.label())).collect();
-        let cur = Layout::ALL.iter().position(|l| *l == self.ws.layout).unwrap_or(0);
+        let cur = Layout::ALL
+            .iter()
+            .position(|l| *l == self.ws.layout)
+            .unwrap_or(0);
         if let Some(i) = segments(ui, &labels, cur) {
             self.set_layout(Layout::ALL[i]);
         }
         if self.ws.layout == Layout::Grid {
             ui.add_space(4.0);
             heading(ui, tr("Fill mode"));
-            if let Some(i) = segments(ui, &[tr("Fit"), tr("Fill")], usize::from(self.display.fill)) {
+            if let Some(i) = segments(ui, &[tr("Fit"), tr("Fill")], usize::from(self.display.fill))
+            {
                 self.display.fill = i == 1;
             }
         }
@@ -123,7 +142,11 @@ impl App {
         // Eagle's Thumbnail option: Quality shows large cards from their
         // originals, Speed keeps the thumbnails.
         heading(ui, tr("Thumbnail"));
-        if let Some(i) = segments(ui, &[tr("Speed"), tr("Quality")], usize::from(self.display.quality)) {
+        if let Some(i) = segments(
+            ui,
+            &[tr("Speed"), tr("Quality")],
+            usize::from(self.display.quality),
+        ) {
             self.display.quality = i == 1;
         }
         ui.separator();
@@ -135,13 +158,19 @@ impl App {
         if d.show_info {
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
-                ui.menu_button(format!("{}  {}", label_text(d.info.label()), ic::CARET_DOWN), |ui| {
-                    for k in logic::InfoType::ALL {
-                        if ui.add(egui::Button::selectable(d.info == k, label_text(k.label()))).clicked() {
-                            d.info = k;
+                ui.menu_button(
+                    format!("{}  {}", label_text(d.info.label()), ic::CARET_DOWN),
+                    |ui| {
+                        for k in logic::InfoType::ALL {
+                            if ui
+                                .add(egui::Button::selectable(d.info == k, label_text(k.label())))
+                                .clicked()
+                            {
+                                d.info = k;
+                            }
                         }
-                    }
-                });
+                    },
+                );
             });
         }
         switch_row(ui, tr("Show Extension"), &mut d.show_ext);
@@ -152,7 +181,13 @@ impl App {
         switch_row(ui, tr("Show Sidebar"), &mut self.show_sidebar);
         switch_row(ui, tr("Show Inspector"), &mut self.show_inspector);
         ui.separator();
-        if ui.add_sized(vec2(ui.available_width(), 24.0), egui::Button::new(tr("Refresh"))).clicked() {
+        if ui
+            .add_sized(
+                vec2(ui.available_width(), 24.0),
+                egui::Button::new(tr("Refresh")),
+            )
+            .clicked()
+        {
             self.refresh = true;
             ui.close();
         }
@@ -164,19 +199,37 @@ impl App {
         if let Some((target, cur)) = own {
             let label = match cur {
                 Some((k, _)) => label_text(organize::order_label(k)).to_string(),
-                None => trf("Global ({sort})", &[("sort", &label_text(self.ws.sort.label()))]),
+                None => trf(
+                    "Global ({sort})",
+                    &[("sort", &label_text(self.ws.sort.label()))],
+                ),
             };
-            ui.menu_button(format!("{label}  {}", ic::CARET_DOWN), |ui| self.own_sort_menu(ui, target, cur));
+            ui.menu_button(format!("{label}  {}", ic::CARET_DOWN), |ui| {
+                self.own_sort_menu(ui, target, cur)
+            });
             return;
         }
-        ui.menu_button(format!("{}  {}", label_text(self.ws.sort.label()), ic::CARET_DOWN), |ui| {
-            for k in OrderBy::ALL {
-                if ui.add(egui::Button::selectable(k == self.ws.sort, label_text(k.label()))).clicked() {
-                    self.ws.sort = k;
+        ui.menu_button(
+            format!("{}  {}", label_text(self.ws.sort.label()), ic::CARET_DOWN),
+            |ui| {
+                for k in OrderBy::ALL {
+                    if ui
+                        .add(egui::Button::selectable(
+                            k == self.ws.sort,
+                            label_text(k.label()),
+                        ))
+                        .clicked()
+                    {
+                        self.ws.sort = k;
+                    }
                 }
-            }
-        });
-        let labels = if self.ws.sort.is_time() { [tr("Newest First"), tr("Oldest First")] } else { [tr("Ascending"), tr("Descending")] };
+            },
+        );
+        let labels = if self.ws.sort.is_time() {
+            [tr("Newest First"), tr("Oldest First")]
+        } else {
+            [tr("Ascending"), tr("Descending")]
+        };
         if let Some(i) = segments(ui, &labels, usize::from(!self.ws.increase)) {
             self.ws.increase = i == 0;
         }
@@ -187,7 +240,10 @@ impl App {
     /// sort or else the global one; a right-click picks the columns.
     pub(crate) fn list_header(&mut self, ui: &mut Ui, lib: &Library) {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-        let row = Rect::from_min_max(Pos2::new(rect.left() + GRID_PAD_X, rect.top()), Pos2::new(rect.right() - GRID_PAD_X, rect.top() + 44.0));
+        let row = Rect::from_min_max(
+            Pos2::new(rect.left() + GRID_PAD_X, rect.top()),
+            Pos2::new(rect.right() - GRID_PAD_X, rect.top() + 44.0),
+        );
         let own = self.own_sort(lib);
         let current = match &own {
             Some((_, Some((FolderOrder::By(k), inc)))) => Some((*k, *inc)),
@@ -198,19 +254,51 @@ impl App {
         let cy = rect.center().y;
         let mut picked = None;
         for (col, at, w) in self.display.columns.spans() {
-            let cell = Rect::from_min_max(Pos2::new(x0 + span * at - 4.0, rect.top()), Pos2::new(x0 + span * (at + w) - 4.0, rect.bottom()));
-            let r = ui.interact(cell, ui.scope_id().with(("list-header", col.label())), Sense::click());
+            let cell = Rect::from_min_max(
+                Pos2::new(x0 + span * at - 4.0, rect.top()),
+                Pos2::new(x0 + span * (at + w) - 4.0, rect.bottom()),
+            );
+            let r = ui.interact(
+                cell,
+                ui.scope_id().with(("list-header", col.label())),
+                Sense::click(),
+            );
             let active = current.is_some_and(|c| c.0 == col.sort_key());
             if r.hovered() {
-                ui.painter().rect_filled(cell.shrink2(vec2(0.0, 3.0)), t::RADIUS, t::p().row_hover);
+                ui.painter()
+                    .rect_filled(cell.shrink2(vec2(0.0, 3.0)), t::RADIUS, t::p().row_hover);
             }
-            let color = if active { t::p().text } else { t::p().text_muted };
-            let g = galley(ui, label_text(col.label()), font(12.0), color, cell.width() - 24.0);
+            let color = if active {
+                t::p().text
+            } else {
+                t::p().text_muted
+            };
+            let g = galley(
+                ui,
+                label_text(col.label()),
+                font(12.0),
+                color,
+                cell.width() - 24.0,
+            );
             let gw = g.size().x;
-            ui.painter().galley(Pos2::new(cell.left() + 4.0, cy - g.size().y / 2.0), g, color);
+            ui.painter().galley(
+                Pos2::new(cell.left() + 4.0, cy - g.size().y / 2.0),
+                g,
+                color,
+            );
             if active {
-                let arrow = if current.is_some_and(|c| c.1) { ic::CARET_DOWN } else { ic::CARET_UP };
-                icon(ui, Pos2::new(cell.left() + gw + 14.0, cy), arrow, 11.0, color);
+                let arrow = if current.is_some_and(|c| c.1) {
+                    ic::CARET_DOWN
+                } else {
+                    ic::CARET_UP
+                };
+                icon(
+                    ui,
+                    Pos2::new(cell.left() + gw + 14.0, cy),
+                    arrow,
+                    11.0,
+                    color,
+                );
             }
             if r.clicked() {
                 picked = Some(logic::header_sort(current, col.sort_key()));
@@ -218,11 +306,19 @@ impl App {
             r.context_menu(|ui| self.column_menu(ui));
         }
         resp.context_menu(|ui| self.column_menu(ui));
-        ui.painter().hline(rect.x_range().shrink(GRID_PAD_X), rect.bottom() - 0.5, Stroke::new(1.0, t::p().divider));
+        ui.painter().hline(
+            rect.x_range().shrink(GRID_PAD_X),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, t::p().divider),
+        );
         let Some((key, inc)) = picked else { return };
         match own {
-            Some((OrderTarget::Folder(id), _)) => self.ws.actions.push(Action::Organize(crate::ui::organize::OrgAction::FolderOrder(id, Some((FolderOrder::By(key), inc))))),
-            Some((OrderTarget::Smart(id), _)) => self.ws.actions.push(Action::Organize(crate::ui::organize::OrgAction::SmartOrder(id, Some((FolderOrder::By(key), inc))))),
+            Some((OrderTarget::Folder(id), _)) => self.ws.actions.push(Action::Organize(
+                crate::ui::organize::OrgAction::FolderOrder(id, Some((FolderOrder::By(key), inc))),
+            )),
+            Some((OrderTarget::Smart(id), _)) => self.ws.actions.push(Action::Organize(
+                crate::ui::organize::OrgAction::SmartOrder(id, Some((FolderOrder::By(key), inc))),
+            )),
             None => (self.ws.sort, self.ws.increase) = (key, inc),
         }
     }

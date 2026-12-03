@@ -38,10 +38,15 @@ pub(super) fn read(file: &StepFile, bytes: &[u8]) -> Result<Option<(Option<Model
     }
     let scene = match falcon_ifc::read(bytes, limits) {
         Ok(s) => s,
-        Err(falcon_ifc::Error::TooLarge) => return Err(ParseError::new("IFC: the model is too large")),
+        Err(falcon_ifc::Error::TooLarge) => {
+            return Err(ParseError::new("IFC: the model is too large"));
+        }
         Err(_) => return Ok(None),
     };
-    let mut report = Report { schema: file.schemas.first().cloned().unwrap_or_default(), ..Default::default() };
+    let mut report = Report {
+        schema: file.schemas.first().cloned().unwrap_or_default(),
+        ..Default::default()
+    };
     let mut unsupported: HashMap<String, usize> = HashMap::new();
     // Products with openings: one that comes out empty was cut away whole
     // (a frame placeholder filled by its opening, say), not left unread.
@@ -60,7 +65,9 @@ pub(super) fn read(file: &StepFile, bytes: &[u8]) -> Result<Option<(Option<Model
         if HIDDEN.contains(&upper.as_str()) || voided.contains(&u64::from(p.id)) {
             continue;
         }
-        let Some(kinds) = shape_kinds(file, u64::from(p.id)) else { continue };
+        let Some(kinds) = shape_kinds(file, u64::from(p.id)) else {
+            continue;
+        };
         report.skipped += 1;
         for k in kinds {
             *unsupported.entry(k).or_default() += 1;
@@ -69,7 +76,11 @@ pub(super) fn read(file: &StepFile, bytes: &[u8]) -> Result<Option<(Option<Model
     let mut unsupported: Vec<(String, usize)> = unsupported.into_iter().collect();
     unsupported.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     report.unsupported = unsupported;
-    let types: HashMap<u32, String> = scene.products.iter().map(|p| (p.id, display_name(&p.type_name.to_ascii_uppercase()))).collect();
+    let types: HashMap<u32, String> = scene
+        .products
+        .iter()
+        .map(|p| (p.id, display_name(&p.type_name.to_ascii_uppercase())))
+        .collect();
     let model = build(&scene, &types);
     report.triangles = model.as_ref().map_or(0, Model::triangle_count);
     Ok(Some((model, report)))
@@ -81,7 +92,8 @@ const MAX_GRAPH_DEPTH: usize = 10_000;
 /// How long web-ifc gets on a file whose graph isn't sound. It can spin
 /// forever on one, so a bad file shouldn't hold up a read for the full
 /// timeout, but real files with a stray reference read fine.
-const SUSPECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 2 } else { 30 });
+const SUSPECT_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 2 } else { 30 });
 
 /// Whether every reference resolves, none leads back to itself and no
 /// chain is deeper than [`MAX_GRAPH_DEPTH`].
@@ -124,7 +136,9 @@ pub(super) fn sound_graph(file: &StepFile) -> bool {
                 Some(_) => continue,
                 None => {}
             }
-            let Some(kids) = children(next, &mut buf) else { return false };
+            let Some(kids) = children(next, &mut buf) else {
+                return false;
+            };
             if stack.len() >= MAX_GRAPH_DEPTH {
                 return false;
             }
@@ -163,7 +177,12 @@ fn item_kinds(file: &StepFile, v: &Value, depth: usize, out: &mut Vec<String>) {
         if depth >= MAX_MAP_DEPTH {
             return;
         }
-        let Some(rep) = file.deref_named(e.arg(0), "IFCREPRESENTATIONMAP").and_then(|m| file.deref(m.arg(1))) else { return };
+        let Some(rep) = file
+            .deref_named(e.arg(0), "IFCREPRESENTATIONMAP")
+            .and_then(|m| file.deref(m.arg(1)))
+        else {
+            return;
+        };
         for it in rep.arg(3).as_list().unwrap_or_default() {
             item_kinds(file, it, depth + 1, out);
         }
@@ -188,7 +207,11 @@ fn build(scene: &falcon_ifc::Scene, types: &HashMap<u32, String>) -> Option<Mode
         return None;
     }
     let centre = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
-    let shift = if centre.iter().any(|c| c.abs() > RECENTRE_BEYOND) { centre } else { [0.0; 3] };
+    let shift = if centre.iter().any(|c| c.abs() > RECENTRE_BEYOND) {
+        centre
+    } else {
+        [0.0; 3]
+    };
     let mut meshes: Vec<Mesh> = Vec::new();
     let mut by_key: HashMap<(String, [u64; 4]), usize> = HashMap::new();
     for g in &scene.geometries {
@@ -197,14 +220,32 @@ fn build(scene: &falcon_ifc::Scene, types: &HashMap<u32, String>) -> Option<Mode
         let k = *by_key.entry(key).or_insert_with(|| {
             let c = g.color;
             let opacity = if c[3].is_finite() { c[3] as f32 } else { 1.0 };
-            let material = Material { name: name.clone(), color: [c[0] as f32, c[1] as f32, c[2] as f32], opacity };
-            let surface = Surface { blend: (opacity - 1.0).abs() > 1e-6, ..Surface::default() };
-            meshes.push(Mesh { name, material: Some(material), surface, ..Default::default() });
+            let material = Material {
+                name: name.clone(),
+                color: [c[0] as f32, c[1] as f32, c[2] as f32],
+                opacity,
+            };
+            let surface = Surface {
+                blend: (opacity - 1.0).abs() > 1e-6,
+                ..Surface::default()
+            };
+            meshes.push(Mesh {
+                name,
+                material: Some(material),
+                surface,
+                ..Default::default()
+            });
             meshes.len() - 1
         });
         let mesh = &mut meshes[k];
         let base = mesh.positions.len() as u32;
-        mesh.positions.extend(g.positions.iter().map(|q| [(q[0] - shift[0]) as f32, (q[1] - shift[1]) as f32, (q[2] - shift[2]) as f32]));
+        mesh.positions.extend(g.positions.iter().map(|q| {
+            [
+                (q[0] - shift[0]) as f32,
+                (q[1] - shift[1]) as f32,
+                (q[2] - shift[2]) as f32,
+            ]
+        }));
         mesh.indices.extend(g.indices.iter().map(|i| base + i));
     }
     Model { meshes }.finish().ok()

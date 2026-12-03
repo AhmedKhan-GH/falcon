@@ -27,7 +27,12 @@ const EXIT_MEMORY: i32 = 72;
 pub(super) fn path() -> Option<&'static PathBuf> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(|| {
-        let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(format!("falcon-ifc-worker{}", std::env::consts::EXE_SUFFIX))));
+        let beside = std::env::current_exe().ok().and_then(|e| {
+            Some(
+                e.parent()?
+                    .join(format!("falcon-ifc-worker{}", std::env::consts::EXE_SUFFIX)),
+            )
+        });
         let built = option_env!("FALCON_IFC_WORKER").map(PathBuf::from);
         [beside, built].into_iter().flatten().find(|p| p.is_file())
     })
@@ -65,7 +70,9 @@ pub(super) fn read(bytes: &[u8], limits: Limits) -> Result<Scene, Error> {
         // A worker that dies early ends this with a broken pipe, which its
         // exit status explains.
         s.spawn(move || {
-            let _ = stdin.write_all(&request(limits)).and_then(|()| stdin.write_all(bytes));
+            let _ = stdin
+                .write_all(&request(limits))
+                .and_then(|()| stdin.write_all(bytes));
         });
         let (tx, rx) = std::sync::mpsc::channel();
         s.spawn(move || {
@@ -103,7 +110,11 @@ fn read_u32(r: &mut impl Read) -> std::io::Result<u32> {
 
 /// Reads `count` items of `N` bytes each. The buffer grows as bytes arrive,
 /// so a wrong count can't reserve more than the stream really holds.
-fn read_items<const N: usize, T>(r: &mut impl Read, count: u32, item: impl Fn([u8; N]) -> T) -> std::io::Result<Vec<T>> {
+fn read_items<const N: usize, T>(
+    r: &mut impl Read,
+    count: u32,
+    item: impl Fn([u8; N]) -> T,
+) -> std::io::Result<Vec<T>> {
     let wanted = count as u64 * N as u64;
     let mut bytes = Vec::new();
     if r.take(wanted).read_to_end(&mut bytes)? as u64 != wanted {
@@ -147,15 +158,26 @@ fn read_stream(r: &mut impl Read, limits: Limits) -> std::io::Result<Result<Scen
                 let name_len = read_u32(r)?;
                 let name = read_items(r, name_len, u8::from_le_bytes)?;
                 // Count what was kept (triangles that survived the checks in `place`).
-                let geometries = scene.geometries.iter().rev().take_while(|g| g.product == id).count() as u32;
-                scene.products.push(Product { id, type_name: String::from_utf8_lossy(&name).into_owned(), geometries });
+                let geometries = scene
+                    .geometries
+                    .iter()
+                    .rev()
+                    .take_while(|g| g.product == id)
+                    .count() as u32;
+                scene.products.push(Product {
+                    id,
+                    type_name: String::from_utf8_lossy(&name).into_owned(),
+                    geometries,
+                });
             }
             b'E' => return Ok(Ok(scene)),
             b'O' => return Ok(Err(Error::Open)),
             b'F' => {
                 let len = read_u32(r)?;
                 let message = read_items(r, len, u8::from_le_bytes)?;
-                return Ok(Err(Error::Failed(String::from_utf8_lossy(&message).into_owned())));
+                return Ok(Err(Error::Failed(
+                    String::from_utf8_lossy(&message).into_owned(),
+                )));
             }
             _ => return Err(bad_stream()),
         }
@@ -164,7 +186,13 @@ fn read_stream(r: &mut impl Read, limits: Limits) -> std::io::Result<Result<Scen
 
 /// One placed geometry in world coordinates, keeping the triangles whose
 /// indices are in range and whose corners are finite; `None` when none is.
-fn place(product: u32, color: &[f64], m: &[f64], vertices: &[f32], indices: &[u32]) -> Option<Geometry> {
+fn place(
+    product: u32,
+    color: &[f64],
+    m: &[f64],
+    vertices: &[f32],
+    indices: &[u32],
+) -> Option<Geometry> {
     let positions: Vec<[f64; 3]> = vertices
         .as_chunks::<6>()
         .0
@@ -176,7 +204,11 @@ fn place(product: u32, color: &[f64], m: &[f64], vertices: &[f32], indices: &[u3
         .collect();
     let mut kept = Vec::with_capacity(indices.len());
     for t in indices.as_chunks::<3>().0 {
-        let good = |i: &u32| positions.get(*i as usize).is_some_and(|p| p.iter().all(|c| c.is_finite()));
+        let good = |i: &u32| {
+            positions
+                .get(*i as usize)
+                .is_some_and(|p| p.iter().all(|c| c.is_finite()))
+        };
         if t.iter().all(good) {
             kept.extend_from_slice(t);
         }
@@ -184,6 +216,17 @@ fn place(product: u32, color: &[f64], m: &[f64], vertices: &[f32], indices: &[u3
     if kept.is_empty() {
         return None;
     }
-    let c = |k: usize| if color[k].is_finite() { color[k].clamp(0.0, 1.0) } else { 1.0 };
-    Some(Geometry { product, positions, indices: kept, color: [c(0), c(1), c(2), c(3)] })
+    let c = |k: usize| {
+        if color[k].is_finite() {
+            color[k].clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    };
+    Some(Geometry {
+        product,
+        positions,
+        indices: kept,
+        color: [c(0), c(1), c(2), c(3)],
+    })
 }

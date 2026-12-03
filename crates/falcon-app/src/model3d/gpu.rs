@@ -315,7 +315,11 @@ struct Gpu {
 
 fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
     const ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x2, 4 => Float32];
-    wgpu::VertexBufferLayout { array_stride: (VERTEX_FLOATS * 4) as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ATTRS }
+    wgpu::VertexBufferLayout {
+        array_stride: (VERTEX_FLOATS * 4) as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &ATTRS,
+    }
 }
 
 impl Gpu {
@@ -327,14 +331,20 @@ impl Gpu {
         let srgb = if target.is_srgb() { "true" } else { "false" };
         let blit = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("falcon-model3d-blit"),
-            source: wgpu::ShaderSource::Wgsl(format!("const SRGB_TARGET: bool = {srgb};\n{BLIT_SHADER}").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                format!("const SRGB_TARGET: bool = {srgb};\n{BLIT_SHADER}").into(),
+            ),
         });
         let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("falcon-model3d-uniform"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
                 count: None,
             }],
         });
@@ -347,7 +357,10 @@ impl Gpu {
         let uniform_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("falcon-model3d-uniform"),
             layout: &uniform_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            }],
         });
         let scene_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("falcon-model3d-scene"),
@@ -376,7 +389,11 @@ impl Gpu {
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
                     count: None,
                 },
                 tex_entry(1),
@@ -394,7 +411,12 @@ impl Gpu {
             bind_group_layouts: &[Some(&uniform_layout), Some(&look_layout)],
             immediate_size: 0,
         });
-        let scene_pipeline = |layout: &wgpu::PipelineLayout, topology: wgpu::PrimitiveTopology, fs: &str, bias: wgpu::DepthBiasState, cull_mode: Option<wgpu::Face>, blend: Option<wgpu::BlendState>| {
+        let scene_pipeline = |layout: &wgpu::PipelineLayout,
+                              topology: wgpu::PrimitiveTopology,
+                              fs: &str,
+                              bias: wgpu::DepthBiasState,
+                              cull_mode: Option<wgpu::Face>,
+                              blend: Option<wgpu::BlendState>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("falcon-model3d"),
                 layout: Some(layout),
@@ -404,7 +426,11 @@ impl Gpu {
                     compilation_options: Default::default(),
                     buffers: &[Some(vertex_layout())],
                 },
-                primitive: wgpu::PrimitiveState { topology, cull_mode, ..Default::default() },
+                primitive: wgpu::PrimitiveState {
+                    topology,
+                    cull_mode,
+                    ..Default::default()
+                },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
                     depth_write_enabled: Some(true),
@@ -412,31 +438,79 @@ impl Gpu {
                     stencil: Default::default(),
                     bias,
                 }),
-                multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+                multisample: wgpu::MultisampleState {
+                    count: SAMPLES,
+                    ..Default::default()
+                },
                 fragment: Some(wgpu::FragmentState {
                     module: &scene,
                     entry_point: Some(fs),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format: COLOR_FORMAT, blend, write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: COLOR_FORMAT,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
         // Faces sit slightly behind lines at the same depth.
-        let face_bias = wgpu::DepthBiasState { constant: 2, slope_scale: 1.0, clamp: 0.0 };
+        let face_bias = wgpu::DepthBiasState {
+            constant: 2,
+            slope_scale: 1.0,
+            clamp: 0.0,
+        };
         let triangles = wgpu::PrimitiveTopology::TriangleList;
-        let mesh_pipeline = scene_pipeline(&scene_layout, triangles, "fs_mesh", face_bias, None, None);
-        let tex_pipeline = scene_pipeline(&tex_scene_layout, triangles, "fs_tex", face_bias, None, None);
+        let mesh_pipeline =
+            scene_pipeline(&scene_layout, triangles, "fs_mesh", face_bias, None, None);
+        let tex_pipeline = scene_pipeline(
+            &tex_scene_layout,
+            triangles,
+            "fs_tex",
+            face_bias,
+            None,
+            None,
+        );
         // The shader's colour is straight; what lands in the target is
         // premultiplied, which is what the copy into egui's pass expects.
         let over = wgpu::BlendState {
-            color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::SrcAlpha, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
-            alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::SrcAlpha,
+                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                operation: wgpu::BlendOperation::Add,
+            },
         };
-        let blend_back_pipeline = scene_pipeline(&tex_scene_layout, triangles, "fs_tex", face_bias, Some(wgpu::Face::Front), Some(over));
-        let blend_front_pipeline = scene_pipeline(&tex_scene_layout, triangles, "fs_tex", face_bias, Some(wgpu::Face::Back), Some(over));
-        let line_pipeline = scene_pipeline(&scene_layout, wgpu::PrimitiveTopology::LineList, "fs_line", Default::default(), None, None);
+        let blend_back_pipeline = scene_pipeline(
+            &tex_scene_layout,
+            triangles,
+            "fs_tex",
+            face_bias,
+            Some(wgpu::Face::Front),
+            Some(over),
+        );
+        let blend_front_pipeline = scene_pipeline(
+            &tex_scene_layout,
+            triangles,
+            "fs_tex",
+            face_bias,
+            Some(wgpu::Face::Back),
+            Some(over),
+        );
+        let line_pipeline = scene_pipeline(
+            &scene_layout,
+            wgpu::PrimitiveTopology::LineList,
+            "fs_line",
+            Default::default(),
+            None,
+            None,
+        );
         let blit_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("falcon-model3d-blit"),
             entries: &[
@@ -464,26 +538,33 @@ impl Gpu {
             immediate_size: 0,
         });
         // egui's own pass: its format, one sample, no depth.
-        let blit_for = |entry: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("falcon-model3d-blit"),
-            layout: Some(&blit_pipeline_layout),
-            vertex: wgpu::VertexState { module: &blit, entry_point: Some("vs_blit"), compilation_options: Default::default(), buffers: &[] },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &blit,
-                entry_point: Some(entry),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let blit_for = |entry: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("falcon-model3d-blit"),
+                layout: Some(&blit_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &blit,
+                    entry_point: Some("vs_blit"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &blit,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let (blit_pipeline, blit_gray_pipeline) = (blit_for("fs_blit"), blit_for("fs_blit_gray"));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("falcon-model3d-blit"),
@@ -516,18 +597,35 @@ impl Gpu {
     /// they are already there. A picture used by several looks, or several
     /// times by one, goes up once.
     fn ensure_looks(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, looks: &super::Looks) {
-        if self.looks.as_ref().is_some_and(|(g, _)| *g == looks.generation) {
+        if self
+            .looks
+            .as_ref()
+            .is_some_and(|(g, _)| *g == looks.generation)
+        {
             return;
         }
         // The previous model's go first.
         self.looks = None;
         let white = |format| {
-            let image = falcon_library::model3d::texture::Image { name: String::new(), width: 1, height: 1, rgba: vec![255; 4] };
+            let image = falcon_library::model3d::texture::Image {
+                name: String::new(),
+                width: 1,
+                height: 1,
+                rgba: vec![255; 4],
+            };
             upload_image(device, queue, &image, format).expect("a pixel fits")
         };
-        let mut parts = LookParts { white: white(wgpu::TextureFormat::Rgba8Unorm), white_srgb: white(wgpu::TextureFormat::Rgba8UnormSrgb), sampler: make_sampler(device) };
+        let mut parts = LookParts {
+            white: white(wgpu::TextureFormat::Rgba8Unorm),
+            white_srgb: white(wgpu::TextureFormat::Rgba8UnormSrgb),
+            sampler: make_sampler(device),
+        };
         let mut uploaded = std::collections::HashMap::new();
-        let groups = looks.list.iter().map(|look| self.look_group(device, queue, look, &mut parts, &mut uploaded)).collect();
+        let groups = looks
+            .list
+            .iter()
+            .map(|look| self.look_group(device, queue, look, &mut parts, &mut uploaded))
+            .collect();
         self.looks = Some((looks.generation, groups));
     }
 
@@ -541,10 +639,22 @@ impl Gpu {
     ) -> wgpu::BindGroup {
         let mut view = |t: &Option<Texture>, srgb: bool| -> Option<wgpu::TextureView> {
             let t = t.as_ref()?;
-            let format = if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm };
-            uploaded.entry((Arc::as_ptr(&t.image), srgb)).or_insert_with(|| upload_image(device, queue, &t.image, format)).clone()
+            let format = if srgb {
+                wgpu::TextureFormat::Rgba8UnormSrgb
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            };
+            uploaded
+                .entry((Arc::as_ptr(&t.image), srgb))
+                .or_insert_with(|| upload_image(device, queue, &t.image, format))
+                .clone()
         };
-        let (base, normal, bump, emissive) = (view(&look.base, true), view(&look.normal, false), view(&look.bump, false), view(&look.emissive_map, false));
+        let (base, normal, bump, emissive) = (
+            view(&look.base, true),
+            view(&look.normal, false),
+            view(&look.bump, false),
+            view(&look.emissive_map, false),
+        );
         // A map that didn't make it to the GPU counts as missing.
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("falcon-model3d-look"),
@@ -552,22 +662,72 @@ impl Gpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        queue.write_buffer(&uniform, 0, &look_bytes(look.emissive, look.opacity, normal.is_some(), bump.is_some(), look.blend));
-        let or_white = |v: &'_ Option<wgpu::TextureView>, srgb: bool| -> wgpu::TextureView { v.clone().unwrap_or_else(|| if srgb { parts.white_srgb.clone() } else { parts.white.clone() }) };
-        let views = [or_white(&base, true), or_white(&normal, false), or_white(&bump, false), or_white(&emissive, false)];
+        queue.write_buffer(
+            &uniform,
+            0,
+            &look_bytes(
+                look.emissive,
+                look.opacity,
+                normal.is_some(),
+                bump.is_some(),
+                look.blend,
+            ),
+        );
+        let or_white = |v: &'_ Option<wgpu::TextureView>, srgb: bool| -> wgpu::TextureView {
+            v.clone().unwrap_or_else(|| {
+                if srgb {
+                    parts.white_srgb.clone()
+                } else {
+                    parts.white.clone()
+                }
+            })
+        };
+        let views = [
+            or_white(&base, true),
+            or_white(&normal, false),
+            or_white(&bump, false),
+            or_white(&emissive, false),
+        ];
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("falcon-model3d-look"),
             layout: &self.look_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&views[0]) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&parts.sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&views[1]) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&parts.sampler) },
-                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&views[2]) },
-                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&parts.sampler) },
-                wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&views[3]) },
-                wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::Sampler(&parts.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&views[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&parts.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&views[1]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&parts.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&views[2]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::Sampler(&parts.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(&views[3]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::Sampler(&parts.sampler),
+                },
             ],
         })
     }
@@ -580,7 +740,11 @@ impl Gpu {
             device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: Some(label),
-                    size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+                    size: wgpu::Extent3d {
+                        width: size[0],
+                        height: size[1],
+                        depth_or_array_layers: 1,
+                    },
                     mip_level_count: 1,
                     sample_count: samples,
                     dimension: wgpu::TextureDimension::D2,
@@ -590,19 +754,45 @@ impl Gpu {
                 })
                 .create_view(&wgpu::TextureViewDescriptor::default())
         };
-        let msaa = texture("falcon-model3d-msaa", COLOR_FORMAT, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        let depth = texture("falcon-model3d-depth", DEPTH_FORMAT, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        let resolve =
-            texture("falcon-model3d-resolve", COLOR_FORMAT, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        let msaa = texture(
+            "falcon-model3d-msaa",
+            COLOR_FORMAT,
+            SAMPLES,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        );
+        let depth = texture(
+            "falcon-model3d-depth",
+            DEPTH_FORMAT,
+            SAMPLES,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        );
+        let resolve = texture(
+            "falcon-model3d-resolve",
+            COLOR_FORMAT,
+            1,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
         let blit_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("falcon-model3d-blit"),
             layout: &self.blit_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&resolve) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&resolve),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
             ],
         });
-        self.targets = Some(Targets { size, msaa, depth, resolve, blit_group });
+        self.targets = Some(Targets {
+            size,
+            msaa,
+            depth,
+            resolve,
+            blit_group,
+        });
     }
 }
 
@@ -622,21 +812,38 @@ fn upload(device: &wgpu::Device, queue: &wgpu::Queue, slot: &mut Option<Buffer>,
         mapped_at_creation: false,
     });
     queue.write_buffer(&buffer, 0, &v.bytes);
-    *slot = Some(Buffer { generation: v.generation, buffer, count: v.count });
+    *slot = Some(Buffer {
+        generation: v.generation,
+        buffer,
+        count: v.count,
+    });
 }
 
 /// A picture as a GPU texture with its mipmaps: in `format`, sRGB for a
 /// picture and plain for a map holding data. `None` for one the device
 /// can't hold.
-fn upload_image(device: &wgpu::Device, queue: &wgpu::Queue, img: &Image, format: wgpu::TextureFormat) -> Option<wgpu::TextureView> {
+fn upload_image(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    img: &Image,
+    format: wgpu::TextureFormat,
+) -> Option<wgpu::TextureView> {
     let max = device.limits().max_texture_dimension_2d;
     if img.width == 0 || img.height == 0 || img.width > max || img.height > max {
         return None;
     }
-    let chain = if format.is_srgb() { texture::mip_chain(img) } else { texture::mip_chain_data(img) };
+    let chain = if format.is_srgb() {
+        texture::mip_chain(img)
+    } else {
+        texture::mip_chain_data(img)
+    };
     let gpu = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("falcon-model3d-texture"),
-        size: wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: img.width,
+            height: img.height,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: chain.len() as u32 + 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -644,13 +851,27 @@ fn upload_image(device: &wgpu::Device, queue: &wgpu::Queue, img: &Image, format:
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    let levels = std::iter::once((img.width, img.height, &img.rgba)).chain(chain.iter().map(|(w, h, px)| (*w, *h, px)));
+    let levels = std::iter::once((img.width, img.height, &img.rgba))
+        .chain(chain.iter().map(|(w, h, px)| (*w, *h, px)));
     for (level, (w, h, px)) in levels.enumerate() {
         queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: &gpu, mip_level: level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo {
+                texture: &gpu,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
             px,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
     }
     Some(gpu.create_view(&wgpu::TextureViewDescriptor::default()))
@@ -673,7 +894,12 @@ fn make_sampler(device: &wgpu::Device) -> wgpu::Sampler {
 /// Drops every view's GPU objects (vertex buffers, textures); the next
 /// frame that draws a model makes them again.
 pub(crate) fn release(render: &egui_wgpu::RenderState) {
-    if let Some(slots) = render.renderer.write().callback_resources.get_mut::<Slots>() {
+    if let Some(slots) = render
+        .renderer
+        .write()
+        .callback_resources
+        .get_mut::<Slots>()
+    {
         slots.0.clear();
     }
 }
@@ -683,13 +909,30 @@ const LOOK_BYTES: usize = 32;
 
 fn look_bytes(emissive: [f32; 3], opacity: f32, normal: bool, bump: bool, blend: bool) -> Vec<u8> {
     let flag = |on: bool| if on { 1.0f32 } else { 0.0 };
-    [emissive[0], emissive[1], emissive[2], opacity, flag(normal), flag(bump), flag(blend), 0.0].iter().flat_map(|f| f.to_ne_bytes()).collect()
+    [
+        emissive[0],
+        emissive[1],
+        emissive[2],
+        opacity,
+        flag(normal),
+        flag(bump),
+        flag(blend),
+        0.0,
+    ]
+    .iter()
+    .flat_map(|f| f.to_ne_bytes())
+    .collect()
 }
 
 fn uniform_bytes(view_proj: &M4, light: [f32; 3]) -> Vec<u8> {
     let mut floats: Vec<f32> = view_proj.iter().flatten().copied().collect();
     floats.extend_from_slice(&[light[0], light[1], light[2], 0.0]);
-    floats.extend_from_slice(&[geom::AMBIENT, geom::DIFFUSE, geom::SPECULAR, geom::SHININESS as f32]);
+    floats.extend_from_slice(&[
+        geom::AMBIENT,
+        geom::DIFFUSE,
+        geom::SPECULAR,
+        geom::SHININESS as f32,
+    ]);
     floats.iter().flat_map(|f| f.to_ne_bytes()).collect()
 }
 
@@ -708,11 +951,19 @@ impl CallbackTrait for SceneCallback {
         if resources.get::<Slots>().is_none() {
             resources.insert(Slots::default());
         }
-        let Some(slots) = resources.get_mut::<Slots>() else { return Vec::new() };
-        if slots.0.get(&self.slot).is_none_or(|g| g.target != self.target) {
+        let Some(slots) = resources.get_mut::<Slots>() else {
+            return Vec::new();
+        };
+        if slots
+            .0
+            .get(&self.slot)
+            .is_none_or(|g| g.target != self.target)
+        {
             slots.0.insert(self.slot, Gpu::new(device, self.target));
         }
-        let Some(gpu) = slots.0.get_mut(&self.slot) else { return Vec::new() };
+        let Some(gpu) = slots.0.get_mut(&self.slot) else {
+            return Vec::new();
+        };
         gpu.ensure_targets(device, self.size);
         match &self.mesh {
             Some(m) => {
@@ -729,7 +980,9 @@ impl CallbackTrait for SceneCallback {
             None => gpu.lines = None,
         }
         queue.write_buffer(&gpu.uniform, 0, &uniform_bytes(&self.view_proj, self.light));
-        let Some(t) = &gpu.targets else { return Vec::new() };
+        let Some(t) = &gpu.targets else {
+            return Vec::new();
+        };
         let [r, g, b, a] = self.clear;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("falcon-model3d"),
@@ -737,18 +990,29 @@ impl CallbackTrait for SceneCallback {
                 view: &t.msaa,
                 depth_slice: None,
                 resolve_target: Some(&t.resolve),
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }), store: wgpu::StoreOp::Discard },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
+                    store: wgpu::StoreOp::Discard,
+                },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &t.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
                 stencil_ops: None,
             }),
             ..Default::default()
         });
         pass.set_bind_group(0, &gpu.uniform_group, &[]);
         let mesh = gpu.mesh.as_ref().zip(self.mesh.as_ref());
-        let drawn = mesh.map_or(Vec::new(), |(m, data)| data.draws.iter().filter(|d| d.range.end <= m.count && !d.range.is_empty()).collect::<Vec<_>>());
+        let drawn = mesh.map_or(Vec::new(), |(m, data)| {
+            data.draws
+                .iter()
+                .filter(|d| d.range.end <= m.count && !d.range.is_empty())
+                .collect::<Vec<_>>()
+        });
         let group = |d: &super::Draw| d.look.and_then(|i| gpu.looks.as_ref()?.1.get(i));
         if let Some((m, _)) = mesh {
             pass.set_vertex_buffer(0, m.buffer.slice(..));
@@ -764,7 +1028,11 @@ impl CallbackTrait for SceneCallback {
             }
         }
         if let (Some(buf), Some(l)) = (&gpu.lines, &self.lines) {
-            let ranges: [(bool, &Range<u32>); 3] = [(self.edges, &l.edges), (self.grid, &l.grid), (self.axes, &l.axes)];
+            let ranges: [(bool, &Range<u32>); 3] = [
+                (self.edges, &l.edges),
+                (self.grid, &l.grid),
+                (self.axes, &l.axes),
+            ];
             pass.set_pipeline(&gpu.line_pipeline);
             pass.set_vertex_buffer(0, buf.buffer.slice(..));
             for (on, r) in ranges {
@@ -791,13 +1059,24 @@ impl CallbackTrait for SceneCallback {
         Vec::new()
     }
 
-    fn paint(&self, _info: eframe::egui::PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, resources: &CallbackResources) {
-        let Some(gpu) = resources.get::<Slots>().and_then(|s| s.0.get(&self.slot)) else { return };
+    fn paint(
+        &self,
+        _info: eframe::egui::PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        resources: &CallbackResources,
+    ) {
+        let Some(gpu) = resources.get::<Slots>().and_then(|s| s.0.get(&self.slot)) else {
+            return;
+        };
         let Some(t) = &gpu.targets else { return };
         if t.size != self.size {
             return;
         }
-        pass.set_pipeline(if self.gray { &gpu.blit_gray_pipeline } else { &gpu.blit_pipeline });
+        pass.set_pipeline(if self.gray {
+            &gpu.blit_gray_pipeline
+        } else {
+            &gpu.blit_pipeline
+        });
         pass.set_bind_group(0, &t.blit_group, &[]);
         pass.draw(0..3, 0..1);
     }
@@ -810,7 +1089,12 @@ mod tests {
 
     #[test]
     fn uniforms_fill_the_buffer() {
-        let id = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+        let id = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
         let b = uniform_bytes(&id, [0.0, 0.0, 1.0]);
         assert_eq!(b.len(), UNIFORM_BYTES);
         // Column-major: the first column first.
@@ -831,7 +1115,12 @@ mod tests {
     }
 
     /// Reads back an Rgba8Unorm texture of `size` pixels.
-    fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture, size: [u32; 2]) -> Vec<u8> {
+    fn read(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        texture: &wgpu::Texture,
+        size: [u32; 2],
+    ) -> Vec<u8> {
         let row = (size[0] * 4).next_multiple_of(256);
         let buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -844,15 +1133,27 @@ mod tests {
             texture.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
             },
-            wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
         );
         queue.submit([enc.finish()]);
         buf.map_async(wgpu::MapMode::Read, .., |r| r.expect("map"));
-        device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("poll");
         let data = buf.slice(..).get_mapped_range().expect("mapped");
-        (0..size[1]).flat_map(|y| data[(y * row) as usize..(y * row + size[0] * 4) as usize].to_vec()).collect()
+        (0..size[1])
+            .flat_map(|y| data[(y * row) as usize..(y * row + size[0] * 4) as usize].to_vec())
+            .collect()
     }
 
     /// The cube from (0,0,0) to (1,1,1) drawn through `prepare` and
@@ -864,31 +1165,64 @@ mod tests {
     }
 
     /// [`draw_cube`] with the cube changed by `change` before it is drawn.
-    fn draw_cube_with(texture: Option<Texture>, change: impl FnOnce(&mut falcon_library::model3d::Mesh)) -> Option<(Vec<u8>, [u32; 2])> {
+    fn draw_cube_with(
+        texture: Option<Texture>,
+        change: impl FnOnce(&mut falcon_library::model3d::Mesh),
+    ) -> Option<(Vec<u8>, [u32; 2])> {
         draw_cube_gray(texture, change, false)
     }
 
     /// [`draw_cube_with`], copied to the target in grayscale when `gray`.
-    fn draw_cube_gray(texture: Option<Texture>, change: impl FnOnce(&mut falcon_library::model3d::Mesh), gray: bool) -> Option<(Vec<u8>, [u32; 2])> {
+    fn draw_cube_gray(
+        texture: Option<Texture>,
+        change: impl FnOnce(&mut falcon_library::model3d::Mesh),
+        gray: bool,
+    ) -> Option<(Vec<u8>, [u32; 2])> {
         let instance = wgpu::Instance::default();
-        let Ok(adapter) = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+        let Ok(adapter) =
+            block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
             eprintln!("no GPU adapter; skipping");
             return None;
         };
-        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
+        let (device, queue) =
+            block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
         // The blit shader also builds for an sRGB framebuffer.
         let _ = Gpu::new(&device, wgpu::TextureFormat::Bgra8UnormSrgb);
         let size = [64u32, 48];
         let target_format = wgpu::TextureFormat::Rgba8Unorm;
         // The cube from (0,0,0) to (1,1,1), seen from the home direction.
         let mut cube = falcon_library::model3d::Mesh::default();
-        let c: [[f32; 3]; 8] = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+        let c: [[f32; 3]; 8] = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [1., 1., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [1., 0., 1.],
+            [1., 1., 1.],
+            [0., 1., 1.],
+        ];
         cube.positions = c.to_vec();
-        for q in [[0u32, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]] {
+        for q in [
+            [0u32, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [1, 2, 6, 5],
+            [0, 4, 7, 3],
+        ] {
             cube.indices.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
         }
         // Corners repeated per triangle, so each face has its own UVs.
-        let quad = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        let quad = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+        ];
         cube.positions = cube.indices.iter().map(|&i| c[i as usize]).collect();
         cube.indices = (0..36).collect();
         cube.uvs = Some((0..36).map(|i| quad[i % 6]).collect());
@@ -898,7 +1232,11 @@ mod tests {
         let mut camera = crate::logic::Camera::home(crate::logic::UpAxis::Y);
         let aspect = size[0] as f32 / size[1] as f32;
         camera.fit([0.5; 3], 0.75f32.sqrt(), aspect);
-        let proj = camera.projection(crate::logic::Projection::Perspective, aspect, 0.75f32.sqrt());
+        let proj = camera.projection(
+            crate::logic::Projection::Perspective,
+            aspect,
+            0.75f32.sqrt(),
+        );
         let mut lines = Vec::new();
         super::super::line_vertices(&mut lines, &[[[0.0; 3], [1.0, 0.0, 0.0]]], [1.0, 0.0, 0.0]);
         let cb = SceneCallback {
@@ -910,23 +1248,45 @@ mod tests {
             light: camera.light_direction(),
             mesh: Some({
                 let looks = super::super::Looks::of(&model);
-                let (floats, draws) = super::super::mesh_data(&model, super::super::Shading::Flat, [0.8; 3], &[], &looks.list);
-                MeshData { vertices: Vertices::new(&floats), draws: Arc::new(draws), looks }
+                let (floats, draws) = super::super::mesh_data(
+                    &model,
+                    super::super::Shading::Flat,
+                    [0.8; 3],
+                    &[],
+                    &looks.list,
+                );
+                MeshData {
+                    vertices: Vertices::new(&floats),
+                    draws: Arc::new(draws),
+                    looks,
+                }
             }),
-            lines: Some(Lines { vertices: Vertices::new(&lines), edges: 0..2, grid: 2..2, axes: 2..2 }),
+            lines: Some(Lines {
+                vertices: Vertices::new(&lines),
+                edges: 0..2,
+                grid: 2..2,
+                axes: 2..2,
+            }),
             edges: true,
             grid: false,
             axes: false,
             gray,
         };
         let mut resources = CallbackResources::default();
-        let screen = ScreenDescriptor { size_in_pixels: size, pixels_per_point: 1.0 };
+        let screen = ScreenDescriptor {
+            size_in_pixels: size,
+            pixels_per_point: 1.0,
+        };
         let mut enc = device.create_command_encoder(&Default::default());
         let extra = cb.prepare(&device, &queue, &screen, &mut enc, &mut resources);
         assert!(extra.is_empty());
         let target = device.create_texture(&wgpu::TextureDescriptor {
             label: None,
-            size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -941,13 +1301,24 @@ mod tests {
                     view: &view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 ..Default::default()
             });
             let mut pass = pass.forget_lifetime();
-            let r = eframe::egui::Rect::from_min_size(Default::default(), eframe::egui::vec2(size[0] as f32, size[1] as f32));
-            let info = eframe::egui::PaintCallbackInfo { viewport: r, clip_rect: r, pixels_per_point: 1.0, screen_size_px: size };
+            let r = eframe::egui::Rect::from_min_size(
+                Default::default(),
+                eframe::egui::vec2(size[0] as f32, size[1] as f32),
+            );
+            let info = eframe::egui::PaintCallbackInfo {
+                viewport: r,
+                clip_rect: r,
+                pixels_per_point: 1.0,
+                screen_size_px: size,
+            };
             cb.paint(info, &mut pass, &resources);
         }
         queue.submit([enc.finish()]);
@@ -960,14 +1331,19 @@ mod tests {
     /// machines without an adapter.
     #[test]
     fn draws_a_cube_when_a_gpu_is_present() {
-        let Some((px, size)) = draw_cube(None) else { return };
+        let Some((px, size)) = draw_cube(None) else {
+            return;
+        };
         let at = |x: u32, y: u32| {
             let i = ((y * size[0] + x) * 4) as usize;
             [px[i], px[i + 1], px[i + 2], px[i + 3]]
         };
         let mid = at(size[0] / 2, size[1] / 2);
         assert_eq!(mid[3], 255, "the cube covers the middle: {mid:?}");
-        assert!(mid[0] > 100 && mid[0] == mid[1] && mid[1] == mid[2], "lit grey: {mid:?}");
+        assert!(
+            mid[0] > 100 && mid[0] == mid[1] && mid[1] == mid[2],
+            "lit grey: {mid:?}"
+        );
         assert_eq!(at(0, 0)[3], 0, "the background stays transparent");
         assert_eq!(at(size[0] - 1, size[1] - 1)[3], 0);
     }
@@ -977,13 +1353,30 @@ mod tests {
     /// picture under its cutoff is not drawn.
     #[test]
     fn draws_a_textured_cube_when_a_gpu_is_present() {
-        let image = Arc::new(Image { name: "t".into(), width: 8, height: 8, rgba: [0u8, 0, 255, 255].repeat(64) });
-        let Some((px, size)) = draw_cube(Some(Texture::new(image.clone()))) else { return };
+        let image = Arc::new(Image {
+            name: "t".into(),
+            width: 8,
+            height: 8,
+            rgba: [0u8, 0, 255, 255].repeat(64),
+        });
+        let Some((px, size)) = draw_cube(Some(Texture::new(image.clone()))) else {
+            return;
+        };
         let i = ((size[1] / 2 * size[0] + size[0] / 2) * 4) as usize;
         let mid = &px[i..i + 4];
-        assert!(mid[3] == 255 && mid[2] > 100 && mid[0] < 5 && mid[1] < 5, "blue from the picture: {mid:?}");
-        let faint = Arc::new(Image { rgba: [0u8, 0, 255, 10].repeat(64), ..(*image).clone() });
-        let (px, _) = draw_cube(Some(Texture { alpha_cutoff: Some(0.5), ..Texture::new(faint) })).unwrap();
+        assert!(
+            mid[3] == 255 && mid[2] > 100 && mid[0] < 5 && mid[1] < 5,
+            "blue from the picture: {mid:?}"
+        );
+        let faint = Arc::new(Image {
+            rgba: [0u8, 0, 255, 10].repeat(64),
+            ..(*image).clone()
+        });
+        let (px, _) = draw_cube(Some(Texture {
+            alpha_cutoff: Some(0.5),
+            ..Texture::new(faint)
+        }))
+        .unwrap();
         assert_eq!(px[i + 3], 0, "cut out");
     }
 
@@ -995,7 +1388,12 @@ mod tests {
     }
 
     fn solid(rgba: [u8; 4]) -> Texture {
-        Texture::new(Arc::new(Image { name: "m".into(), width: 4, height: 4, rgba: rgba.repeat(16) }))
+        Texture::new(Arc::new(Image {
+            name: "m".into(),
+            width: 4,
+            height: 4,
+            rgba: rgba.repeat(16),
+        }))
     }
 
     /// The grayscale pane: the colour the scene drew, through the weights
@@ -1007,14 +1405,25 @@ mod tests {
             [px[i], px[i + 1], px[i + 2], px[i + 3]]
         };
         let texture = || Some(solid([255, 40, 0, 255]));
-        let Some((color, size)) = draw_cube_gray(texture(), |_| {}, false) else { return };
-        let Some((gray, _)) = draw_cube_gray(texture(), |_| {}, true) else { return };
-        let (c, g) = (at(&color, size[0] / 2, size[1] / 2, size[0]), at(&gray, size[0] / 2, size[1] / 2, size[0]));
+        let Some((color, size)) = draw_cube_gray(texture(), |_| {}, false) else {
+            return;
+        };
+        let Some((gray, _)) = draw_cube_gray(texture(), |_| {}, true) else {
+            return;
+        };
+        let (c, g) = (
+            at(&color, size[0] / 2, size[1] / 2, size[0]),
+            at(&gray, size[0] / 2, size[1] / 2, size[0]),
+        );
         assert!(c[0] > c[1] + 50, "the cube is in colour: {c:?}");
         assert_eq!((g[0], g[1], g[3]), (g[1], g[2], 255), "gray: {g:?}");
         let want = crate::logic::grayscale_pixel(c)[0];
         assert!(g[0].abs_diff(want) <= 1, "{g:?} against {want}");
-        assert_eq!(at(&gray, 0, 0, size[0])[3], 0, "the background stays transparent");
+        assert_eq!(
+            at(&gray, 0, 0, size[0])[3],
+            0,
+            "the background stays transparent"
+        );
     }
 
     /// Normal maps turn the lit face, a flat one changes nothing, and the
@@ -1023,12 +1432,21 @@ mod tests {
     fn normal_and_bump_maps_when_a_gpu_is_present() {
         let Some(plain) = middle(|_| {}) else { return };
         let flat = middle(|m| m.surface.normal_map = Some(solid([128, 128, 255, 255]))).unwrap();
-        assert!(flat[0].abs_diff(plain[0]) <= 2, "{flat:?} against {plain:?}");
+        assert!(
+            flat[0].abs_diff(plain[0]) <= 2,
+            "{flat:?} against {plain:?}"
+        );
         let tilted = middle(|m| m.surface.normal_map = Some(solid([255, 128, 128, 255]))).unwrap();
-        assert!(tilted[0].abs_diff(plain[0]) > 10, "{tilted:?} against {plain:?}");
+        assert!(
+            tilted[0].abs_diff(plain[0]) > 10,
+            "{tilted:?} against {plain:?}"
+        );
         // A level height field leans nothing.
         let level = middle(|m| m.surface.bump_map = Some(solid([200, 0, 0, 255]))).unwrap();
-        assert!(level[0].abs_diff(plain[0]) <= 2, "{level:?} against {plain:?}");
+        assert!(
+            level[0].abs_diff(plain[0]) <= 2,
+            "{level:?} against {plain:?}"
+        );
     }
 
     /// A height ramp across the picture leans the surface; a steeper one
@@ -1036,19 +1454,35 @@ mod tests {
     #[test]
     fn bump_slopes_when_a_gpu_is_present() {
         let ramp = |steps: u32| {
-            let px: Vec<u8> = (0..64u32).flat_map(|x| [(x * steps) as u8, 0, 0, 255]).collect();
-            Texture::new(Arc::new(Image { name: "h".into(), width: 64, height: 1, rgba: px }))
+            let px: Vec<u8> = (0..64u32)
+                .flat_map(|x| [(x * steps) as u8, 0, 0, 255])
+                .collect();
+            Texture::new(Arc::new(Image {
+                name: "h".into(),
+                width: 64,
+                height: 1,
+                rgba: px,
+            }))
         };
         let Some(plain) = middle(|_| {}) else { return };
         let bumped = middle(|m| m.surface.bump_map = Some(ramp(4))).unwrap();
-        assert!(bumped[0].abs_diff(plain[0]) > 3, "{bumped:?} against {plain:?}");
+        assert!(
+            bumped[0].abs_diff(plain[0]) > 3,
+            "{bumped:?} against {plain:?}"
+        );
     }
 
     /// The surface's own light adds to the lit colour, through its map.
     #[test]
     fn own_light_when_a_gpu_is_present() {
-        let dark = Material { name: "k".into(), color: [0.0; 3], opacity: 1.0 };
-        let Some(off) = middle(|m| m.material = Some(dark.clone())) else { return };
+        let dark = Material {
+            name: "k".into(),
+            color: [0.0; 3],
+            opacity: 1.0,
+        };
+        let Some(off) = middle(|m| m.material = Some(dark.clone())) else {
+            return;
+        };
         let on = middle(|m| {
             m.material = Some(dark.clone());
             m.surface.emissive = [1.0, 0.0, 0.0];
@@ -1061,7 +1495,10 @@ mod tests {
             m.surface.emissive_map = Some(solid([51, 255, 255, 255]));
         })
         .unwrap();
-        assert!(mapped[0].abs_diff(off[0] + 51) <= 2, "{mapped:?} over {off:?}");
+        assert!(
+            mapped[0].abs_diff(off[0] + 51) <= 2,
+            "{mapped:?} over {off:?}"
+        );
     }
 
     /// A see-through box shows both walls over the clear background: the
@@ -1069,7 +1506,11 @@ mod tests {
     /// stays premultiplied, as the copy into egui's pass takes it.
     #[test]
     fn see_through_box_when_a_gpu_is_present() {
-        let green = Material { name: "g".into(), color: [0.0, 1.0, 0.0], opacity: 0.5 };
+        let green = Material {
+            name: "g".into(),
+            color: [0.0, 1.0, 0.0],
+            opacity: 0.5,
+        };
         let Some(p) = middle(|m| {
             m.material = Some(green);
             m.surface.blend = true;
@@ -1079,7 +1520,14 @@ mod tests {
         assert!(p[3] > 180 && p[3] < 200, "two layers of a half: {p:?}");
         assert!(p[1] <= p[3] && p[1] > 90, "premultiplied green: {p:?}");
         // Opacity without the flag is ignored, as in Eagle.
-        let solid_box = middle(|m| m.material = Some(Material { name: "g".into(), color: [0.0, 1.0, 0.0], opacity: 0.5 })).unwrap();
+        let solid_box = middle(|m| {
+            m.material = Some(Material {
+                name: "g".into(),
+                color: [0.0, 1.0, 0.0],
+                opacity: 0.5,
+            })
+        })
+        .unwrap();
         assert_eq!(solid_box[3], 255);
         // Picture alpha counts when see-through and the cutoff still applies.
         let faint = middle(|m| {
@@ -1087,9 +1535,15 @@ mod tests {
             m.surface.blend = true;
         })
         .unwrap();
-        assert!(faint[3] > 90 && faint[3] < 125, "two layers of a quarter: {faint:?}");
+        assert!(
+            faint[3] > 90 && faint[3] < 125,
+            "two layers of a quarter: {faint:?}"
+        );
         let cut = middle(|m| {
-            m.texture = Some(Texture { alpha_cutoff: Some(0.5), ..solid([0, 0, 255, 64]) });
+            m.texture = Some(Texture {
+                alpha_cutoff: Some(0.5),
+                ..solid([0, 0, 255, 64])
+            });
             m.surface.blend = true;
         })
         .unwrap();

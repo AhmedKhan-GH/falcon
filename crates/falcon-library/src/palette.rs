@@ -108,7 +108,11 @@ fn to_palettes(s: Swatches) -> Vec<Palette> {
 
     colors
         .into_iter()
-        .map(|(color, ratio)| Palette { color, ratio: js_number(ratio), extra: Default::default() })
+        .map(|(color, ratio)| Palette {
+            color,
+            ratio: js_number(ratio),
+            extra: Default::default(),
+        })
         .collect()
 }
 
@@ -167,7 +171,10 @@ impl VBox {
     }
 
     fn volume(&self) -> i64 {
-        [Axis::R, Axis::G, Axis::B].iter().map(|&a| self.width(a) as i64).product()
+        [Axis::R, Axis::G, Axis::B]
+            .iter()
+            .map(|&a| self.width(a) as i64)
+            .product()
     }
 
     /// Population-weighted mean colour of the bins' centres, truncated.
@@ -204,7 +211,11 @@ struct LazyQueue {
 
 impl LazyQueue {
     fn new(key: fn(&VBox) -> i64) -> LazyQueue {
-        LazyQueue { boxes: Vec::new(), sorted: false, key }
+        LazyQueue {
+            boxes: Vec::new(),
+            sorted: false,
+            key,
+        }
     }
 
     fn push(&mut self, b: VBox) {
@@ -276,7 +287,10 @@ fn quantize(rgba: &[u8], skip: usize, alpha_threshold: u8, max_colors: usize) ->
     while let Some(b) = pq2.pop() {
         colors.push((b.avg(&histo), b.count));
     }
-    Some(Swatches { colors, pixel_count })
+    Some(Swatches {
+        colors,
+        pixel_count,
+    })
 }
 
 /// Splits the largest box repeatedly until `target` boxes have been added or
@@ -314,7 +328,11 @@ fn median_cut(histo: &Histogram, vbox: &VBox) -> Option<(VBox, Option<VBox>)> {
     if vbox.count == 1 {
         return Some((vbox.clone(), None));
     }
-    let (rw, gw, bw) = (vbox.width(Axis::R), vbox.width(Axis::G), vbox.width(Axis::B));
+    let (rw, gw, bw) = (
+        vbox.width(Axis::R),
+        vbox.width(Axis::G),
+        vbox.width(Axis::B),
+    );
     let maxw = rw.max(gw).max(bw);
     let axis = if maxw == rw {
         Axis::R
@@ -337,7 +355,13 @@ fn median_cut(histo: &Histogram, vbox: &VBox) -> Option<(VBox, Option<VBox>)> {
         total += VBox::new(slab.lo, slab.hi, histo).count;
         partial[i as usize] = total;
     }
-    let ps = |i: i32| if (start..=end).contains(&i) { partial[i as usize] } else { 0 };
+    let ps = |i: i32| {
+        if (start..=end).contains(&i) {
+            partial[i as usize]
+        } else {
+            0
+        }
+    };
     let lookahead = |i: i32| total - ps(i);
 
     let i = (start..=end).find(|&i| 2 * ps(i) > total)?;
@@ -360,7 +384,10 @@ fn median_cut(histo: &Histogram, vbox: &VBox) -> Option<(VBox, Option<VBox>)> {
     let mut lo2 = vbox.lo;
     hi1[a] = d2;
     lo2[a] = d2 + 1;
-    Some((VBox::new(vbox.lo, hi1, histo), Some(VBox::new(lo2, vbox.hi, histo))))
+    Some((
+        VBox::new(vbox.lo, hi1, histo),
+        Some(VBox::new(lo2, vbox.hi, histo)),
+    ))
 }
 
 /// Resamples `src` to `dw` x `dh` with one bilinear sample per output pixel,
@@ -405,11 +432,16 @@ impl crate::Library {
     /// changes, in place, so the item's key order stays the same. Audio is
     /// skipped, as Eagle's analyser skips it; the result is then false.
     pub fn refresh_palette(&mut self, id: &str) -> crate::Result<bool> {
-        let mut item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let mut item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         if crate::media::is_audio(&item.ext) {
             return Ok(false);
         }
-        let img = refresh_source(&item, self.root()).ok_or_else(|| self.invalid(format!("nothing to analyse for {}.{}", item.name, item.ext)))?;
+        let img = refresh_source(&item, self.root()).ok_or_else(|| {
+            self.invalid(format!("nothing to analyse for {}.{}", item.name, item.ext))
+        })?;
         item.palettes = extract(&img);
         self.update_item(item).map(|()| true)
     }
@@ -425,7 +457,10 @@ mod tests {
 
     #[test]
     fn ratios_follow_eagle_rounding() {
-        let s = Swatches { colors: vec![([1, 2, 3], 4517), ([4, 5, 6], 222), ([7, 8, 9], 20)], pixel_count: 10000 };
+        let s = Swatches {
+            colors: vec![([1, 2, 3], 4517), ([4, 5, 6], 222), ([7, 8, 9], 20)],
+            pixel_count: 10000,
+        };
         let p = to_palettes(s);
         let ratios: Vec<String> = p.iter().map(|c| c.ratio.to_string()).collect();
         // 45.17 truncates to 45, 2.22 keeps its decimals, 0.2 is dropped.
@@ -455,7 +490,10 @@ mod tests {
         // A second pixel of the same colour raises the maximum.
         let p = from_rgba(&solid([40, 40, 40, 255], 2));
         assert_eq!(p.len(), 1);
-        assert_eq!((p[0].color, p[0].ratio.to_string()), ([44, 44, 44], "100".to_string()));
+        assert_eq!(
+            (p[0].color, p[0].ratio.to_string()),
+            ([44, 44, 44], "100".to_string())
+        );
     }
 
     #[test]
@@ -464,7 +502,13 @@ mod tests {
         buf.extend(solid([10, 10, 250, 255], 40));
         let p = from_rgba(&buf);
         let got: Vec<_> = p.iter().map(|c| (c.color, c.ratio.to_string())).collect();
-        assert_eq!(got, [([252, 12, 12], "60".to_string()), ([12, 12, 252], "40".to_string())]);
+        assert_eq!(
+            got,
+            [
+                ([252, 12, 12], "60".to_string()),
+                ([12, 12, 252], "40".to_string())
+            ]
+        );
     }
 
     #[test]

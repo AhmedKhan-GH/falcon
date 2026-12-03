@@ -26,7 +26,11 @@ impl App {
             || self.switch_warning.is_some()
             || self.quit.asking.is_some()
             || self.link_import.open
-            || self.dialogs.create.as_ref().is_some_and(|c| !c.from_welcome)
+            || self
+                .dialogs
+                .create
+                .as_ref()
+                .is_some_and(|c| !c.from_welcome)
             || !self.imports.pending.is_empty()
             || self.imports.confirm_clear
             || self.tools.dialog_open()
@@ -45,12 +49,22 @@ impl App {
     /// the Actions panel or its editor. The picker and the panel close with
     /// Esc, which they read themselves.
     pub(crate) fn any_modal_open(&self) -> bool {
-        modal_open(self.blocking_dialog_open(), self.ws.picker.open, self.user_actions.panel.open, self.user_actions.editor.is_some())
+        modal_open(
+            self.blocking_dialog_open(),
+            self.ws.picker.open,
+            self.user_actions.panel.open,
+            self.user_actions.editor.is_some(),
+        )
     }
 }
 
 /// The union rule behind `App::any_modal_open`.
-pub(crate) fn modal_open(dialog: bool, tag_picker: bool, actions_panel: bool, action_editor: bool) -> bool {
+pub(crate) fn modal_open(
+    dialog: bool,
+    tag_picker: bool,
+    actions_panel: bool,
+    action_editor: bool,
+) -> bool {
     dialog || tag_picker || actions_panel || action_editor
 }
 

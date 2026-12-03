@@ -97,9 +97,20 @@ enum Command {
 
 fn run(cli: Cli) -> falcon_library::Result<()> {
     match cli.command {
-        Command::Import { library, files, folders, tags, no_palette } => {
+        Command::Import {
+            library,
+            files,
+            folders,
+            tags,
+            no_palette,
+        } => {
             let mut lib = Library::open(library)?;
-            let opts = ImportOptions { folders, tags, palette: !no_palette, ..Default::default() };
+            let opts = ImportOptions {
+                folders,
+                tags,
+                palette: !no_palette,
+                ..Default::default()
+            };
             for file in files {
                 println!("{}", lib.import_file(file, &opts)?);
             }
@@ -108,14 +119,22 @@ fn run(cli: Cli) -> falcon_library::Result<()> {
             Library::create(&library)?;
             println!("{}", library.display());
         }
-        Command::Folder { library, name, parent } => {
+        Command::Folder {
+            library,
+            name,
+            parent,
+        } => {
             let mut lib = Library::open(library)?;
             println!("{}", lib.create_folder(parent.as_deref(), &name)?);
         }
         Command::Info { library } => {
             let lib = Library::open(library)?;
             let trashed = lib.items().iter().filter(|i| i.is_deleted).count();
-            let mut tags: Vec<&str> = lib.items().iter().flat_map(|i| i.tags.iter().map(String::as_str)).collect();
+            let mut tags: Vec<&str> = lib
+                .items()
+                .iter()
+                .flat_map(|i| i.tags.iter().map(String::as_str))
+                .collect();
             tags.sort_unstable();
             tags.dedup();
             println!("items:   {} ({trashed} in trash)", lib.items().len());
@@ -126,10 +145,18 @@ fn run(cli: Cli) -> falcon_library::Result<()> {
             let lib = Library::open(library)?;
             match lib.backup_metadata()? {
                 Some(path) => println!("{}", path.display()),
-                None => println!("no backup written (same size as the newest backup, or metadata.json is damaged)"),
+                None => println!(
+                    "no backup written (same size as the newest backup, or metadata.json is damaged)"
+                ),
             }
         }
-        Command::Export { library, out, folder, smart, items } => {
+        Command::Export {
+            library,
+            out,
+            folder,
+            smart,
+            items,
+        } => {
             let lib = Library::open(library)?;
             let source = match (&folder, &smart) {
                 (Some(id), _) => PackSource::Folder(id),
@@ -139,15 +166,30 @@ fn run(cli: Cli) -> falcon_library::Result<()> {
             let count = export_pack(&lib, source, &out)?;
             println!("{} ({count} items)", out.display());
         }
-        Command::ImportPack { library, pack, folder, skip_duplicates } => {
+        Command::ImportPack {
+            library,
+            pack,
+            folder,
+            skip_duplicates,
+        } => {
             let mut lib = Library::open(library)?;
-            for id in import_pack(&mut lib, &pack, &PackImportOptions { folder, skip_duplicates })? {
+            for id in import_pack(
+                &mut lib,
+                &pack,
+                &PackImportOptions {
+                    folder,
+                    skip_duplicates,
+                },
+            )? {
                 println!("{id}");
             }
         }
         Command::Serve { library, port } => {
             let lib = Library::open(&library)?;
-            println!("Starting the API for {} on http://127.0.0.1:{port}", library.display());
+            println!(
+                "Starting the API for {} on http://127.0.0.1:{port}",
+                library.display()
+            );
             let shared = std::sync::Arc::new(std::sync::Mutex::new(lib));
             if let Err(e) = falcon_server::serve(shared, port) {
                 eprintln!("error: {e}");

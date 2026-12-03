@@ -24,10 +24,10 @@ use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
 
 use falcon_ai::{AiError, Client, Message, ModelRef, Part, Request};
-use falcon_library::actions::{Step, StepOutput};
-use falcon_library::undo::Transaction;
 use falcon_library::Library;
+use falcon_library::actions::{Step, StepOutput};
 use falcon_library::model::Item;
+use falcon_library::undo::Transaction;
 use serde_json::{Value, json};
 
 use super::Run;
@@ -63,14 +63,25 @@ pub(crate) struct Plan {
 impl Plan {
     /// `None` without a default vision model on an added provider.
     pub fn new(client: Client) -> Option<Plan> {
-        let (vision, chat) = (client.settings().vision_model()?, client.settings().chat_model());
-        Some(Plan { client, vision, chat })
+        let (vision, chat) = (
+            client.settings().vision_model()?,
+            client.settings().chat_model(),
+        );
+        Some(Plan {
+            client,
+            vision,
+            chat,
+        })
     }
 
     /// The vision model for an item with a picture, else the chat model if
     /// one is set.
     fn model(&self, has_picture: bool) -> &ModelRef {
-        if has_picture { &self.vision } else { self.chat.as_ref().unwrap_or(&self.vision) }
+        if has_picture {
+            &self.vision
+        } else {
+            self.chat.as_ref().unwrap_or(&self.vision)
+        }
     }
 }
 
@@ -84,16 +95,29 @@ fn description_schema() -> Value {
 
 /// The tags in a reply already fitting `tags_schema`, or why they are refused.
 fn tags_from(reply: &Value) -> Result<Vec<String>, String> {
-    let list = reply.get("tags").and_then(Value::as_array).ok_or_else(|| tr("The model's reply had no tags").to_string())?;
+    let list = reply
+        .get("tags")
+        .and_then(Value::as_array)
+        .ok_or_else(|| tr("The model's reply had no tags").to_string())?;
     if list.len() > MAX_TAGS {
-        return Err(tr_n(MAX_TAGS, "The model gave more than {n} tag", "The model gave more than {n} tags"));
+        return Err(tr_n(
+            MAX_TAGS,
+            "The model gave more than {n} tag",
+            "The model gave more than {n} tags",
+        ));
     }
     let mut tags: Vec<String> = Vec::new();
     for t in list {
-        let t = t.as_str().ok_or_else(|| tr("The model gave a tag that isn't text").to_string())?;
-        let Some(t) = falcon_library::tagging::clean(t) else { continue };
+        let t = t
+            .as_str()
+            .ok_or_else(|| tr("The model gave a tag that isn't text").to_string())?;
+        let Some(t) = falcon_library::tagging::clean(t) else {
+            continue;
+        };
         if t.chars().count() > MAX_TAG_CHARS || t.chars().any(char::is_control) {
-            return Err(tr("The model gave a tag that is too long or has control characters").to_string());
+            return Err(
+                tr("The model gave a tag that is too long or has control characters").to_string(),
+            );
         }
         if !tags.contains(&t) {
             tags.push(t);
@@ -108,12 +132,22 @@ fn tags_from(reply: &Value) -> Result<Vec<String>, String> {
 /// The description in a reply already fitting `description_schema`, or why
 /// it is refused.
 fn description_from(reply: &Value) -> Result<String, String> {
-    let text = reply.get("description").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+    let text = reply
+        .get("description")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default();
     if text.is_empty() {
         return Err(tr("The model's reply had no description").to_string());
     }
-    if text.chars().count() > MAX_DESCRIPTION_CHARS || text.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
-        return Err(tr("The model's description is too long or has control characters").to_string());
+    if text.chars().count() > MAX_DESCRIPTION_CHARS
+        || text
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return Err(
+            tr("The model's description is too long or has control characters").to_string(),
+        );
     }
     Ok(text.to_string())
 }
@@ -121,15 +155,22 @@ fn description_from(reply: &Value) -> Result<String, String> {
 /// A picture as JPEG: no larger than `PICTURE_SIDE`, transparency over white.
 fn picture_jpeg(path: &Path) -> Result<Vec<u8>, String> {
     let img = falcon_library::thumbnail::decode(path).map_err(|e| e.to_string())?;
-    let img = if img.width().max(img.height()) > PICTURE_SIDE { img.thumbnail(PICTURE_SIDE, PICTURE_SIDE) } else { img };
+    let img = if img.width().max(img.height()) > PICTURE_SIDE {
+        img.thumbnail(PICTURE_SIDE, PICTURE_SIDE)
+    } else {
+        img
+    };
     let rgba = img.to_rgba8();
     let rgb = image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
         let p = rgba.get_pixel(x, y).0;
-        let over = |c: u8| ((u32::from(c) * u32::from(p[3]) + 255 * (255 - u32::from(p[3]))) / 255) as u8;
+        let over =
+            |c: u8| ((u32::from(c) * u32::from(p[3]) + 255 * (255 - u32::from(p[3]))) / 255) as u8;
         image::Rgb([over(p[0]), over(p[1]), over(p[2])])
     });
     let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY).encode_image(&rgb).map_err(|e| e.to_string())?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+        .encode_image(&rgb)
+        .map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -146,10 +187,16 @@ struct Input {
 }
 
 fn input_of(lib: &Library, i: &Item) -> Input {
-    let original = || (image::ImageFormat::from_extension(&i.ext).is_some()).then(|| i.original_path(lib.root()));
+    let original = || {
+        (image::ImageFormat::from_extension(&i.ext).is_some()).then(|| i.original_path(lib.root()))
+    };
     Input {
         id: i.id.clone(),
-        label: if i.ext.is_empty() { i.name.clone() } else { format!("{}.{}", i.name, i.ext) },
+        label: if i.ext.is_empty() {
+            i.name.clone()
+        } else {
+            format!("{}.{}", i.name, i.ext)
+        },
         name: i.name.clone(),
         ext: i.ext.clone(),
         notes: i.annotation.clone(),
@@ -158,7 +205,11 @@ fn input_of(lib: &Library, i: &Item) -> Input {
 }
 
 fn inputs(lib: &Library, ids: &[String]) -> Vec<Input> {
-    ids.iter().filter_map(|id| lib.item(id)).filter(|i| !i.is_deleted).map(|i| input_of(lib, i)).collect()
+    ids.iter()
+        .filter_map(|id| lib.item(id))
+        .filter(|i| !i.is_deleted)
+        .map(|i| input_of(lib, i))
+        .collect()
 }
 
 /// The library under the lock, once the slot holds the run's own library.
@@ -200,7 +251,9 @@ enum Now {
 }
 
 fn now(shared: &Shared, root: &Path, id: &str) -> Now {
-    let Some(lib) = own_library(shared, root) else { return Now::LibraryLost };
+    let Some(lib) = own_library(shared, root) else {
+        return Now::LibraryLost;
+    };
     match (gone_reason(&lib, id), lib.item(id)) {
         (Some(why), _) => Now::Gone(why),
         (None, Some(i)) => Now::Here(input_of(&lib, i)),
@@ -212,27 +265,55 @@ fn now(shared: &Shared, root: &Path, id: &str) -> Now {
 fn request(step: &Step, item: &Input, picture: Option<&Arc<Vec<u8>>>) -> (Request, Value) {
     let language = crate::locale::current().native_name();
     let (task, schema) = match step {
-        Step::AutoTag => (format!("Give up to 10 short tags that would help find this item again, each one to three words, in the language {language}. Answer as {{\"tags\": [...]}}."), tags_schema()),
-        _ => (format!("Describe this item in one to three plain sentences, in the language {language}, saying what it shows. Answer as {{\"description\": \"...\"}}."), description_schema()),
+        Step::AutoTag => (
+            format!(
+                "Give up to 10 short tags that would help find this item again, each one to three words, in the language {language}. Answer as {{\"tags\": [...]}}."
+            ),
+            tags_schema(),
+        ),
+        _ => (
+            format!(
+                "Describe this item in one to three plain sentences, in the language {language}, saying what it shows. Answer as {{\"description\": \"...\"}}."
+            ),
+            description_schema(),
+        ),
     };
     let data = json!({"name": item.name, "type": item.ext, "notes": item.notes});
     let mut parts = vec![Part::Text(data.to_string())];
     if let Some(p) = picture {
-        parts.push(Part::Image { mime: "image/jpeg".into(), data: p.clone() });
+        parts.push(Part::Image {
+            mime: "image/jpeg".into(),
+            data: p.clone(),
+        });
     }
-    (Request { system: Some(format!("{RULES}\n\n{task}")), messages: vec![Message::user(parts)], max_tokens: Some(MAX_TOKENS), temperature: None }, schema)
+    (
+        Request {
+            system: Some(format!("{RULES}\n\n{task}")),
+            messages: vec![Message::user(parts)],
+            max_tokens: Some(MAX_TOKENS),
+            temperature: None,
+        },
+        schema,
+    )
 }
 
 /// How one item ended.
 enum Asked {
-    Done { outputs: Vec<(usize, StepOutput)>, kept_notes: bool },
+    Done {
+        outputs: Vec<(usize, StepOutput)>,
+        kept_notes: bool,
+    },
     Failed(String),
     Cancelled,
 }
 
 /// Asks the model every AI step for one item. Touches nothing.
 fn ask(item: &Input, steps: &[Step], plan: &Plan, cancel: &AtomicBool) -> Asked {
-    let wanted: Vec<(usize, &Step)> = steps.iter().enumerate().filter(|(_, s)| s.is_ai()).collect();
+    let wanted: Vec<(usize, &Step)> = steps
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.is_ai())
+        .collect();
     let kept_notes = !item.notes.trim().is_empty();
     let asks = |s: &Step| !matches!(s, Step::Describe { replace: false }) || !kept_notes;
     let mut picture = None;
@@ -240,7 +321,8 @@ fn ask(item: &Input, steps: &[Step], plan: &Plan, cancel: &AtomicBool) -> Asked 
         && let Some(path) = &item.picture
     {
         // A decoder's panic fails this item, not the run.
-        let read = std::panic::catch_unwind(|| picture_jpeg(path)).unwrap_or_else(|_| Err("the image decoder failed".to_string()));
+        let read = std::panic::catch_unwind(|| picture_jpeg(path))
+            .unwrap_or_else(|_| Err("the image decoder failed".to_string()));
         match read {
             Ok(bytes) => picture = Some(Arc::new(bytes)),
             Err(e) => return Asked::Failed(trf("Could not read the picture: {e}", &[("e", &e)])),
@@ -254,11 +336,15 @@ fn ask(item: &Input, steps: &[Step], plan: &Plan, cancel: &AtomicBool) -> Asked 
             continue;
         }
         let (req, schema) = request(step, item, picture.as_ref());
-        let reply = match plan.client.generate_object(plan.model(picture.is_some()), &req, &schema, cancel) {
-            Ok(r) => r,
-            Err(AiError::Cancelled) => return Asked::Cancelled,
-            Err(e) => return Asked::Failed(crate::ai_models::reason(&e)),
-        };
+        let reply =
+            match plan
+                .client
+                .generate_object(plan.model(picture.is_some()), &req, &schema, cancel)
+            {
+                Ok(r) => r,
+                Err(AiError::Cancelled) => return Asked::Cancelled,
+                Err(e) => return Asked::Failed(crate::ai_models::reason(&e)),
+            };
         let output = match step {
             Step::AutoTag => tags_from(&reply).map(StepOutput::Tags),
             _ => description_from(&reply).map(StepOutput::Description),
@@ -268,7 +354,10 @@ fn ask(item: &Input, steps: &[Step], plan: &Plan, cancel: &AtomicBool) -> Asked 
             Err(e) => return Asked::Failed(e),
         }
     }
-    Asked::Done { outputs, kept_notes: skipped_describe }
+    Asked::Done {
+        outputs,
+        kept_notes: skipped_describe,
+    }
 }
 
 /// What a run did.
@@ -293,12 +382,22 @@ pub(crate) struct Report {
 
 /// Runs `run`: asks the model for each item, then applies the steps to the
 /// items that came through, as one transaction named `label`.
-pub(crate) fn execute(shared: &Shared, run: &Run, plan: &Plan, label: &str, cancel: &AtomicBool, progress: &mut dyn FnMut(usize, &str)) -> Report {
+pub(crate) fn execute(
+    shared: &Shared,
+    run: &Run,
+    plan: &Plan,
+    label: &str,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(usize, &str),
+) -> Report {
     let (root, items) = {
         let lib = lock(shared);
         (lib.root().to_path_buf(), inputs(&lib, &run.ids))
     };
-    let mut report = Report { total: items.len(), ..Default::default() };
+    let mut report = Report {
+        total: items.len(),
+        ..Default::default()
+    };
     report.models.push(plan.vision.name());
     if let Some(chat) = plan.chat.as_ref().filter(|c| **c != plan.vision) {
         report.models.push(chat.name());
@@ -313,7 +412,11 @@ pub(crate) fn execute(shared: &Shared, run: &Run, plan: &Plan, label: &str, canc
         }
         progress(n, &listed.label);
         // As the item is now: the window stays usable during a run.
-        let item = match if lost { Now::LibraryLost } else { now(shared, &root, &listed.id) } {
+        let item = match if lost {
+            Now::LibraryLost
+        } else {
+            now(shared, &root, &listed.id)
+        } {
             Now::Here(item) => item,
             Now::Gone(why) => {
                 report.skipped.push((listed.label.clone(), why));
@@ -326,8 +429,14 @@ pub(crate) fn execute(shared: &Shared, run: &Run, plan: &Plan, label: &str, canc
             }
         };
         match ask(&item, &run.steps, plan, cancel) {
-            Asked::Done { outputs: done, kept_notes } => {
-                outputs.extend(done.into_iter().map(|(step, o)| ((step, item.id.clone()), o)));
+            Asked::Done {
+                outputs: done,
+                kept_notes,
+            } => {
+                outputs.extend(
+                    done.into_iter()
+                        .map(|(step, o)| ((step, item.id.clone()), o)),
+                );
                 good.push((item.id.clone(), item.label.clone()));
                 if kept_notes {
                     report.kept_notes.push(item.label.clone());
@@ -353,9 +462,19 @@ pub(crate) fn execute(shared: &Shared, run: &Run, plan: &Plan, label: &str, canc
 /// Applies the steps at the end of a run, to the items as they are now.
 /// Results reach an item only through `Library::run_steps_with`, which takes
 /// the item's current copy and changes the fields its steps set.
-fn apply(shared: &Shared, root: &Path, run: &Run, label: &str, good: &[(String, String)], mut outputs: HashMap<(usize, String), StepOutput>, report: &mut Report) {
+fn apply(
+    shared: &Shared,
+    root: &Path,
+    run: &Run,
+    label: &str,
+    good: &[(String, String)],
+    mut outputs: HashMap<(usize, String), StepOutput>,
+    report: &mut Report,
+) {
     let Some(mut lib) = own_library(shared, root) else {
-        report.failed.extend(good.iter().map(|(_, item)| (item.clone(), library_lost())));
+        report
+            .failed
+            .extend(good.iter().map(|(_, item)| (item.clone(), library_lost())));
         return;
     };
     let mut here = Vec::new();
@@ -374,7 +493,12 @@ fn apply(shared: &Shared, root: &Path, run: &Run, label: &str, good: &[(String, 
             continue;
         }
         for (id, item) in &here {
-            if lib.item(id).is_some_and(|i| !i.annotation.trim().is_empty()) && outputs.remove(&(n, (*id).clone())).is_some() && !report.kept_notes.contains(item) {
+            if lib
+                .item(id)
+                .is_some_and(|i| !i.annotation.trim().is_empty())
+                && outputs.remove(&(n, (*id).clone())).is_some()
+                && !report.kept_notes.contains(item)
+            {
                 report.kept_notes.push((*item).clone());
             }
         }
@@ -439,16 +563,51 @@ pub(crate) struct Ended {
 /// else an alert listing what ran, what failed and why.
 pub(crate) fn outcome(name: &str, r: Report, place: &Place) -> Ended {
     let (changed, total) = (r.changed, r.total);
-    let clean = r.failed.is_empty() && r.skipped.is_empty() && r.kept_notes.is_empty() && r.not_run == 0 && r.missing_folders == 0 && r.write_error.is_none();
+    let clean = r.failed.is_empty()
+        && r.skipped.is_empty()
+        && r.kept_notes.is_empty()
+        && r.not_run == 0
+        && r.missing_folders == 0
+        && r.write_error.is_none();
     let wrote = r.undo.is_some();
-    let undo = if matches!(place, Place::Closed(_)) { None } else { r.undo };
-    let base = Ended { changed: wrote, undo, ..Default::default() };
+    let undo = if matches!(place, Place::Closed(_)) {
+        None
+    } else {
+        r.undo
+    };
+    let base = Ended {
+        changed: wrote,
+        undo,
+        ..Default::default()
+    };
     if clean {
-        let text = tr_nf(changed, "{name} changed {n} item", "{name} changed {n} items", &[("name", &name)]);
-        let message = place.library().map_or_else(|| text.clone(), |library| trf("{library}: {message}", &[("library", &library), ("message", &text)]));
-        return Ended { message, undo_toast: wrote && *place == Place::Shown, ..base };
+        let text = tr_nf(
+            changed,
+            "{name} changed {n} item",
+            "{name} changed {n} items",
+            &[("name", &name)],
+        );
+        let message = place.library().map_or_else(
+            || text.clone(),
+            |library| {
+                trf(
+                    "{library}: {message}",
+                    &[("library", &library), ("message", &text)],
+                )
+            },
+        );
+        return Ended {
+            message,
+            undo_toast: wrote && *place == Place::Shown,
+            ..base
+        };
     }
-    let title = tr_nf(total, "{name} changed {changed} of {n} item", "{name} changed {changed} of {n} items", &[("name", &name), ("changed", &changed)]);
+    let title = tr_nf(
+        total,
+        "{name} changed {changed} of {n} item",
+        "{name} changed {changed} of {n} items",
+        &[("name", &name), ("changed", &changed)],
+    );
     let mut lines = Vec::new();
     if let Some(library) = place.library() {
         lines.push(trf("Library: {library}", &[("library", &library)]));
@@ -456,25 +615,46 @@ pub(crate) fn outcome(name: &str, r: Report, place: &Place) -> Ended {
     lines.push(trf("Model: {model}", &[("model", &r.models.join(", "))]));
     if !r.failed.is_empty() {
         lines.push(String::new());
-        lines.push(tr_n(r.failed.len(), "{n} item failed and was left as it was:", "{n} items failed and were left as they were:"));
+        lines.push(tr_n(
+            r.failed.len(),
+            "{n} item failed and was left as it was:",
+            "{n} items failed and were left as they were:",
+        ));
         lines.extend(r.failed.iter().map(|(item, why)| format!("{item}: {why}")));
     }
     if !r.skipped.is_empty() {
         lines.push(String::new());
-        lines.push(tr_n(r.skipped.len(), "{n} item was skipped:", "{n} items were skipped:"));
+        lines.push(tr_n(
+            r.skipped.len(),
+            "{n} item was skipped:",
+            "{n} items were skipped:",
+        ));
         lines.extend(r.skipped.iter().map(|(item, why)| format!("{item}: {why}")));
     }
     if !r.kept_notes.is_empty() {
         lines.push(String::new());
-        lines.push(tr_n(r.kept_notes.len(), "{n} item kept its notes:", "{n} items kept their notes:"));
+        lines.push(tr_n(
+            r.kept_notes.len(),
+            "{n} item kept its notes:",
+            "{n} items kept their notes:",
+        ));
         lines.extend(r.kept_notes.iter().cloned());
     }
     if r.not_run > 0 {
         lines.push(String::new());
-        lines.push(tr_n(r.not_run, "Cancel stopped the run before {n} item.", "Cancel stopped the run before {n} items."));
+        lines.push(tr_n(
+            r.not_run,
+            "Cancel stopped the run before {n} item.",
+            "Cancel stopped the run before {n} items.",
+        ));
     }
     if r.missing_folders > 0 {
-        lines.push(tr_nf(r.missing_folders, "{name}: {n} folder no longer exists and was skipped", "{name}: {n} folders no longer exist and were skipped", &[("name", &name)]));
+        lines.push(tr_nf(
+            r.missing_folders,
+            "{name}: {n} folder no longer exists and was skipped",
+            "{name}: {n} folders no longer exist and were skipped",
+            &[("name", &name)],
+        ));
     }
     if let Some(e) = &r.write_error {
         lines.push(trf("Could not save: {e}", &[("e", e)]));
@@ -487,12 +667,18 @@ pub(crate) fn outcome(name: &str, r: Report, place: &Place) -> Ended {
             }
             Place::Parked(library) => {
                 lines.push(String::new());
-                lines.push(trf("Undo in {library} reverses all of this run's changes.", &[("library", library)]));
+                lines.push(trf(
+                    "Undo in {library} reverses all of this run's changes.",
+                    &[("library", library)],
+                ));
             }
             Place::Closed(_) => {}
         }
     }
-    Ended { alert: Some(Alert::new(title, lines.join("\n"))), ..base }
+    Ended {
+        alert: Some(Alert::new(title, lines.join("\n"))),
+        ..base
+    }
 }
 
 #[cfg(test)]

@@ -43,7 +43,17 @@ pub fn load_fonts(ctx: &egui::Context, lang: Lang) {
     if ADDED.fetch_or(bit, Ordering::Relaxed) & bit != 0 {
         return;
     }
-    let Ok(bytes) = std::fs::read(path) else { return };
-    let families = [FontFamily::Proportional, FontFamily::Monospace].map(|family| InsertFontFamily { family, priority: egui::FontPriority::Lowest });
-    ctx.add_font(FontInsert { name: format!("falcon-ui-{}", lang.code()), data: FontData::from_owned(bytes), families: families.to_vec() });
+    let Ok(bytes) = std::fs::read(path) else {
+        return;
+    };
+    let families =
+        [FontFamily::Proportional, FontFamily::Monospace].map(|family| InsertFontFamily {
+            family,
+            priority: egui::FontPriority::Lowest,
+        });
+    ctx.add_font(FontInsert {
+        name: format!("falcon-ui-{}", lang.code()),
+        data: FontData::from_owned(bytes),
+        families: families.to_vec(),
+    });
 }

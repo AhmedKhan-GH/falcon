@@ -5,11 +5,11 @@ use eframe::egui::{self, CornerRadius, Key, Rect, RichText, Sense, Ui, Vec2};
 use falcon_library::Library;
 
 use crate::app::{Action, App};
-use crate::locale::{tr, trf};
+use crate::import_dupes::{Choice, Dialog};
 use crate::loader::{Tier, job_for};
+use crate::locale::{tr, trf};
 use crate::logic;
 use crate::theme as t;
-use crate::import_dupes::{Choice, Dialog};
 
 impl App {
     /// Moves held duplicates into the dialog once the running import has
@@ -38,32 +38,50 @@ impl App {
     /// Draws the duplicate dialog. Return imports with the chosen option,
     /// Esc skips the file; with ⌘, either answers for every file.
     pub(crate) fn duplicate_dialog(&mut self, ctx: &egui::Context, lib: &Library) {
-        let Some(mut d) = self.ws.dup_dialog.take() else { return };
-        let Some(first) = d.pending.front() else { return };
+        let Some(mut d) = self.ws.dup_dialog.take() else {
+            return;
+        };
+        let Some(first) = d.pending.front() else {
+            return;
+        };
         let n = d.pending.len();
         let new = first.staged.item().clone();
         let existing = lib.item(&first.existing).cloned();
         let folder_name = |id: Option<&String>| match id {
-            Some(id) => logic::find_folder(&lib.metadata.folders, id).map_or_else(|| tr("Uncategorized").to_string(), |f| f.name.clone()),
+            Some(id) => logic::find_folder(&lib.metadata.folders, id)
+                .map_or_else(|| tr("Uncategorized").to_string(), |f| f.name.clone()),
             None => tr("Uncategorized").to_string(),
         };
         let mut answer: Option<(Choice, bool)> = None;
         let modal = egui::Modal::new(egui::Id::unique("import-duplicate")).show(ctx, |ui| {
             ui.set_width(420.0);
-            let title = if n > 1 { trf("Already in the library ({n})", &[("n", &n)]) } else { tr("Already in the library").to_string() };
+            let title = if n > 1 {
+                trf("Already in the library ({n})", &[("n", &n)])
+            } else {
+                tr("Already in the library").to_string()
+            };
             ui.label(RichText::new(title).size(15.0));
             ui.add_space(4.0);
-            ui.label(RichText::new(trf("“{name}” has the same contents as an item you already have.", &[("name", &format!("{}.{}", new.name, new.ext))])).color(t::p().text_muted));
+            ui.label(
+                RichText::new(trf(
+                    "“{name}” has the same contents as an item you already have.",
+                    &[("name", &format!("{}.{}", new.name, new.ext))],
+                ))
+                .color(t::p().text_muted),
+            );
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
-                ui.painter().rect_filled(r, CornerRadius::same(6), t::p().field);
+                ui.painter()
+                    .rect_filled(r, CornerRadius::same(6), t::p().field);
                 if let Some(item) = &existing {
                     if let Some(tex) = self.ws.loader.get(&item.id, Tier::Grid).cloned() {
                         let ts = tex.size_vec2();
                         let sc = ((r.width() - 8.0) / ts.x).min((r.height() - 8.0) / ts.y);
                         let ir = Rect::from_center_size(r.center(), ts * sc);
-                        egui::Image::new((tex.id(), ir.size())).corner_radius(4).paint_at(ui, ir);
+                        egui::Image::new((tex.id(), ir.size()))
+                            .corner_radius(4)
+                            .paint_at(ui, ir);
                     }
                     if let Some(j) = job_for(item, lib.root(), Tier::Grid) {
                         self.ws.frame_jobs.push(j);
@@ -77,19 +95,42 @@ impl App {
                         });
                     };
                     if let Some(item) = &existing {
-                        line(ui, tr("In the library:"), format!("{}.{}", item.name, item.ext));
+                        line(
+                            ui,
+                            tr("In the library:"),
+                            format!("{}.{}", item.name, item.ext),
+                        );
                         line(ui, tr("Folder:"), folder_name(item.folders.first()));
                     }
-                    let dims = if new.width > 0 { format!("{} × {}, ", new.width, new.height) } else { String::new() };
-                    line(ui, tr("Size:"), format!("{dims}{} KB", new.size.div_ceil(1024)));
+                    let dims = if new.width > 0 {
+                        format!("{} × {}, ", new.width, new.height)
+                    } else {
+                        String::new()
+                    };
+                    line(
+                        ui,
+                        tr("Size:"),
+                        format!("{dims}{} KB", new.size.div_ceil(1024)),
+                    );
                     line(ui, tr("Importing into:"), folder_name(new.folders.first()));
                 });
             });
             ui.add_space(8.0);
-            ui.radio_value(&mut d.choice, Choice::UseExisting, tr("Use the existing item (it joins the folder and takes its auto-tags)"));
-            ui.radio_value(&mut d.choice, Choice::KeepBoth, tr("Keep both (import this copy as a new item)"));
+            ui.radio_value(
+                &mut d.choice,
+                Choice::UseExisting,
+                tr("Use the existing item (it joins the folder and takes its auto-tags)"),
+            );
+            ui.radio_value(
+                &mut d.choice,
+                Choice::KeepBoth,
+                tr("Keep both (import this copy as a new item)"),
+            );
             if n > 1 {
-                ui.checkbox(&mut d.apply_all, trf("Do the same for all {n} files", &[("n", &n)]));
+                ui.checkbox(
+                    &mut d.apply_all,
+                    trf("Do the same for all {n} files", &[("n", &n)]),
+                );
             }
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -112,7 +153,9 @@ impl App {
         let _ = modal;
         if let Some((choice, all)) = answer {
             let files = d.take(all);
-            self.ws.actions.push(Action::ResolveDuplicates(files, choice));
+            self.ws
+                .actions
+                .push(Action::ResolveDuplicates(files, choice));
         }
         if !d.pending.is_empty() {
             self.ws.dup_dialog = Some(d);

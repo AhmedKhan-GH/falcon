@@ -549,7 +549,9 @@ impl Workspace {
     /// for one, on this thread: the library is closing or the app saving
     /// its state (also on quit), and a background copy might not finish.
     pub(crate) fn flush_and_backup(&mut self) -> falcon_library::Result<()> {
-        let Some(l) = self.lib.clone() else { return Ok(()) };
+        let Some(l) = self.lib.clone() else {
+            return Ok(());
+        };
         if let Some(text) = &mut self.text {
             text.save(&mut lock(&l))?;
         }
@@ -574,7 +576,11 @@ impl App {
         for ws in std::iter::once(&mut self.ws).chain(self.others.parked_mut()) {
             let _ = ws.flush_and_backup();
         }
-        let libraries: Vec<PathBuf> = self.others.iter(&self.ws).filter_map(|w| w.root.clone()).collect();
+        let libraries: Vec<PathBuf> = self
+            .others
+            .iter(&self.ws)
+            .filter_map(|w| w.root.clone())
+            .collect();
         let saved = Saved {
             library: self.ws.root.clone(),
             active: (!libraries.is_empty()).then_some(self.others.slot()),
@@ -608,7 +614,12 @@ impl App {
             zoom_edge: Some(self.image.edge),
             text_zoom: Some(self.text_zoom),
             folds: self.folds,
-            auto_imported: self.auto_import.imported.lock().unwrap_or_else(|p| p.into_inner()).clone(),
+            auto_imported: self
+                .auto_import
+                .imported
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone(),
             font_look: Some(self.font_look),
             hide_navigator: Some(self.modes.hide_navigator),
             recent_items: self.recent_items.clone(),
@@ -655,7 +666,12 @@ mod tests {
         m.set_string_raw(r#"(library: Some("/x/A.library"), tile: Some(150.0), recent: ["/x/A.library", "/x/B.library"], prefs: (backup_on_change: true))"#);
         let saved: Saved = eframe::get_value(&m, eframe::APP_KEY).expect("old state parses");
         assert_eq!(saved.tile, Some(150.0));
-        let (libs, active) = crate::workspaces::restore(&saved.libraries, saved.active, saved.library.as_deref(), |_| true);
+        let (libs, active) = crate::workspaces::restore(
+            &saved.libraries,
+            saved.active,
+            saved.library.as_deref(),
+            |_| true,
+        );
         assert_eq!((libs, active), (vec![PathBuf::from("/x/A.library")], 0));
     }
 
@@ -668,7 +684,14 @@ mod tests {
         let mut notices = crate::notice_history::History::default();
         notices.record("Copied", crate::notice_history::Kind::Info, 7);
         notices.record("Copied", crate::notice_history::Kind::Info, 9);
-        eframe::set_value(&mut m, eframe::APP_KEY, &Saved { notices, ..Default::default() });
+        eframe::set_value(
+            &mut m,
+            eframe::APP_KEY,
+            &Saved {
+                notices,
+                ..Default::default()
+            },
+        );
         let back: Saved = eframe::get_value(&m, eframe::APP_KEY).unwrap();
         let e = back.notices.newest_first().next().unwrap();
         assert_eq!((e.text.as_str(), e.count, e.at), ("Copied", 2, 9));
@@ -680,7 +703,11 @@ mod tests {
         m.set_string_raw(r#"(quick_collapsed: true)"#);
         let saved: Saved = eframe::get_value(&m, eframe::APP_KEY).unwrap();
         assert!(saved.quick_collapsed && !saved.smart_collapsed && !saved.folders_collapsed);
-        let saved = Saved { smart_collapsed: true, folders_collapsed: true, ..Default::default() };
+        let saved = Saved {
+            smart_collapsed: true,
+            folders_collapsed: true,
+            ..Default::default()
+        };
         eframe::set_value(&mut m, eframe::APP_KEY, &saved);
         let back: Saved = eframe::get_value(&m, eframe::APP_KEY).unwrap();
         assert!(!back.quick_collapsed && back.smart_collapsed && back.folders_collapsed);
@@ -707,8 +734,20 @@ mod tests {
         let mut m = Memory::default();
         m.set_string_raw(r#"(tile: Some(150.0))"#);
         let saved: Saved = eframe::get_value(&m, eframe::APP_KEY).unwrap();
-        assert_eq!(saved.tag_look, TagLook { sort: TagSort::NameUp, by_group: false });
-        let saved = Saved { tag_look: TagLook { sort: TagSort::CountDown, by_group: true }, ..Default::default() };
+        assert_eq!(
+            saved.tag_look,
+            TagLook {
+                sort: TagSort::NameUp,
+                by_group: false
+            }
+        );
+        let saved = Saved {
+            tag_look: TagLook {
+                sort: TagSort::CountDown,
+                by_group: true,
+            },
+            ..Default::default()
+        };
         eframe::set_value(&mut m, eframe::APP_KEY, &saved);
         let back: Saved = eframe::get_value(&m, eframe::APP_KEY).unwrap();
         assert_eq!(back.tag_look, saved.tag_look);
@@ -718,11 +757,24 @@ mod tests {
     fn saved_state_keeps_every_open_library() {
         let mut m = Memory::default();
         let libs = vec![PathBuf::from("/x/A.library"), PathBuf::from("/x/B.library")];
-        let saved = Saved { library: Some(libs[1].clone()), libraries: libs.clone(), active: Some(1), ..Default::default() };
+        let saved = Saved {
+            library: Some(libs[1].clone()),
+            libraries: libs.clone(),
+            active: Some(1),
+            ..Default::default()
+        };
         eframe::set_value(&mut m, eframe::APP_KEY, &saved);
         let back: Saved = eframe::get_value(&m, eframe::APP_KEY).unwrap();
         let exists = |p: &Path| p != Path::new("/nowhere");
-        assert_eq!(crate::workspaces::restore(&back.libraries, back.active, back.library.as_deref(), exists), (libs, 1));
+        assert_eq!(
+            crate::workspaces::restore(
+                &back.libraries,
+                back.active,
+                back.library.as_deref(),
+                exists
+            ),
+            (libs, 1)
+        );
     }
 
     impl Memory {

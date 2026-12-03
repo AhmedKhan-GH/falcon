@@ -12,7 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::locale::tr;
-use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke};
+use eframe::egui::{
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke,
+};
 
 const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -86,7 +88,15 @@ pub enum Theme {
 impl Theme {
     /// In the order Eagle's Preferences lists them.
     pub fn all() -> [Theme; 7] {
-        [Theme::Auto, Theme::Light, Theme::Lightgray, Theme::Gray, Theme::Dark, Theme::Blue, Theme::Purple]
+        [
+            Theme::Auto,
+            Theme::Light,
+            Theme::Lightgray,
+            Theme::Gray,
+            Theme::Dark,
+            Theme::Blue,
+            Theme::Purple,
+        ]
     }
 
     /// The fixed theme shown for this choice when the system appearance is
@@ -199,7 +209,17 @@ pub const DARK: Palette = Palette {
 };
 
 /// The folder colours of Eagle's dark themes (dark, gray, blue, purple).
-const DARK_ICONS: [Color32; 9] = [ICON_RED, ICON_ORANGE, ICON_YELLOW, ICON_GREEN, ICON_AQUA, ICON_BLUE, ICON_PURPLE, ICON_PINK, ICON_NONE];
+const DARK_ICONS: [Color32; 9] = [
+    ICON_RED,
+    ICON_ORANGE,
+    ICON_YELLOW,
+    ICON_GREEN,
+    ICON_AQUA,
+    ICON_BLUE,
+    ICON_PURPLE,
+    ICON_PINK,
+    ICON_NONE,
+];
 
 /// A dark-family palette from its flattened surface and text colours
 /// (in field order up to `text_disabled`); primary, brand and icons are
@@ -246,23 +266,32 @@ const fn palette(c: [u32; 17], primary: Color32, icons: [Color32; 9]) -> Palette
 /// and its darker light-theme folder colours.
 pub const LIGHT: Palette = palette(
     [
-        0xffffff, 0xf9f9f9, 0xe0e0e0, 0xe5e5e5, 0xefefef, 0xfcfcfc, 0xe3e3e3, 0xffffff, 0xefefef, 0xe5e5e5, 0xe6e6e6, 0xdfe0e0,
-        0xe0e0e1, 0x2c2f32, 0x7e8082, 0x55575a, 0xc0c1c2,
+        0xffffff, 0xf9f9f9, 0xe0e0e0, 0xe5e5e5, 0xefefef, 0xfcfcfc, 0xe3e3e3, 0xffffff, 0xefefef,
+        0xe5e5e5, 0xe6e6e6, 0xdfe0e0, 0xe0e0e1, 0x2c2f32, 0x7e8082, 0x55575a, 0xc0c1c2,
     ],
     rgb(0x0072ef),
     LIGHT_ICONS,
 );
 
 /// The folder colours of Eagle's light themes (light, lightgray).
-const LIGHT_ICONS: [Color32; 9] =
-    [rgb(0xe55245), rgb(0xcc782f), rgb(0xc29343), rgb(0x548164), rgb(0x0097a7), rgb(0x3987bf), rgb(0x8a67ab), rgb(0xcc6699), rgb(0x50555b)];
+const LIGHT_ICONS: [Color32; 9] = [
+    rgb(0xe55245),
+    rgb(0xcc782f),
+    rgb(0xc29343),
+    rgb(0x548164),
+    rgb(0x0097a7),
+    rgb(0x3987bf),
+    rgb(0x8a67ab),
+    rgb(0xcc6699),
+    rgb(0x50555b),
+];
 
 /// Lightgray: the light family (`body[theme=lightgray]` shares light's
 /// block and folder colours) on a `#e3e4e6` base.
 pub const LIGHTGRAY: Palette = palette(
     [
-        0xe3e4e6, 0xdedfe1, 0xc8c9cb, 0xcccdd0, 0xd5d6d8, 0xefeff0, 0xd7d7d8, 0xf1f2f3, 0xd5d6d8, 0xcccdd0, 0xcccdcf, 0xc8c9cb,
-        0xc9cacd, 0x2c2f32, 0x737578, 0x505255, 0xacaeb0,
+        0xe3e4e6, 0xdedfe1, 0xc8c9cb, 0xcccdd0, 0xd5d6d8, 0xefeff0, 0xd7d7d8, 0xf1f2f3, 0xd5d6d8,
+        0xcccdd0, 0xcccdcf, 0xc8c9cb, 0xc9cacd, 0x2c2f32, 0x737578, 0x505255, 0xacaeb0,
     ],
     rgb(0x0072ef),
     LIGHT_ICONS,
@@ -274,20 +303,20 @@ pub const LIGHTGRAY: Palette = palette(
 ///
 /// Gray: base `#37383c`.
 pub const GRAY: Palette = dark_family([
-    0x37383c, 0x3d3e42, 0x4d4d51, 0x505155, 0x46474b, 0x313235, 0x414245, 0x2c2d30, 0x46474b, 0x505155, 0x414246, 0x545559,
-    0x505155, 0xf8f9fb, 0xadaeb1, 0xd3d4d6, 0x717275,
+    0x37383c, 0x3d3e42, 0x4d4d51, 0x505155, 0x46474b, 0x313235, 0x414245, 0x2c2d30, 0x46474b,
+    0x505155, 0x414246, 0x545559, 0x505155, 0xf8f9fb, 0xadaeb1, 0xd3d4d6, 0x717275,
 ]);
 
 /// Blue: base `#0d1630`.
 pub const BLUE: Palette = dark_family([
-    0x0d1630, 0x141d36, 0x272f46, 0x2b334a, 0x1f2840, 0x10172b, 0x232a3c, 0x0a1226, 0x1f2840, 0x2b334a, 0x19223a, 0x30384e,
-    0x2d354b, 0xf8f9fb, 0x9da1ac, 0xcacdd4, 0x535a6d,
+    0x0d1630, 0x141d36, 0x272f46, 0x2b334a, 0x1f2840, 0x10172b, 0x232a3c, 0x0a1226, 0x1f2840,
+    0x2b334a, 0x19223a, 0x30384e, 0x2d354b, 0xf8f9fb, 0x9da1ac, 0xcacdd4, 0x535a6d,
 ]);
 
 /// Purple: base `#1c1424`.
 pub const PURPLE: Palette = dark_family([
-    0x1c1424, 0x231b2a, 0x352d3b, 0x38313f, 0x2e2634, 0x1c1622, 0x2e2934, 0x16101d, 0x2e2634, 0x38313f, 0x27202f, 0x3d3644,
-    0x3a3341, 0xf8f9fb, 0xa3a0a7, 0xcdcdd1, 0x5e5965,
+    0x1c1424, 0x231b2a, 0x352d3b, 0x38313f, 0x2e2634, 0x1c1622, 0x2e2934, 0x16101d, 0x2e2634,
+    0x38313f, 0x27202f, 0x3d3644, 0x3a3341, 0xf8f9fb, 0xa3a0a7, 0xcdcdd1, 0x5e5965,
 ]);
 
 /// Every fixed theme's palette, indexed by `Theme as usize`.
@@ -316,7 +345,10 @@ static SHOWN: AtomicU8 = AtomicU8::new(Theme::Dark as u8);
 
 #[cfg(not(test))]
 fn load() -> (Theme, Theme) {
-    (Theme::from_index(CHOSEN.load(Ordering::Relaxed)), Theme::from_index(SHOWN.load(Ordering::Relaxed)))
+    (
+        Theme::from_index(CHOSEN.load(Ordering::Relaxed)),
+        Theme::from_index(SHOWN.load(Ordering::Relaxed)),
+    )
 }
 
 #[cfg(not(test))]
@@ -383,10 +415,18 @@ pub fn follow_system(ctx: &egui::Context) {
 fn apply_visuals(ctx: &egui::Context, theme: Theme) {
     if theme == Theme::Auto {
         ctx.set_theme(egui::ThemePreference::System);
-        ctx.style_mut_of(egui::Theme::Dark, |s| style_for(s, Theme::Auto.resolve(Some(egui::Theme::Dark))));
-        ctx.style_mut_of(egui::Theme::Light, |s| style_for(s, Theme::Auto.resolve(Some(egui::Theme::Light))));
+        ctx.style_mut_of(egui::Theme::Dark, |s| {
+            style_for(s, Theme::Auto.resolve(Some(egui::Theme::Dark)))
+        });
+        ctx.style_mut_of(egui::Theme::Light, |s| {
+            style_for(s, Theme::Auto.resolve(Some(egui::Theme::Light)))
+        });
     } else {
-        ctx.set_theme(if theme.is_light() { egui::Theme::Light } else { egui::Theme::Dark });
+        ctx.set_theme(if theme.is_light() {
+            egui::Theme::Light
+        } else {
+            egui::Theme::Dark
+        });
         ctx.all_styles_mut(|s| style_for(s, theme));
     }
 }
@@ -396,7 +436,11 @@ fn apply_visuals(ctx: &egui::Context, theme: Theme) {
 /// colour itself match.
 fn style_for(s: &mut egui::Style, theme: Theme) {
     let pal = theme.palette();
-    s.visuals = if theme.is_light() { egui::Visuals::light() } else { egui::Visuals::dark() };
+    s.visuals = if theme.is_light() {
+        egui::Visuals::light()
+    } else {
+        egui::Visuals::dark()
+    };
     let v = &mut s.visuals;
     v.panel_fill = pal.main;
     v.window_fill = pal.panel;
@@ -410,7 +454,12 @@ fn style_for(s: &mut egui::Style, theme: Theme) {
     v.window_stroke = Stroke::new(1.0, pal.divider);
     v.menu_corner_radius = CornerRadius::same(8);
     v.text_cursor.stroke = Stroke::new(1.5, pal.primary);
-    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+    for w in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
         w.corner_radius = RADIUS;
         w.bg_stroke = Stroke::NONE;
     }
@@ -451,8 +500,8 @@ pub fn mono(size: f32) -> FontId {
 /// Badge colour Eagle uses for a file type, if it shows one.
 pub fn ext_color(ext: &str) -> Option<Color32> {
     let c = match ext {
-        "mp3" | "wav" | "flac" | "ogg" | "aac" | "m4a" | "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi"
-        | "wmv" | "mpg" | "ts" => 0x333333,
+        "mp3" | "wav" | "flac" | "ogg" | "aac" | "m4a" | "mp4" | "mov" | "m4v" | "webm" | "mkv"
+        | "avi" | "wmv" | "mpg" | "ts" => 0x333333,
         e if falcon_library::media::is_audio(e) => 0x333333,
         "gif" => 0xbb1404,
         "eps" | "svg" => 0xe97d34,
@@ -477,8 +526,14 @@ pub fn install(ctx: &egui::Context) {
     let mut add = |name: &str, data: FontData| {
         fonts.font_data.insert(name.into(), Arc::new(data));
     };
-    add("phosphor-light", FontData::from_static(include_bytes!("../assets/Phosphor-Light.ttf")));
-    add("phosphor-fill", FontData::from_static(include_bytes!("../assets/Phosphor-Fill.ttf")));
+    add(
+        "phosphor-light",
+        FontData::from_static(include_bytes!("../assets/Phosphor-Light.ttf")),
+    );
+    add(
+        "phosphor-fill",
+        FontData::from_static(include_bytes!("../assets/Phosphor-Fill.ttf")),
+    );
     let system = |path: &str| std::fs::read(path).ok().map(FontData::from_owned);
     let sf = system("/System/Library/Fonts/SFNS.ttf");
     let sf_mono = system("/System/Library/Fonts/SFNSMono.ttf");
@@ -500,7 +555,9 @@ pub fn install(ctx: &egui::Context) {
         monospace.insert(0, "sf-mono".into());
     }
     monospace.push("phosphor-light".into());
-    fonts.families.insert(fill_family(), vec!["phosphor-fill".into()]);
+    fonts
+        .families
+        .insert(fill_family(), vec!["phosphor-fill".into()]);
     ctx.set_fonts(fonts);
 
     apply_visuals(ctx, current());
@@ -525,7 +582,11 @@ mod tests {
     fn luminance(c: Color32) -> f32 {
         let lin = |v: u8| {
             let v = v as f32 / 255.0;
-            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
     }
@@ -544,18 +605,46 @@ mod tests {
     fn text_stands_out_from_every_background() {
         for theme in Theme::all() {
             let p = theme.palette();
-            for (name, bg) in [("main", p.main), ("panel", p.panel), ("field", p.field), ("search", p.search), ("row_selected", p.row_selected), ("button", p.button)] {
-                assert!(contrast(p.text, bg) > 7.0, "{theme} text on {name}: {}", contrast(p.text, bg));
+            for (name, bg) in [
+                ("main", p.main),
+                ("panel", p.panel),
+                ("field", p.field),
+                ("search", p.search),
+                ("row_selected", p.row_selected),
+                ("button", p.button),
+            ] {
+                assert!(
+                    contrast(p.text, bg) > 7.0,
+                    "{theme} text on {name}: {}",
+                    contrast(p.text, bg)
+                );
                 assert!(contrast(p.text_value, bg) > 4.5, "{theme} value on {name}");
                 // Lightgray's muted text on its 10% overlays (selected
                 // rows, buttons) comes out of the stylesheet at 2.9:1.
-                let muted = if matches!(name, "row_selected" | "button") { 2.8 } else { 3.0 };
-                assert!(contrast(p.text_muted, bg) > muted, "{theme} muted on {name}: {}", contrast(p.text_muted, bg));
+                let muted = if matches!(name, "row_selected" | "button") {
+                    2.8
+                } else {
+                    3.0
+                };
+                assert!(
+                    contrast(p.text_muted, bg) > muted,
+                    "{theme} muted on {name}: {}",
+                    contrast(p.text_muted, bg)
+                );
             }
-            assert!((luminance(p.text) - luminance(p.main)).abs() > 0.5, "{theme}");
+            assert!(
+                (luminance(p.text) - luminance(p.main)).abs() > 0.5,
+                "{theme}"
+            );
             // Disabled and muted text sit between the background and the text.
-            assert!(contrast(p.text_disabled, p.main) < contrast(p.text_muted, p.main), "{theme}");
-            assert!(contrast(p.text_muted, p.main) < contrast(p.text, p.main), "{theme}");
+            assert!(
+                contrast(p.text_disabled, p.main) < contrast(p.text_muted, p.main),
+                "{theme}"
+            );
+            assert!(
+                contrast(p.text_muted, p.main) < contrast(p.text, p.main),
+                "{theme}"
+            );
         }
     }
 
@@ -563,7 +652,13 @@ mod tests {
     fn surfaces_differ_from_the_content_area() {
         for theme in Theme::all() {
             let p = theme.palette();
-            for (name, c) in [("panel", p.panel), ("divider", p.divider), ("row_selected", p.row_selected), ("row_hover", p.row_hover), ("card_hover", p.card_hover)] {
+            for (name, c) in [
+                ("panel", p.panel),
+                ("divider", p.divider),
+                ("row_selected", p.row_selected),
+                ("row_hover", p.row_hover),
+                ("card_hover", p.card_hover),
+            ] {
                 assert_ne!(c, p.main, "{theme} {name}");
             }
             assert_ne!(p.row_selected, p.row_hover, "{theme}");
@@ -620,8 +715,14 @@ mod tests {
     #[test]
     fn eagles_names_for_the_new_themes() {
         assert_eq!(serde_json::to_string(&Theme::Auto).unwrap(), "\"auto\"");
-        assert_eq!(serde_json::to_string(&Theme::Lightgray).unwrap(), "\"lightgray\"");
-        assert_eq!(serde_json::from_str::<Theme>("\"lightgray\"").unwrap(), Theme::Lightgray);
+        assert_eq!(
+            serde_json::to_string(&Theme::Lightgray).unwrap(),
+            "\"lightgray\""
+        );
+        assert_eq!(
+            serde_json::from_str::<Theme>("\"lightgray\"").unwrap(),
+            Theme::Lightgray
+        );
         assert_eq!(Theme::all()[0], Theme::Auto);
     }
 
@@ -632,12 +733,27 @@ mod tests {
         assert_eq!(current(), Theme::Auto);
         assert_eq!(shown(), Theme::Gray);
         assert_eq!(*p(), GRAY);
-        assert_eq!(ctx.options(|o| o.theme_preference), egui::ThemePreference::System);
+        assert_eq!(
+            ctx.options(|o| o.theme_preference),
+            egui::ThemePreference::System
+        );
         // egui holds gray for dark mode and light for light mode.
-        assert_eq!(ctx.style_of(egui::Theme::Dark).visuals.panel_fill, GRAY.main);
-        assert_eq!(ctx.style_of(egui::Theme::Light).visuals.panel_fill, LIGHT.main);
-        for (system, want) in [(egui::Theme::Light, Theme::Light), (egui::Theme::Dark, Theme::Gray)] {
-            let input = egui::RawInput { system_theme: Some(system), ..Default::default() };
+        assert_eq!(
+            ctx.style_of(egui::Theme::Dark).visuals.panel_fill,
+            GRAY.main
+        );
+        assert_eq!(
+            ctx.style_of(egui::Theme::Light).visuals.panel_fill,
+            LIGHT.main
+        );
+        for (system, want) in [
+            (egui::Theme::Light, Theme::Light),
+            (egui::Theme::Dark, Theme::Gray),
+        ] {
+            let input = egui::RawInput {
+                system_theme: Some(system),
+                ..Default::default()
+            };
             ctx.run_ui(input, |_| {}).textures_delta.clear();
             follow_system(&ctx);
             assert_eq!(shown(), want);
@@ -646,7 +762,15 @@ mod tests {
         }
         // A fixed theme ignores the system.
         set_theme(&ctx, Theme::Blue);
-        ctx.run_ui(egui::RawInput { system_theme: Some(egui::Theme::Light), ..Default::default() }, |_| {}).textures_delta.clear();
+        ctx.run_ui(
+            egui::RawInput {
+                system_theme: Some(egui::Theme::Light),
+                ..Default::default()
+            },
+            |_| {},
+        )
+        .textures_delta
+        .clear();
         follow_system(&ctx);
         assert_eq!(shown(), Theme::Blue);
     }
@@ -670,7 +794,10 @@ mod tests {
             assert_eq!(ctx.global_style().visuals.panel_fill, theme.palette().main);
             assert_eq!(ctx.global_style().visuals.dark_mode, !theme.is_light());
             assert_eq!(ctx.theme() == egui::Theme::Light, theme.is_light());
-            assert_eq!(ctx.global_style().visuals.override_text_color, Some(theme.palette().text));
+            assert_eq!(
+                ctx.global_style().visuals.override_text_color,
+                Some(theme.palette().text)
+            );
         }
     }
 }

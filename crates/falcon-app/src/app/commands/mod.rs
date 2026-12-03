@@ -12,10 +12,10 @@ use eframe::egui::{self, Key, Modifiers};
 use falcon_library::model::{FolderOrder, Item};
 use falcon_library::{Library, thumbnail};
 
+use super::navigation::fastrand_seed;
 use super::{
     Action, App, BULK_CONFIRM, Confirm, SmartDraft, Switch, TILE_MAX, TILE_MIN, image_edit, lock,
 };
-use super::navigation::fastrand_seed;
 use crate::locale::{tr, tr_n};
 use crate::logic::{self, Layout, Scope};
 
@@ -24,21 +24,40 @@ use crate::logic::{self, Layout, Scope};
 /// also types its character.
 pub(crate) fn key_events(chord: &egui::KeyboardShortcut) -> Vec<egui::Event> {
     let m = chord.modifiers;
-    let modifiers = Modifiers { mac_cmd: m.command && cfg!(target_os = "macos"), ..m };
+    let modifiers = Modifiers {
+        mac_cmd: m.command && cfg!(target_os = "macos"),
+        ..m
+    };
     let command_only = m.command && !m.shift && !m.alt && !m.ctrl;
     match chord.logical_key {
         Key::C if command_only => return vec![egui::Event::Copy],
         Key::X if command_only => return vec![egui::Event::Cut],
         Key::V if command_only => {
-            let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default();
+            let text = arboard::Clipboard::new()
+                .and_then(|mut c| c.get_text())
+                .unwrap_or_default();
             return vec![egui::Event::Paste(text)];
         }
         _ => {}
     }
-    let mut events = vec![egui::Event::Key { key: chord.logical_key, physical_key: None, pressed: true, repeat: false, modifiers }];
-    let name = if chord.logical_key == Key::Space { " " } else { chord.logical_key.symbol_or_name() };
+    let mut events = vec![egui::Event::Key {
+        key: chord.logical_key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }];
+    let name = if chord.logical_key == Key::Space {
+        " "
+    } else {
+        chord.logical_key.symbol_or_name()
+    };
     if !m.command && !m.ctrl && !m.alt && name.chars().count() == 1 {
-        let text = if m.shift { name.to_uppercase() } else { name.to_lowercase() };
+        let text = if m.shift {
+            name.to_uppercase()
+        } else {
+            name.to_lowercase()
+        };
         events.push(egui::Event::Text(text));
     }
     events
@@ -54,7 +73,11 @@ pub(crate) fn editable_now(ids: &[String], lib: &Library) -> [bool; 4] {
         ids.iter().filter_map(ext).any(can_flip),
         ids.iter().filter_map(ext).any(can_rotate),
         ids.len() == 1 && ids.iter().filter_map(ext).any(can_crop),
-        ids.iter().filter_map(ext).filter(|e| can_combine(e)).count() >= 2,
+        ids.iter()
+            .filter_map(ext)
+            .filter(|e| can_combine(e))
+            .count()
+            >= 2,
     ]
 }
 
@@ -64,7 +87,9 @@ pub(crate) fn docs_path() -> Option<&'static std::path::Path> {
     static DOCS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     DOCS.get_or_init(|| {
         let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
-        [docs.join("book/index.html"), docs.join("src")].into_iter().find(|p| p.exists())
+        [docs.join("book/index.html"), docs.join("src")]
+            .into_iter()
+            .find(|p| p.exists())
     })
     .as_deref()
 }
@@ -86,9 +111,15 @@ impl App {
         let mut pressed = ctx.input(|i| self.shortcuts.pressed(i));
         // A click in the sidebar hands it the arrow keys; a click anywhere
         // else gives them back to the grid, as in Eagle.
-        if let Some(pos) = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.press_origin()).flatten()) {
+        if let Some(pos) = ctx.input(|i| {
+            i.pointer
+                .any_pressed()
+                .then(|| i.pointer.press_origin())
+                .flatten()
+        }) {
             let side = self.show_sidebar && self.imports.sidebar.is_some_and(|r| r.contains(pos));
-            let tags = self.ws.scope == Scope::AllTags && self.ws.org.tag_sidebar.is_some_and(|r| r.contains(pos));
+            let tags = self.ws.scope == Scope::AllTags
+                && self.ws.org.tag_sidebar.is_some_and(|r| r.contains(pos));
             self.zone = if side {
                 logic::Zone::Sidebar
             } else if tags {
@@ -103,7 +134,10 @@ impl App {
         // which closes with it. ⌘Q is the menu's, not a command here.
         if self.any_modal_open() {
             let only_picker = self.ws.picker.open && !self.blocking_dialog_open();
-            if only_picker && ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            if only_picker
+                && ctx.memory(|m| m.focused().is_none())
+                && ctx.input(|i| i.key_pressed(Key::Escape))
+            {
                 self.ws.picker.open = false;
             }
             return;
@@ -127,14 +161,21 @@ impl App {
             self.ws.undo_request = Some(!ctx.input(|i| i.modifiers.shift));
         }
         // Tab is Eagle's fixed key for both panels.
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) && !pressed.contains(&C::ToggleAll) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab))
+            && !pressed.contains(&C::ToggleAll)
+        {
             pressed.push(C::ToggleAll);
         }
         let viewer = self.ws.viewer.is_some();
         // The text viewer has no plain zoom keys, and its digits rate the
         // item, as in Eagle's text editor (only reached while neither its
         // text nor its title has focus).
-        let text = viewer && self.ws.text.as_ref().is_some_and(|v| self.ws.viewer.as_deref() == Some(v.id.as_str()));
+        let text = viewer
+            && self
+                .ws
+                .text
+                .as_ref()
+                .is_some_and(|v| self.ws.viewer.as_deref() == Some(v.id.as_str()));
         // There F5 reads the file again (as in Eagle's editor) instead of
         // entering presentation mode.
         if text && ctx.input(|i| i.key_pressed(Key::F5)) {
@@ -150,7 +191,12 @@ impl App {
             // frame with no zoom key leaves it alone.
             let typed = ctx.input(|i| {
                 i.events.iter().find_map(|e| match e {
-                    egui::Event::Key { key, pressed: true, modifiers: m, .. } if !m.command && !m.ctrl && !m.alt => match key {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers: m,
+                        ..
+                    } if !m.command && !m.ctrl && !m.alt => match key {
                         Key::Plus | Key::Equals => Some(Z::In),
                         Key::Minus => Some(Z::Out),
                         Key::Backtick => Some(Z::Edge),
@@ -170,7 +216,9 @@ impl App {
         }
         // With audio in the viewer, Space plays and pauses through the
         // player keys (`video_keys`), as in Eagle; it never closes the viewer.
-        let audio = viewer && self.audio.loaded() == self.ws.viewer.as_deref() && ctx.input(|i| i.key_pressed(Key::Space));
+        let audio = viewer
+            && self.audio.loaded() == self.ws.viewer.as_deref()
+            && ctx.input(|i| i.key_pressed(Key::Space));
         if audio {
             pressed.retain(|c| *c != C::Viewer);
         }
@@ -181,7 +229,13 @@ impl App {
             pressed.push(C::Scroll(crate::shortcuts::Scroll::PageUp));
         }
         // These take the whole key press: the fixed keys wait a frame.
-        let done = audio || pressed.iter().any(|c| matches!(c, C::Paste | C::OpenDefault | C::RevealInFinder | C::RevealAlt | C::Viewer) || (*c == C::Back && viewer));
+        let done = audio
+            || pressed.iter().any(|c| {
+                matches!(
+                    c,
+                    C::Paste | C::OpenDefault | C::RevealInFinder | C::RevealAlt | C::Viewer
+                ) || (*c == C::Back && viewer)
+            });
         for cmd in pressed {
             self.run_command(ctx, cmd);
         }
@@ -191,7 +245,11 @@ impl App {
         // With ⌘ or ⌥ the arrows are commands (Back, Forward, first and
         // last item, parent folder), not selection moves. Bare W, A, S
         // and D are arrows too, as in Eagle, unless bound to a command.
-        let wasd = |i: &egui::InputState, k: Key| i.modifiers.is_none() && i.key_pressed(k) && self.shortcuts.resolve(k, Modifiers::NONE).is_none();
+        let wasd = |i: &egui::InputState, k: Key| {
+            i.modifiers.is_none()
+                && i.key_pressed(k)
+                && self.shortcuts.resolve(k, Modifiers::NONE).is_none()
+        };
         let (left, right, up, down, esc, shift) = ctx.input(|i| {
             let plain = !i.modifiers.command && !i.modifiers.alt;
             (
@@ -228,7 +286,11 @@ impl App {
                 if (up || down)
                     && let Some(l) = self.ws.lib.clone()
                 {
-                    let next = crate::tag_view::step(&self.ws.org.tag_view, &lock(&l).metadata.tags_groups, down);
+                    let next = crate::tag_view::step(
+                        &self.ws.org.tag_view,
+                        &lock(&l).metadata.tags_groups,
+                        down,
+                    );
                     if let Some(v) = next {
                         self.open_tag_view(v);
                         self.ws.org.tag_reveal = true;
@@ -244,9 +306,15 @@ impl App {
         }
         // The sidebar has the keys: ↑ and ↓ open the row above or below,
         // ← and → collapse or expand the open folder (or every picked one).
-        if self.zone == logic::Zone::Sidebar && self.show_sidebar && self.ws.viewer.is_none() && !shift {
+        if self.zone == logic::Zone::Sidebar
+            && self.show_sidebar
+            && self.ws.viewer.is_none()
+            && !shift
+        {
             if up || down {
-                if let Some(i) = logic::sidebar_step(&self.side.rows, self.side.cursor, &self.ws.scope, down) {
+                if let Some(i) =
+                    logic::sidebar_step(&self.side.rows, self.side.cursor, &self.ws.scope, down)
+                {
                     let scope = self.side.rows[i].clone();
                     self.side.cursor = Some(i);
                     self.side.reveal = true;
@@ -295,7 +363,12 @@ impl App {
                 _ => None,
             };
             if let Some(forward) = forward
-                && let Some((sel, to)) = logic::extend_selection(&self.ws.order, &self.ws.selected, self.ws.anchor.as_deref(), forward)
+                && let Some((sel, to)) = logic::extend_selection(
+                    &self.ws.order,
+                    &self.ws.selected,
+                    self.ws.anchor.as_deref(),
+                    forward,
+                )
             {
                 self.ws.selected = sel;
                 self.ws.scroll_to = Some(to);
@@ -348,10 +421,12 @@ impl App {
                 Scope::Random(_) => ScopeKind::Random,
                 _ => ScopeKind::Other,
             },
-            page: Page::ALL.into_iter().find(|p| match (p.scope(), &self.ws.scope) {
-                (Scope::Random(_), Scope::Random(_)) => true,
-                (a, b) => a == *b,
-            }),
+            page: Page::ALL
+                .into_iter()
+                .find(|p| match (p.scope(), &self.ws.scope) {
+                    (Scope::Random(_), Scope::Random(_)) => true,
+                    (a, b) => a == *b,
+                }),
             undo: !self.ws.undo.is_empty(),
             redo: !self.ws.redo.is_empty(),
             fullscreen: ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)),
@@ -425,7 +500,9 @@ impl App {
     /// The items a command acts on: the viewer's item, or the selection.
     /// Opens the source links of the acted-on items (Eagle's cap is 50).
     pub(crate) fn open_links(&mut self) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let targets: Vec<_> = {
             let lib = lock(&shared);
             self.acted_on()
@@ -433,7 +510,9 @@ impl App {
                 .filter_map(|id| lib.item(id))
                 .filter(|it| !it.url.is_empty())
                 .take(50)
-                .filter_map(|it| crate::urls::link_target(&it.url, |p| std::path::Path::new(p).exists()))
+                .filter_map(|it| {
+                    crate::urls::link_target(&it.url, |p| std::path::Path::new(p).exists())
+                })
                 .collect()
         };
         if targets.is_empty() {
@@ -447,12 +526,23 @@ impl App {
     /// The first item acted on has a custom thumbnail.
     /// The open folder or smart folder has Random as its own sort.
     fn random_sorted(&self) -> bool {
-        self.ws.lib.clone().is_some_and(|s| matches!(self.own_sort(&lock(&s)), Some((_, Some((FolderOrder::Random, _))))))
+        self.ws.lib.clone().is_some_and(|s| {
+            matches!(
+                self.own_sort(&lock(&s)),
+                Some((_, Some((FolderOrder::Random, _))))
+            )
+        })
     }
 
     fn has_custom_thumb(&self) -> bool {
-        let Some(id) = self.acted_on().into_iter().next() else { return false };
-        self.ws.lib.clone().is_some_and(|s| lock(&s).item(&id).is_some_and(thumbnail::has_custom_thumbnail))
+        let Some(id) = self.acted_on().into_iter().next() else {
+            return false;
+        };
+        self.ws.lib.clone().is_some_and(|s| {
+            lock(&s)
+                .item(&id)
+                .is_some_and(thumbnail::has_custom_thumbnail)
+        })
     }
 
     pub(crate) fn acted_on(&self) -> Vec<String> {
@@ -522,16 +612,25 @@ impl App {
                 let names: Vec<(String, String)> = match &self.ws.lib {
                     Some(shared) => {
                         let lib = crate::app::lock(shared);
-                        self.ws.selected.iter().filter_map(|id| lib.item(id).map(|i| (id.clone(), i.name.clone()))).collect()
+                        self.ws
+                            .selected
+                            .iter()
+                            .filter_map(|id| lib.item(id).map(|i| (id.clone(), i.name.clone())))
+                            .collect()
                     }
                     None => Vec::new(),
                 };
-                self.ai_visual_match_command(|id| names.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()));
+                self.ai_visual_match_command(|id| {
+                    names.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone())
+                });
             }
             C::AddFilterMenu => self.open_add_filter_menu(),
             C::OpenWithOther => self.open_with_other(),
             C::QuickSwitch | C::QuickSwitchKey => self.quick.toggle(),
-            C::FolderPasswordNew | C::FolderPasswordChange | C::FolderPasswordRemove | C::LockFolder => {
+            C::FolderPasswordNew
+            | C::FolderPasswordChange
+            | C::FolderPasswordRemove
+            | C::LockFolder => {
                 if let Scope::Folder(id) = &self.ws.scope {
                     self.ws.org.password_request = Some((id.clone(), cmd));
                 }
@@ -546,7 +645,12 @@ impl App {
                 if let Scope::Folder(fid) = &self.ws.scope
                     && let Some(id) = self.ws.selected.first()
                 {
-                    self.ws.actions.push(Action::Edit(image_edit::Op::SetFolderCover(fid.clone(), id.clone())));
+                    self.ws
+                        .actions
+                        .push(Action::Edit(image_edit::Op::SetFolderCover(
+                            fid.clone(),
+                            id.clone(),
+                        )));
                 }
             }
             // The picked folders, else the open one, as Eagle's menu does.
@@ -572,14 +676,19 @@ impl App {
             }),
             C::NewSubfolder => {
                 if let Scope::Folder(id) = &self.ws.scope {
-                    self.ws.actions.push(Action::CreateFolder { parent: Some(id.clone()) });
+                    self.ws.actions.push(Action::CreateFolder {
+                        parent: Some(id.clone()),
+                    });
                 }
             }
             C::NewSmartFolder => self.ws.smart_dialog = Some(SmartDraft::default()),
             C::NewMenu => self.request_new_menu(),
             C::NewTextFile => {
                 let folders = self.scope_folders();
-                self.ws.actions.push(Action::NewDocument(falcon_library::templates::Template::Text, folders));
+                self.ws.actions.push(Action::NewDocument(
+                    falcon_library::templates::Template::Text,
+                    folders,
+                ));
             }
             C::Copy => self.copy_selection(),
             C::Paste => self.paste(),
@@ -595,10 +704,16 @@ impl App {
             C::Viewer if viewer => self.ws.viewer = None,
             C::Viewer => match self.prefs.space {
                 // As in Eagle, Preview and Quick Look need a selection.
-                crate::prefs::SpaceKey::Preview if !self.ws.selected.is_empty() => self.ws.viewer = self.ws.selected.first().cloned(),
-                crate::prefs::SpaceKey::QuickLook if !self.ws.selected.is_empty() => self.quick_look(),
+                crate::prefs::SpaceKey::Preview if !self.ws.selected.is_empty() => {
+                    self.ws.viewer = self.ws.selected.first().cloned()
+                }
+                crate::prefs::SpaceKey::QuickLook if !self.ws.selected.is_empty() => {
+                    self.quick_look()
+                }
                 crate::prefs::SpaceKey::Preview | crate::prefs::SpaceKey::QuickLook => {}
-                crate::prefs::SpaceKey::Scroll => self.ws.scroll = Some(crate::shortcuts::Scroll::PageDown),
+                crate::prefs::SpaceKey::Scroll => {
+                    self.ws.scroll = Some(crate::shortcuts::Scroll::PageDown)
+                }
             },
             // On the All Tags page ⌘⌫ deletes the open tag group from the
             // tag sidebar, or takes the picked tags out of the open group,
@@ -612,7 +727,12 @@ impl App {
                         self.ask_delete_tag_group(&lib, &id);
                     } else if !self.ws.org.tag_sel.is_empty() {
                         let tags = self.ws.org.tag_sel.clone();
-                        self.push_bulk(tags.len(), crate::ui::organize::org(crate::ui::organize::OrgAction::RemoveFromGroup(id, tags)));
+                        self.push_bulk(
+                            tags.len(),
+                            crate::ui::organize::org(
+                                crate::ui::organize::OrgAction::RemoveFromGroup(id, tags),
+                            ),
+                        );
                     }
                 }
             }
@@ -625,12 +745,26 @@ impl App {
                     self.push_bulk(ids.len(), Action::TrashAsk(ids));
                 }
             }
-            C::ExportComputer | C::ExportPack | C::ExportCsv | C::ExportFormat | C::CopyPath | C::CopyFolderPath | C::CopyName | C::CopyEagleLink | C::CopySourceUrl | C::CopyThumbnail | C::CopyBase64 => {
+            C::ExportComputer
+            | C::ExportPack
+            | C::ExportCsv
+            | C::ExportFormat
+            | C::CopyPath
+            | C::CopyFolderPath
+            | C::CopyName
+            | C::CopyEagleLink
+            | C::CopySourceUrl
+            | C::CopyThumbnail
+            | C::CopyBase64 => {
                 self.export_keys(&|c| c == cmd);
             }
             C::Scroll(how) => self.ws.scroll = Some(how),
             C::SelectFirst | C::SelectLast => {
-                let id = if cmd == C::SelectFirst { self.ws.order.first() } else { self.ws.order.last() };
+                let id = if cmd == C::SelectFirst {
+                    self.ws.order.first()
+                } else {
+                    self.ws.order.last()
+                };
                 if let Some(id) = id.cloned() {
                     self.ws.selected = vec![id.clone()];
                     self.ws.anchor = Some(id.clone());
@@ -671,37 +805,59 @@ impl App {
             C::AddToFolders | C::AddToFolder | C::FolderPanel => {
                 if let Some(l) = self.ws.lib.clone() {
                     let ids = self.acted_on();
-                    self.open_add_to_folders(&lock(&l), ids, crate::folder_picker::Variant::for_command(cmd));
+                    self.open_add_to_folders(
+                        &lock(&l),
+                        ids,
+                        crate::folder_picker::Variant::for_command(cmd),
+                    );
                 }
             }
             C::CustomThumbnail | C::ClipboardThumbnail => {
-                let Some(id) = self.acted_on().into_iter().next() else { return };
-                let allowed = self.ws.lib.clone().is_some_and(|s| lock(&s).item(&id).is_some_and(|i| thumbnail::custom_thumbnail_allowed(&i.ext)));
+                let Some(id) = self.acted_on().into_iter().next() else {
+                    return;
+                };
+                let allowed = self.ws.lib.clone().is_some_and(|s| {
+                    lock(&s)
+                        .item(&id)
+                        .is_some_and(|i| thumbnail::custom_thumbnail_allowed(&i.ext))
+                });
                 if !allowed {
                     self.flash(tr("This file is its own thumbnail"));
                 } else if cmd == C::CustomThumbnail {
-                    self.ws.actions.push(Action::Edit(image_edit::Op::PickCustomThumbnail(id)));
+                    self.ws
+                        .actions
+                        .push(Action::Edit(image_edit::Op::PickCustomThumbnail(id)));
                 } else {
-                    self.ws.actions.push(Action::Edit(image_edit::Op::ClipboardThumbnail(id)));
+                    self.ws
+                        .actions
+                        .push(Action::Edit(image_edit::Op::ClipboardThumbnail(id)));
                 }
             }
             C::ResetThumbnail => {
                 // As in Eagle, the first item acted on.
                 if let Some(id) = self.acted_on().into_iter().next() {
-                    self.ws.actions.push(Action::Edit(image_edit::Op::ResetCustomThumbnail(id)));
+                    self.ws
+                        .actions
+                        .push(Action::Edit(image_edit::Op::ResetCustomThumbnail(id)));
                 }
             }
             C::Duplicate | C::DuplicateAlt => {
                 if let Some(id) = self.acted_on().into_iter().next() {
-                    self.ws.actions.push(Action::Edit(image_edit::Op::Duplicate(id)));
+                    self.ws
+                        .actions
+                        .push(Action::Edit(image_edit::Op::Duplicate(id)));
                 }
             }
             C::RefreshThumbnail => {
                 let ids = self.acted_on();
-                self.ws.actions.push(Action::Edit(image_edit::Op::RefreshThumbnail(ids)));
+                self.ws
+                    .actions
+                    .push(Action::Edit(image_edit::Op::RefreshThumbnail(ids)));
             }
             C::RemoveFromFolder => {
-                let Scope::Folder(fid) = self.ws.scope.clone() else { return };
+                let Scope::Folder(fid) = self.ws.scope.clone() else {
+                    return;
+                };
                 let ids = self.ws.selected.clone();
                 let next = logic::next_after_removal(&self.ws.order, &ids);
                 if self.ws.viewer.is_some() {
@@ -730,12 +886,26 @@ impl App {
                 }
             }
             C::ToggleFolders => {
-                let Some(shared) = self.ws.lib.clone() else { return };
+                let Some(shared) = self.ws.lib.clone() else {
+                    return;
+                };
                 let lib = lock(&shared);
                 match &self.ws.scope {
-                    Scope::Smart(id) => crate::organize::toggle_all(&lib.smart_folders(), Some(id), &mut self.ws.collapsed),
-                    Scope::Folder(id) => crate::organize::toggle_all(&lib.metadata.folders, Some(id), &mut self.ws.collapsed),
-                    _ => crate::organize::toggle_all(&lib.metadata.folders, None, &mut self.ws.collapsed),
+                    Scope::Smart(id) => crate::organize::toggle_all(
+                        &lib.smart_folders(),
+                        Some(id),
+                        &mut self.ws.collapsed,
+                    ),
+                    Scope::Folder(id) => crate::organize::toggle_all(
+                        &lib.metadata.folders,
+                        Some(id),
+                        &mut self.ws.collapsed,
+                    ),
+                    _ => crate::organize::toggle_all(
+                        &lib.metadata.folders,
+                        None,
+                        &mut self.ws.collapsed,
+                    ),
                 }
             }
             C::Page(p) => {
@@ -753,7 +923,9 @@ impl App {
                 self.go(Scope::Duplicates);
             }
             C::FlipHorizontal | C::RotateLeft | C::Crop => {
-                let Some(shared) = self.ws.lib.clone() else { return };
+                let Some(shared) = self.ws.lib.clone() else {
+                    return;
+                };
                 let ids = self.acted_on();
                 let lib = lock(&shared);
                 let ext_of = |id: &str| lib.item(id).map(|i| i.ext.clone());
@@ -773,7 +945,9 @@ impl App {
                             if let Some(c) = self.ws.tools.crop.as_mut() {
                                 c.confirming = true;
                             }
-                        } else if let [id] = image_edit::editable(&ids, ext_of, transform::can_crop).as_slice() {
+                        } else if let [id] =
+                            image_edit::editable(&ids, ext_of, transform::can_crop).as_slice()
+                        {
                             self.ws.viewer = Some(id.clone());
                             self.ws.tools.crop_next = Some(id.clone());
                         }
@@ -781,7 +955,9 @@ impl App {
                 }
             }
             C::CombineImages => {
-                let Some(shared) = self.ws.lib.clone() else { return };
+                let Some(shared) = self.ws.lib.clone() else {
+                    return;
+                };
                 let ids = self.acted_on();
                 let lib = lock(&shared);
                 self.open_combine(&lib, &ids);
@@ -825,7 +1001,9 @@ impl App {
     /// viewer; the selection follows. Past either end a note says so, as
     /// Eagle's viewer does.
     pub(crate) fn viewer_step(&mut self, step: isize) {
-        let Some(cur) = self.ws.viewer.clone() else { return };
+        let Some(cur) = self.ws.viewer.clone() else {
+            return;
+        };
         let at = self.ws.order.iter().position(|x| *x == cur);
         let next = match logic::viewer_step(self.ws.order.len(), at, step) {
             Ok(n) => n,
@@ -852,13 +1030,31 @@ mod tests {
         let cmd = |key| KeyboardShortcut::new(Modifiers::COMMAND, key);
         assert_eq!(key_events(&cmd(Key::C)), vec![Event::Copy]);
         assert_eq!(key_events(&cmd(Key::X)), vec![Event::Cut]);
-        assert!(matches!(key_events(&cmd(Key::V)).as_slice(), [Event::Paste(_)]));
+        assert!(matches!(
+            key_events(&cmd(Key::V)).as_slice(),
+            [Event::Paste(_)]
+        ));
         // ⌥⌘C is an ordinary key press.
-        let alt_cmd_c = key_events(&KeyboardShortcut::new(Modifiers { alt: true, ..Modifiers::COMMAND }, Key::C));
-        assert!(matches!(alt_cmd_c.as_slice(), [Event::Key { key: Key::C, pressed: true, .. }]));
+        let alt_cmd_c = key_events(&KeyboardShortcut::new(
+            Modifiers {
+                alt: true,
+                ..Modifiers::COMMAND
+            },
+            Key::C,
+        ));
+        assert!(matches!(
+            alt_cmd_c.as_slice(),
+            [Event::Key {
+                key: Key::C,
+                pressed: true,
+                ..
+            }]
+        ));
         // A bare key also types its character.
         let r = key_events(&KeyboardShortcut::new(Modifiers::NONE, Key::R));
-        assert!(matches!(r.as_slice(), [Event::Key { key: Key::R, .. }, Event::Text(t)] if t == "r"));
+        assert!(
+            matches!(r.as_slice(), [Event::Key { key: Key::R, .. }, Event::Text(t)] if t == "r")
+        );
         let space = key_events(&KeyboardShortcut::new(Modifiers::NONE, Key::Space));
         assert!(matches!(space.as_slice(), [Event::Key { .. }, Event::Text(t)] if t == " "));
         assert_eq!(key_events(&cmd(Key::W)).len(), 1);

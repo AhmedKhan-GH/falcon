@@ -91,7 +91,13 @@ pub struct Node {
 
 pub fn folder_nodes(roots: &[Folder]) -> Vec<Node> {
     fn go(f: &Folder, depth: usize, parent: Option<&str>, out: &mut Vec<Node>) {
-        out.push(Node { id: f.id.clone(), name: f.name.clone(), depth, parent: parent.map(str::to_string), color: f.icon_color.clone() });
+        out.push(Node {
+            id: f.id.clone(),
+            name: f.name.clone(),
+            depth,
+            parent: parent.map(str::to_string),
+            color: f.icon_color.clone(),
+        });
         for c in &f.children {
             go(c, depth + 1, Some(&f.name), out);
         }
@@ -105,7 +111,13 @@ pub fn folder_nodes(roots: &[Folder]) -> Vec<Node> {
 
 pub fn smart_nodes(roots: &[SmartFolder]) -> Vec<Node> {
     fn go(f: &SmartFolder, depth: usize, parent: Option<&str>, out: &mut Vec<Node>) {
-        out.push(Node { id: f.id.clone(), name: f.name.clone(), depth, parent: parent.map(str::to_string), color: f.icon_color.clone() });
+        out.push(Node {
+            id: f.id.clone(),
+            name: f.name.clone(),
+            depth,
+            parent: parent.map(str::to_string),
+            color: f.icon_color.clone(),
+        });
         for c in &f.children {
             go(c, depth + 1, Some(&f.name), out);
         }
@@ -118,21 +130,42 @@ pub fn smart_nodes(roots: &[SmartFolder]) -> Vec<Node> {
 }
 
 fn entry(n: &Node, recent: bool) -> Entry {
-    Entry { id: n.id.clone(), name: n.name.clone(), depth: n.depth, detail: n.parent.clone(), recent, color: n.color.clone() }
+    Entry {
+        id: n.id.clone(),
+        name: n.name.clone(),
+        depth: n.depth,
+        detail: n.parent.clone(),
+        recent,
+        color: n.color.clone(),
+    }
 }
 
 /// The rows of the Folders or Smart Folders tab. Without a keyword and with
 /// more than `recent_min` nodes, the first up to [`RECENT_SHOWN`] history
 /// ids that still exist come first (so they appear twice), then the whole
 /// tree. With a keyword the nodes are ranked by name, flat.
-pub fn nodes_list(nodes: &[Node], history: &[String], keyword: &str, recent_min: usize) -> Vec<Entry> {
+pub fn nodes_list(
+    nodes: &[Node],
+    history: &[String],
+    keyword: &str,
+    recent_min: usize,
+) -> Vec<Entry> {
     if !keyword.is_empty() {
-        return search::rank_names(nodes.iter().map(|n| n.name.as_str()), keyword).into_iter().map(|i| entry(&nodes[i], false)).collect();
+        return search::rank_names(nodes.iter().map(|n| n.name.as_str()), keyword)
+            .into_iter()
+            .map(|i| entry(&nodes[i], false))
+            .collect();
     }
     let mut out = Vec::new();
     if nodes.len() > recent_min {
         let by_id: HashMap<&str, &Node> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-        out.extend(history.iter().filter_map(|id| by_id.get(id.as_str())).take(RECENT_SHOWN).map(|n| entry(n, true)));
+        out.extend(
+            history
+                .iter()
+                .filter_map(|id| by_id.get(id.as_str()))
+                .take(RECENT_SHOWN)
+                .map(|n| entry(n, true)),
+        );
     }
     out.extend(nodes.iter().map(|n| entry(n, false)));
     out
@@ -165,7 +198,10 @@ pub fn tags_list(tags: &[String], groups: &[TagGroup], keyword: &str) -> Vec<Ent
     if keyword.is_empty() {
         return list.into_iter().map(make).collect();
     }
-    search::rank_names(list.iter().map(|t| t.as_str()), keyword).into_iter().map(|i| make(list[i])).collect()
+    search::rank_names(list.iter().map(|t| t.as_str()), keyword)
+        .into_iter()
+        .map(|i| make(list[i]))
+        .collect()
 }
 
 /// The Items tab: every live item, or those the keyword finds (no typo
@@ -186,7 +222,9 @@ pub fn items_list(items: &[Item], roots: &[Folder], keyword: &str) -> Vec<Entry>
     let index = search::folder_index(roots);
     let q = Query::parse(keyword);
     let qlen = keyword.chars().count();
-    live.filter(|i| q.matches(&search::search_text(i, &index, qlen))).map(make).collect()
+    live.filter(|i| q.matches(&search::search_text(i, &index, qlen)))
+        .map(make)
+        .collect()
 }
 
 /// Moves a highlight by `delta`, staying inside `len` rows.
@@ -222,14 +260,26 @@ mod tests {
         let nodes = folder_nodes(&tree());
         let l = nodes_list(&nodes, &["D".into()], "", RECENT_FOLDERS_MIN);
         let names: Vec<_> = l.iter().map(|e| (e.name.as_str(), e.depth)).collect();
-        assert_eq!(names, [("Alpha", 0), ("Beta", 1), ("Gamma", 2), ("Delta", 0)], "few folders: no recents");
+        assert_eq!(
+            names,
+            [("Alpha", 0), ("Beta", 1), ("Gamma", 2), ("Delta", 0)],
+            "few folders: no recents"
+        );
         assert_eq!(l[2].detail.as_deref(), Some("Beta"));
         assert_eq!(l[0].detail, None);
     }
 
     #[test]
     fn recents_come_first_for_big_libraries_and_repeat() {
-        let nodes: Vec<Node> = (0..16).map(|n| Node { id: n.to_string(), name: format!("f{n}"), depth: 0, parent: None, color: None }).collect();
+        let nodes: Vec<Node> = (0..16)
+            .map(|n| Node {
+                id: n.to_string(),
+                name: format!("f{n}"),
+                depth: 0,
+                parent: None,
+                color: None,
+            })
+            .collect();
         let hist: Vec<String> = ["5", "gone", "9"].iter().map(|s| s.to_string()).collect();
         let l = nodes_list(&nodes, &hist, "", RECENT_FOLDERS_MIN);
         assert_eq!(l.len(), 18);
@@ -248,19 +298,37 @@ mod tests {
 
     #[test]
     fn history_is_capped_at_ten() {
-        let nodes: Vec<Node> = (0..30).map(|n| Node { id: n.to_string(), name: format!("f{n}"), depth: 0, parent: None, color: None }).collect();
+        let nodes: Vec<Node> = (0..30)
+            .map(|n| Node {
+                id: n.to_string(),
+                name: format!("f{n}"),
+                depth: 0,
+                parent: None,
+                color: None,
+            })
+            .collect();
         let hist: Vec<String> = (0..20).map(|n| n.to_string()).collect();
         let l = nodes_list(&nodes, &hist, "", RECENT_FOLDERS_MIN);
         assert_eq!(l.iter().filter(|e| e.recent).count(), 10);
     }
 
     fn group(name: &str, tags: &[&str]) -> TagGroup {
-        TagGroup { id: name.into(), name: name.into(), tags: tags.iter().map(|s| s.to_string()).collect(), color: None, description: None, extra: Default::default() }
+        TagGroup {
+            id: name.into(),
+            name: name.into(),
+            tags: tags.iter().map(|s| s.to_string()).collect(),
+            color: None,
+            description: None,
+            extra: Default::default(),
+        }
     }
 
     #[test]
     fn tags_order_by_group_then_plain_string_order() {
-        let tags: Vec<String> = ["b", "Z", "a", "m", "c"].iter().map(|s| s.to_string()).collect();
+        let tags: Vec<String> = ["b", "Z", "a", "m", "c"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         let groups = [group("G1", &["m", "a"]), group("G2", &["c", "a"])];
         let l = tags_list(&tags, &groups, "");
         let order: Vec<_> = l.iter().map(|e| e.name.as_str()).collect();
@@ -277,13 +345,23 @@ mod tests {
         let item = |id: &str, name: &str, del: bool| -> Item {
             serde_json::from_value(serde_json::json!({"id": id, "name": name, "ext": "png", "tags": ["cat"], "folders": [], "isDeleted": del})).unwrap()
         };
-        let items = [item("1", "sunset", false), item("2", "sunrise", true), item("3", "mountain", false)];
+        let items = [
+            item("1", "sunset", false),
+            item("2", "sunrise", true),
+            item("3", "mountain", false),
+        ];
         assert_eq!(items_list(&items, &[], "").len(), 2);
         let l = items_list(&items, &[], "sun");
         assert_eq!(l.len(), 1);
-        assert_eq!((l[0].id.as_str(), l[0].detail.as_deref()), ("1", Some("png")));
+        assert_eq!(
+            (l[0].id.as_str(), l[0].detail.as_deref()),
+            ("1", Some("png"))
+        );
         assert_eq!(items_list(&items, &[], "cat").len(), 2);
-        assert!(items_list(&items, &[], "sunet").is_empty(), "no typo tolerance");
+        assert!(
+            items_list(&items, &[], "sunet").is_empty(),
+            "no typo tolerance"
+        );
     }
 
     #[test]

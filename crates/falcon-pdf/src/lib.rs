@@ -48,7 +48,12 @@ impl Bitmap {
     /// The pixel at (x, y), as `[r, g, b, a]`.
     pub fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
         let i = (y * self.width + x) * 4;
-        [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2], self.rgba[i + 3]]
+        [
+            self.rgba[i],
+            self.rgba[i + 1],
+            self.rgba[i + 2],
+            self.rgba[i + 3],
+        ]
     }
 }
 
@@ -83,12 +88,17 @@ pub struct SearchOptions {
 /// in `text` stands as whole words: no letter, digit or underscore touches
 /// either end.
 pub fn is_whole_word(text: &[u16], start: usize, len: usize) -> bool {
-    let wordy = |i: usize| text.get(i).and_then(|&u| char::from_u32(u32::from(u))).is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let wordy = |i: usize| {
+        text.get(i)
+            .and_then(|&u| char::from_u32(u32::from(u)))
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+    };
     let end = start + len;
     if len == 0 || end > text.len() {
         return false;
     }
-    !(start > 0 && wordy(start - 1) && wordy(start)) && !(end < text.len() && wordy(end) && wordy(end - 1))
+    !(start > 0 && wordy(start - 1) && wordy(start))
+        && !(end < text.len() && wordy(end) && wordy(end - 1))
 }
 
 /// The text under a drag selection and the rectangles to highlight.
@@ -113,7 +123,10 @@ pub struct OutlineEntry {
 pub enum LinkTarget {
     /// A page of this document (0-based), and the display point on it to
     /// show, when the link names one.
-    Page { page: usize, point: Option<(f64, f64)> },
+    Page {
+        page: usize,
+        point: Option<(f64, f64)>,
+    },
     /// A web address or other URL.
     Url(String),
 }
@@ -197,10 +210,20 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// The pixel size a page of `size` display points renders to at `scale`
 /// pixels per point, shrunk so neither side exceeds `max_px`; never 0.
 pub fn render_size(size: (f64, f64), scale: f64, max_px: usize) -> (usize, usize) {
-    let (w, h) = (size.0.max(0.0) * scale.max(0.0), size.1.max(0.0) * scale.max(0.0));
+    let (w, h) = (
+        size.0.max(0.0) * scale.max(0.0),
+        size.1.max(0.0) * scale.max(0.0),
+    );
     let longest = w.max(h);
-    let shrink = if longest > max_px as f64 && longest > 0.0 { max_px as f64 / longest } else { 1.0 };
-    (((w * shrink).round() as usize).max(1), ((h * shrink).round() as usize).max(1))
+    let shrink = if longest > max_px as f64 && longest > 0.0 {
+        max_px as f64 / longest
+    } else {
+        1.0
+    };
+    (
+        ((w * shrink).round() as usize).max(1),
+        ((h * shrink).round() as usize).max(1),
+    )
 }
 
 #[cfg(test)]
@@ -233,7 +256,11 @@ mod tests {
 
     #[test]
     fn pixels_read_back() {
-        let b = Bitmap { width: 2, height: 1, rgba: vec![1, 2, 3, 4, 5, 6, 7, 8] };
+        let b = Bitmap {
+            width: 2,
+            height: 1,
+            rgba: vec![1, 2, 3, 4, 5, 6, 7, 8],
+        };
         assert_eq!(b.pixel(1, 0), [5, 6, 7, 8]);
     }
 }

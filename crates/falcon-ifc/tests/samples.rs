@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {
@@ -21,7 +23,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn sample_files() {
-    let Some(dir) = std::env::var_os("FALCON_IFC_SAMPLES") else { return };
+    let Some(dir) = std::env::var_os("FALCON_IFC_SAMPLES") else {
+        return;
+    };
     if !falcon_ifc::available() {
         return;
     }
@@ -42,10 +46,20 @@ fn sample_files() {
                     *without.entry(p.type_name.as_str()).or_default() += 1;
                 }
                 if std::env::var_os("FALCON_IFC_IDS").is_some() {
-                    let ids: Vec<String> = s.products.iter().filter(|p| p.geometries == 0).take(40).map(|p| format!("{}#{}", p.type_name, p.id)).collect();
+                    let ids: Vec<String> = s
+                        .products
+                        .iter()
+                        .filter(|p| p.geometries == 0)
+                        .take(40)
+                        .map(|p| format!("{}#{}", p.type_name, p.id))
+                        .collect();
                     println!("{ids:?}");
                 }
-                println!("{name}\t{}\t{with}\t{}\t{ms}ms\t{without:?}", s.products.len(), s.triangle_count());
+                println!(
+                    "{name}\t{}\t{with}\t{}\t{ms}ms\t{without:?}",
+                    s.products.len(),
+                    s.triangle_count()
+                );
             }
             Err(e) => println!("{name}\tERROR {e}\t{ms}ms"),
         }

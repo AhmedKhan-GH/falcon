@@ -160,7 +160,9 @@ impl FolderEmoji {
     /// Makes `root` the library the other calls are about.
     pub fn set_library(&mut self, root: Option<&std::path::Path>) {
         match root {
-            Some(root) if self.scope.as_str() != root.to_string_lossy() => self.scope = root.to_string_lossy().into_owned(),
+            Some(root) if self.scope.as_str() != root.to_string_lossy() => {
+                self.scope = root.to_string_lossy().into_owned()
+            }
             None => self.scope.clear(),
             _ => {}
         }
@@ -276,13 +278,16 @@ mod tests {
     fn saved_state_without_the_field_loads_and_keeps_it_when_present() {
         let saved: crate::app::Saved = serde_json::from_str("{}").unwrap();
         assert!(!saved.folder_emoji.any());
-        let saved: crate::app::Saved = serde_json::from_str(r#"{"folder_emoji":{"\nF1":"🔥"}}"#).unwrap();
+        let saved: crate::app::Saved =
+            serde_json::from_str(r#"{"folder_emoji":{"\nF1":"🔥"}}"#).unwrap();
         assert_eq!(saved.folder_emoji.get("F1"), Some('🔥'));
     }
 
     #[test]
     fn unknown_values_are_ignored() {
-        let m: FolderEmoji = serde_json::from_str(r#"{"\na":"x","\nb":"","\nc":"🔥🔥","\nd":"🫠","\ne":"🔥"}"#).unwrap();
+        let m: FolderEmoji =
+            serde_json::from_str(r#"{"\na":"x","\nb":"","\nc":"🔥🔥","\nd":"🫠","\ne":"🔥"}"#)
+                .unwrap();
         assert_eq!(m.get("a"), None);
         assert_eq!(m.get("b"), None);
         assert_eq!(m.get("c"), None);

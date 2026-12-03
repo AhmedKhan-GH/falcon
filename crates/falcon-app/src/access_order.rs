@@ -40,7 +40,20 @@ impl egui::Plugin for AccessOrder {
         // `end_pass` has already moved this frame's widgets to `prev_pass`.
         let places: HashMap<NodeId, Placement> = ctx.viewport(|v| {
             let widgets = &v.prev_pass.widgets;
-            widgets.layer_ids().flat_map(|layer| widgets.get_layer(layer).map(move |w| (w.id.accesskit_id(), Placement { order: layer.order, rect: w.rect }))).collect()
+            widgets
+                .layer_ids()
+                .flat_map(|layer| {
+                    widgets.get_layer(layer).map(move |w| {
+                        (
+                            w.id.accesskit_id(),
+                            Placement {
+                                order: layer.order,
+                                rect: w.rect,
+                            },
+                        )
+                    })
+                })
+                .collect()
         });
         stack_nodes(&mut update.nodes, root, &places);
     }
@@ -48,8 +61,16 @@ impl egui::Plugin for AccessOrder {
 
 /// Sorts children so the topmost branch comes last, and gives menus and
 /// dialogs their bounds.
-pub(crate) fn stack_nodes(nodes: &mut [(NodeId, Node)], root: NodeId, places: &HashMap<NodeId, Placement>) {
-    let index: HashMap<NodeId, usize> = nodes.iter().enumerate().map(|(i, (id, _))| (*id, i)).collect();
+pub(crate) fn stack_nodes(
+    nodes: &mut [(NodeId, Node)],
+    root: NodeId,
+    places: &HashMap<NodeId, Placement>,
+) {
+    let index: HashMap<NodeId, usize> = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, (id, _))| (*id, i))
+        .collect();
     let mut highest: HashMap<NodeId, Order> = HashMap::new();
     // Depth first from the root, parents before children; the reverse visits
     // every child before its parent, whatever the depth.
@@ -67,14 +88,22 @@ pub(crate) fn stack_nodes(nodes: &mut [(NodeId, Node)], root: NodeId, places: &H
         let node = &mut nodes[i].1;
         let mut kids = node.children().to_vec();
         kids.sort_by_key(|k| highest.get(k).copied().unwrap_or(Order::Background));
-        let top = kids.last().and_then(|k| highest.get(k).copied()).unwrap_or(Order::Background);
+        let top = kids
+            .last()
+            .and_then(|k| highest.get(k).copied())
+            .unwrap_or(Order::Background);
         highest.insert(*id, own.max(top));
         node.set_children(kids);
         if matches!(node.role(), Role::Menu | Role::Dialog)
             && node.bounds().is_none()
             && let Some(p) = places.get(id).filter(|p| p.rect.is_positive())
         {
-            node.set_bounds(accesskit::Rect { x0: p.rect.min.x.into(), y0: p.rect.min.y.into(), x1: p.rect.max.x.into(), y1: p.rect.max.y.into() });
+            node.set_bounds(accesskit::Rect {
+                x0: p.rect.min.x.into(),
+                y0: p.rect.min.y.into(),
+                x1: p.rect.max.x.into(),
+                y1: p.rect.max.y.into(),
+            });
         }
     }
 }
@@ -89,7 +118,10 @@ mod tests {
     }
 
     fn place(order: Order) -> Placement {
-        Placement { order, rect: Rect::from_min_size(pos2(1.0, 2.0), vec2(30.0, 40.0)) }
+        Placement {
+            order,
+            rect: Rect::from_min_size(pos2(1.0, 2.0), vec2(30.0, 40.0)),
+        }
     }
 
     fn node(role: Role, kids: &[u64]) -> Node {
@@ -99,7 +131,15 @@ mod tests {
     }
 
     fn kids(nodes: &[(NodeId, Node)], parent: u64) -> Vec<u64> {
-        nodes.iter().find(|(i, _)| *i == id(parent)).unwrap().1.children().iter().map(|k| k.0).collect()
+        nodes
+            .iter()
+            .find(|(i, _)| *i == id(parent))
+            .unwrap()
+            .1
+            .children()
+            .iter()
+            .map(|k| k.0)
+            .collect()
     }
 
     #[test]
@@ -122,15 +162,27 @@ mod tests {
 
     #[test]
     fn a_tree_with_nothing_on_top_keeps_its_order() {
-        let mut nodes = vec![(id(0), node(Role::Window, &[2, 1])), (id(1), node(Role::Button, &[])), (id(2), node(Role::Button, &[]))];
+        let mut nodes = vec![
+            (id(0), node(Role::Window, &[2, 1])),
+            (id(1), node(Role::Button, &[])),
+            (id(2), node(Role::Button, &[])),
+        ];
         stack_nodes(&mut nodes, id(0), &HashMap::new());
         assert_eq!(kids(&nodes, 0), [2, 1]);
     }
 
     #[test]
     fn higher_layers_sort_above_lower_ones() {
-        let mut nodes = vec![(id(0), node(Role::Window, &[1, 2, 3])), (id(1), node(Role::Tooltip, &[])), (id(2), node(Role::Menu, &[])), (id(3), node(Role::Button, &[]))];
-        let places = HashMap::from([(id(1), place(Order::Tooltip)), (id(2), place(Order::Foreground))]);
+        let mut nodes = vec![
+            (id(0), node(Role::Window, &[1, 2, 3])),
+            (id(1), node(Role::Tooltip, &[])),
+            (id(2), node(Role::Menu, &[])),
+            (id(3), node(Role::Button, &[])),
+        ];
+        let places = HashMap::from([
+            (id(1), place(Order::Tooltip)),
+            (id(2), place(Order::Foreground)),
+        ]);
         stack_nodes(&mut nodes, id(0), &places);
         assert_eq!(kids(&nodes, 0), [3, 2, 1]);
     }
@@ -138,9 +190,23 @@ mod tests {
     #[test]
     fn menus_get_their_bounds_and_keep_ones_they_have() {
         let mut preset = node(Role::Dialog, &[]);
-        preset.set_bounds(accesskit::Rect { x0: 7.0, y0: 7.0, x1: 8.0, y1: 8.0 });
-        let mut nodes = vec![(id(0), node(Role::Window, &[1, 2, 3])), (id(1), node(Role::Menu, &[])), (id(2), preset), (id(3), node(Role::GenericContainer, &[]))];
-        let places = HashMap::from([(id(1), place(Order::Foreground)), (id(2), place(Order::Foreground)), (id(3), place(Order::Foreground))]);
+        preset.set_bounds(accesskit::Rect {
+            x0: 7.0,
+            y0: 7.0,
+            x1: 8.0,
+            y1: 8.0,
+        });
+        let mut nodes = vec![
+            (id(0), node(Role::Window, &[1, 2, 3])),
+            (id(1), node(Role::Menu, &[])),
+            (id(2), preset),
+            (id(3), node(Role::GenericContainer, &[])),
+        ];
+        let places = HashMap::from([
+            (id(1), place(Order::Foreground)),
+            (id(2), place(Order::Foreground)),
+            (id(3), place(Order::Foreground)),
+        ]);
         stack_nodes(&mut nodes, id(0), &places);
         let bounds = |n: usize| nodes[n].1.bounds().map(|b| (b.x0, b.y0, b.x1, b.y1));
         assert_eq!(bounds(1), Some((1.0, 2.0, 31.0, 42.0)));

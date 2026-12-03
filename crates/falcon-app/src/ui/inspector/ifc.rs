@@ -17,7 +17,10 @@ impl App {
             return;
         }
         let key = format!("{}:{}", item.id, item.size);
-        let facts = self.model3d.ifc.get(ui.ctx(), &key, item.original_path(lib.root()));
+        let facts = self
+            .model3d
+            .ifc
+            .get(ui.ctx(), &key, item.original_path(lib.root()));
         for (label, value) in fact_rows(facts) {
             prop(ui, tr(label), &value);
         }

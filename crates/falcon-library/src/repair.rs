@@ -64,7 +64,10 @@ pub fn scan(root: &Path, items: &[Item]) -> InvalidScan {
         dirs.sort();
         for dir in dirs {
             out.scanned += 1;
-            let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let id = name.trim_end_matches(".info");
             if !known.contains(id) && !dir.join("metadata.json").exists() {
                 out.orphans.push(dir);
@@ -96,9 +99,18 @@ impl Library {
     /// Applies `scan`: moves its broken items to the Trash (one undoable
     /// step when a transaction is open), forgets items whose folder has
     /// gone, and hands each orphaned folder still there to `discard`.
-    pub fn clear_invalid(&mut self, scan: &InvalidScan, mut discard: impl FnMut(&Path) -> std::io::Result<()>) -> Result<Cleared> {
+    pub fn clear_invalid(
+        &mut self,
+        scan: &InvalidScan,
+        mut discard: impl FnMut(&Path) -> std::io::Result<()>,
+    ) -> Result<Cleared> {
         let mut out = Cleared::default();
-        let broken: Vec<String> = scan.broken.iter().filter(|id| self.item(id).is_some_and(|i| !i.is_deleted)).cloned().collect();
+        let broken: Vec<String> = scan
+            .broken
+            .iter()
+            .filter(|id| self.item(id).is_some_and(|i| !i.is_deleted))
+            .cloned()
+            .collect();
         if !broken.is_empty() {
             self.set_trashed(&broken, true)?;
             out.trashed = broken.len();
@@ -112,7 +124,10 @@ impl Library {
             }
         }
         for dir in &scan.orphans {
-            if !dir.is_dir() || dir.join("metadata.json").exists() || !dir.starts_with(self.root().join("images")) {
+            if !dir.is_dir()
+                || dir.join("metadata.json").exists()
+                || !dir.starts_with(self.root().join("images"))
+            {
                 continue;
             }
             match discard(dir) {
@@ -166,7 +181,8 @@ mod tests {
         let b = lib.item(&ids[1]).unwrap().clone();
         fs::remove_dir_all(b.info_dir(lib.root())).unwrap();
         // A missing original already in the Trash is left alone.
-        lib.set_trashed(std::slice::from_ref(&ids[2]), true).unwrap();
+        lib.set_trashed(std::slice::from_ref(&ids[2]), true)
+            .unwrap();
         let c = lib.item(&ids[2]).unwrap().clone();
         fs::remove_file(c.original_path(lib.root())).unwrap();
 
@@ -185,7 +201,15 @@ mod tests {
             })
             .unwrap();
         let tx = lib.end_transaction().unwrap();
-        assert_eq!(done, Cleared { trashed: 1, removed: 1, forgotten: 1, failed: vec![] });
+        assert_eq!(
+            done,
+            Cleared {
+                trashed: 1,
+                removed: 1,
+                forgotten: 1,
+                failed: vec![]
+            }
+        );
         assert_eq!(discarded, [images.join("ORPHAN.info")]);
         assert!(lib.item(&ids[0]).unwrap().is_deleted);
         assert!(lib.item(&ids[1]).is_none());
@@ -236,7 +260,9 @@ mod tests {
         let orphan = lib.root().join("images/ORPHAN.info");
         fs::create_dir_all(&orphan).unwrap();
         let s = scan(lib.root(), lib.items());
-        let done = lib.clear_invalid(&s, |_| Err(std::io::Error::other("no Trash"))).unwrap();
+        let done = lib
+            .clear_invalid(&s, |_| Err(std::io::Error::other("no Trash")))
+            .unwrap();
         assert_eq!(done.removed, 0);
         assert_eq!(done.failed.len(), 1);
         assert!(orphan.exists());

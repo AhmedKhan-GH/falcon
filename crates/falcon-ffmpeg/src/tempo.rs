@@ -56,18 +56,28 @@ impl Tempo {
         if frame.is_null() || graph.is_null() {
             return Err(Error("could not allocate the tempo filter".into()));
         }
-        let source = format!("sample_rate={OUT_RATE}:sample_fmt=flt:channel_layout=stereo:time_base=1/{OUT_RATE}");
+        let source = format!(
+            "sample_rate={OUT_RATE}:sample_fmt=flt:channel_layout=stereo:time_base=1/{OUT_RATE}"
+        );
         tempo.src = tempo.filter("abuffer", "in", Some(&source))?;
         tempo.sink = tempo.filter("abuffersink", "out", None)?;
         let mut last = tempo.src;
         for (i, speed) in sync::tempo_chain(rate).into_iter().enumerate() {
-            let next = tempo.filter("atempo", &format!("tempo{i}"), Some(&format!("tempo={speed}")))?;
+            let next = tempo.filter(
+                "atempo",
+                &format!("tempo{i}"),
+                Some(&format!("tempo={speed}")),
+            )?;
             tempo.link(last, next)?;
             last = next;
         }
         tempo.link(last, tempo.sink)?;
         // SAFETY: owned; every filter in it is linked; a null log context is allowed.
-        check(api, unsafe { (api.avfilter_graph_config)(tempo.graph, ptr::null_mut()) }, "set up the tempo filter")?;
+        check(
+            api,
+            unsafe { (api.avfilter_graph_config)(tempo.graph, ptr::null_mut()) },
+            "set up the tempo filter",
+        )?;
         Ok(tempo)
     }
 
@@ -78,12 +88,24 @@ impl Tempo {
         // SAFETY: a NUL-terminated name; FFmpeg returns a static filter or null.
         let filter = unsafe { (self.api.avfilter_get_by_name)(kind.as_ptr()) };
         if filter.is_null() {
-            return Err(Error(format!("this FFmpeg has no {} filter", kind.to_string_lossy())));
+            return Err(Error(format!(
+                "this FFmpeg has no {} filter",
+                kind.to_string_lossy()
+            )));
         }
         let mut ctx = ptr::null_mut();
         // SAFETY: `ctx` is an out-pointer, the strings live through the call
         // and FFmpeg copies them; the graph is owned and takes the filter.
-        let r = unsafe { (self.api.avfilter_graph_create_filter)(&mut ctx, filter, name.as_ptr(), args.as_ref().map_or(ptr::null(), |a| a.as_ptr()), ptr::null_mut(), self.graph) };
+        let r = unsafe {
+            (self.api.avfilter_graph_create_filter)(
+                &mut ctx,
+                filter,
+                name.as_ptr(),
+                args.as_ref().map_or(ptr::null(), |a| a.as_ptr()),
+                ptr::null_mut(),
+                self.graph,
+            )
+        };
         check(self.api, r, "add a tempo filter")?;
         Ok(ctx)
     }
@@ -91,7 +113,11 @@ impl Tempo {
     fn link(&self, from: *mut AVFilterContext, to: *mut AVFilterContext) -> Result<()> {
         const FIRST_PAD: c_uint = 0;
         // SAFETY: both filters belong to the owned graph, each with one pad on that side.
-        check(self.api, unsafe { (self.api.avfilter_link)(from, FIRST_PAD, to, FIRST_PAD) }, "link the tempo filter")?;
+        check(
+            self.api,
+            unsafe { (self.api.avfilter_link)(from, FIRST_PAD, to, FIRST_PAD) },
+            "link the tempo filter",
+        )?;
         Ok(())
     }
 
@@ -125,7 +151,11 @@ impl Tempo {
                 (api.av_frame_unref)(self.frame);
                 r
             } else {
-                ptr::copy_nonoverlapping(samples.as_ptr(), f.data[0].cast::<f32>(), frames * OUT_CHANNELS);
+                ptr::copy_nonoverlapping(
+                    samples.as_ptr(),
+                    f.data[0].cast::<f32>(),
+                    frames * OUT_CHANNELS,
+                );
                 let r = (api.av_buffersrc_add_frame)(self.src, self.frame);
                 (api.av_frame_unref)(self.frame);
                 r
@@ -139,7 +169,11 @@ impl Tempo {
     /// Says no more sound is coming, so [`Tempo::pull`] gives what is left.
     pub fn finish(&mut self) -> Result<()> {
         // SAFETY: owned; a null frame is how the source is told of the end.
-        check(self.api, unsafe { (self.api.av_buffersrc_add_frame)(self.src, ptr::null_mut()) }, "finish the tempo filter")?;
+        check(
+            self.api,
+            unsafe { (self.api.av_buffersrc_add_frame)(self.src, ptr::null_mut()) },
+            "finish the tempo filter",
+        )?;
         Ok(())
     }
 
@@ -151,7 +185,11 @@ impl Tempo {
             // SAFETY: both owned; the sink fills the empty frame or leaves it empty.
             let r = unsafe { (self.api.av_buffersink_get_frame)(self.sink, self.frame) };
             if r < 0 {
-                debug_assert!(r == AVERROR_EAGAIN || r == AVERROR_EOF, "{}", ffi::error_text(self.api, r));
+                debug_assert!(
+                    r == AVERROR_EAGAIN || r == AVERROR_EOF,
+                    "{}",
+                    ffi::error_text(self.api, r)
+                );
                 return first;
             }
             // SAFETY: owned, and just filled by the sink.
@@ -161,7 +199,9 @@ impl Tempo {
                 let time = self.timeline.next();
                 // SAFETY: one interleaved plane of `frames` stereo floats,
                 // the format the graph was set up with and just checked.
-                let got = unsafe { std::slice::from_raw_parts(f.data[0].cast::<f32>(), frames * OUT_CHANNELS) };
+                let got = unsafe {
+                    std::slice::from_raw_parts(f.data[0].cast::<f32>(), frames * OUT_CHANNELS)
+                };
                 out.extend_from_slice(got);
                 self.timeline.output(frames);
                 first = first.or(time);
@@ -198,7 +238,11 @@ pub struct Stretch {
 
 impl Stretch {
     pub fn new(api: &'static Api) -> Stretch {
-        Stretch { api, tempo: None, refused: None }
+        Stretch {
+            api,
+            tempo: None,
+            refused: None,
+        }
     }
 
     /// The graph to send sound at `rate` through, if it needs one.

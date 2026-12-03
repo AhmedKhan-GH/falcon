@@ -18,7 +18,10 @@ const NAME_CHARS: usize = 128;
 
 /// The lines of `text` with surrounding space removed and blanks dropped.
 fn lines(text: &str) -> Vec<&str> {
-    text.lines().map(str::trim).filter(|l| !l.is_empty()).collect()
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 
 /// Whether a line is an address Import Links takes: `http://` or
@@ -26,9 +29,16 @@ fn lines(text: &str) -> Vec<&str> {
 /// `.`, `?` or `#`, one more character, and no whitespace after.
 pub fn is_link(line: &str) -> bool {
     let lower = line.to_ascii_lowercase();
-    let Some(rest) = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://")) else { return false };
+    let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    else {
+        return false;
+    };
     let mut chars = rest.chars();
-    let (Some(first), Some(_)) = (chars.next(), chars.next()) else { return false };
+    let (Some(first), Some(_)) = (chars.next(), chars.next()) else {
+        return false;
+    };
     !line.chars().any(char::is_whitespace) && !"/$.?#".contains(first)
 }
 
@@ -36,12 +46,20 @@ pub fn is_link(line: &str) -> bool {
 /// line is not an address (or there is none), every such line.
 pub fn parse(text: &str) -> Result<Vec<String>, Vec<String>> {
     let all = lines(text);
-    let bad: Vec<String> = all.iter().filter(|l| !is_link(l)).map(|l| l.to_string()).collect();
+    let bad: Vec<String> = all
+        .iter()
+        .filter(|l| !is_link(l))
+        .map(|l| l.to_string())
+        .collect();
     if all.is_empty() || !bad.is_empty() {
         return Err(bad);
     }
     let mut seen = std::collections::HashSet::new();
-    Ok(all.into_iter().filter(|l| seen.insert(*l)).map(String::from).collect())
+    Ok(all
+        .into_iter()
+        .filter(|l| seen.insert(*l))
+        .map(String::from)
+        .collect())
 }
 
 /// What the dialog starts with: the clipboard's valid lines when the
@@ -50,7 +68,11 @@ pub fn prefill(clipboard: &str) -> String {
     if !clipboard.starts_with("http") {
         return String::new();
     }
-    lines(clipboard).into_iter().filter(|l| is_link(l)).collect::<Vec<_>>().join("\n")
+    lines(clipboard)
+        .into_iter()
+        .filter(|l| is_link(l))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The text of a `.url` file for `address`.
@@ -121,11 +143,22 @@ pub fn host_of(address: &str) -> String {
 /// most 128 characters; the host when nothing is left.
 pub fn file_name(title: Option<&str>, address: &str) -> String {
     let clean = |s: &str| -> String {
-        let s: String = s.chars().filter(|c| !c.is_control() && !"/\\:".contains(*c)).take(NAME_CHARS).collect();
+        let s: String = s
+            .chars()
+            .filter(|c| !c.is_control() && !"/\\:".contains(*c))
+            .take(NAME_CHARS)
+            .collect();
         s.trim().trim_start_matches('.').trim().to_string()
     };
-    let name = title.map(clean).filter(|n| !n.is_empty()).unwrap_or_else(|| clean(&host_of(address)));
-    if name.is_empty() { "link".into() } else { falcon_library::disk_name::on_disk(&name).into_owned() }
+    let name = title
+        .map(clean)
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| clean(&host_of(address)));
+    if name.is_empty() {
+        "link".into()
+    } else {
+        falcon_library::disk_name::on_disk(&name).into_owned()
+    }
 }
 
 /// The extension for an image content type (parameters ignored); `None`
@@ -152,7 +185,12 @@ pub fn image_ext(content_type: &str) -> Option<&'static str> {
 fn image_stem(address: &str) -> String {
     let rest = address.split_once("://").map_or(address, |(_, r)| r);
     let path = rest.split(['?', '#']).next().unwrap_or("");
-    let last = path.split_once('/').map_or("", |(_, p)| p).rsplit('/').next().unwrap_or("");
+    let last = path
+        .split_once('/')
+        .map_or("", |(_, p)| p)
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
     let stem = last.rsplit_once('.').map_or(last, |(s, _)| s);
     file_name(Some(&crate::urls::percent_decode(stem)), address)
 }
@@ -170,7 +208,12 @@ pub struct Resolved {
 static NAMING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Writes `bytes` to a path in `dir` for `stem.ext` that did not exist.
-fn write_free(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<std::path::PathBuf> {
+fn write_free(
+    dir: &Path,
+    stem: &str,
+    ext: &str,
+    bytes: &[u8],
+) -> std::io::Result<std::path::PathBuf> {
     let _guard = NAMING.lock().unwrap_or_else(|p| p.into_inner());
     let path = crate::capture::free_path(dir, stem, ext);
     std::fs::write(&path, bytes)?;
@@ -211,17 +254,31 @@ pub fn sniff(head: &[u8]) -> Option<&'static str> {
         return Some("tiff");
     }
     // "BM" alone is too weak: the DIB header size that follows must be one of the known ones.
-    if at(0, b"BM") && head.get(14..18).is_some_and(|b| matches!(u32::from_le_bytes([b[0], b[1], b[2], b[3]]), 12 | 40 | 52 | 56 | 64 | 108 | 124)) {
+    if at(0, b"BM")
+        && head.get(14..18).is_some_and(|b| {
+            matches!(
+                u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+                12 | 40 | 52 | 56 | 64 | 108 | 124
+            )
+        })
+    {
         return Some("bmp");
     }
-    if at(0, &[0, 0, 1, 0]) && head.get(4..6).is_some_and(|c| u16::from_le_bytes([c[0], c[1]]) > 0) && head.len() >= 22 {
+    if at(0, &[0, 0, 1, 0])
+        && head
+            .get(4..6)
+            .is_some_and(|c| u16::from_le_bytes([c[0], c[1]]) > 0)
+        && head.len() >= 22
+    {
         return Some("ico");
     }
     if at(4, b"ftyp") {
         let brand = head.get(8..12)?;
         return match brand {
             b"avif" | b"avis" => Some("avif"),
-            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"hevm" | b"hevs" => Some("heic"),
+            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"hevm" | b"hevs" => {
+                Some("heic")
+            }
             b"mif1" | b"msf1" => Some("heif"),
             _ => None,
         };
@@ -234,7 +291,11 @@ fn sniff_svg(head: &[u8]) -> bool {
     let mut rest = head.strip_prefix(b"\xef\xbb\xbf").unwrap_or(head);
     loop {
         rest = rest.trim_ascii_start();
-        let skip = |rest: &[u8], close: &[u8]| rest.windows(close.len()).position(|w| w == close).map(|i| i + close.len());
+        let skip = |rest: &[u8], close: &[u8]| {
+            rest.windows(close.len())
+                .position(|w| w == close)
+                .map(|i| i + close.len())
+        };
         let n = if rest.starts_with(b"<?") {
             skip(rest, b"?>")
         } else if rest.starts_with(b"<!--") {
@@ -249,7 +310,10 @@ fn sniff_svg(head: &[u8]) -> bool {
             None => return false,
         }
     }
-    rest.starts_with(b"<svg") && rest.get(4).is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'>' | b'/'))
+    rest.starts_with(b"<svg")
+        && rest
+            .get(4)
+            .is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'>' | b'/'))
 }
 
 /// Fetches `address` (once, with a 10 s limit) and writes the file to
@@ -263,24 +327,53 @@ fn sniff_svg(head: &[u8]) -> bool {
 pub fn resolve(address: &str, dir: &Path) -> std::io::Result<Resolved> {
     let mut title = None;
     if let Ok(mut resp) = agent().get(address).call() {
-        let ctype = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let ctype = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
         let typed = image_ext(&ctype);
         let mut reader = resp.body_mut().as_reader();
         // The head decides what the body is; a read error leaves what arrived.
         let mut bytes = Vec::new();
-        let head_ok = reader.by_ref().take(PAGE_BYTES).read_to_end(&mut bytes).is_ok();
+        let head_ok = reader
+            .by_ref()
+            .take(PAGE_BYTES)
+            .read_to_end(&mut bytes)
+            .is_ok();
         let ext = sniff(&bytes).or(typed);
         if let Some(ext) = ext {
-            if head_ok && reader.take(IMAGE_BYTES + 1 - bytes.len() as u64).read_to_end(&mut bytes).is_ok() && !bytes.is_empty() && bytes.len() as u64 <= IMAGE_BYTES {
+            if head_ok
+                && reader
+                    .take(IMAGE_BYTES + 1 - bytes.len() as u64)
+                    .read_to_end(&mut bytes)
+                    .is_ok()
+                && !bytes.is_empty()
+                && bytes.len() as u64 <= IMAGE_BYTES
+            {
                 let path = write_free(dir, &image_stem(address), ext, &bytes)?;
-                return Ok(Resolved { address: address.into(), path });
+                return Ok(Resolved {
+                    address: address.into(),
+                    path,
+                });
             }
-        } else if typed.is_none() && (ctype.is_empty() || ctype.to_ascii_lowercase().contains("html")) {
+        } else if typed.is_none()
+            && (ctype.is_empty() || ctype.to_ascii_lowercase().contains("html"))
+        {
             title = title_of(&String::from_utf8_lossy(&bytes));
         }
     }
-    let path = write_free(dir, &file_name(title.as_deref(), address), "url", shortcut(address).as_bytes())?;
-    Ok(Resolved { address: address.into(), path })
+    let path = write_free(
+        dir,
+        &file_name(title.as_deref(), address),
+        "url",
+        shortcut(address).as_bytes(),
+    )?;
+    Ok(Resolved {
+        address: address.into(),
+        path,
+    })
 }
 
 #[cfg(test)]
@@ -289,10 +382,27 @@ mod tests {
 
     #[test]
     fn links_need_a_scheme_and_a_host() {
-        for ok in ["http://a.b", "https://example.com/x?y=1#z", "HTTPS://Example.com", "http://localhost:8080"] {
+        for ok in [
+            "http://a.b",
+            "https://example.com/x?y=1#z",
+            "HTTPS://Example.com",
+            "http://localhost:8080",
+        ] {
             assert!(is_link(ok), "{ok}");
         }
-        for bad in ["", "example.com", "ftp://a.b", "https://", "http://x", "https:///a", "http://.a", "https://a b", "http://?q", "javascript:alert(1)", "https://#a"] {
+        for bad in [
+            "",
+            "example.com",
+            "ftp://a.b",
+            "https://",
+            "http://x",
+            "https:///a",
+            "http://.a",
+            "https://a b",
+            "http://?q",
+            "javascript:alert(1)",
+            "https://#a",
+        ] {
             assert!(!is_link(bad), "{bad}");
         }
     }
@@ -300,45 +410,79 @@ mod tests {
     #[test]
     fn parse_keeps_lines_in_order_and_drops_repeats() {
         let text = "  https://a.example/1 \n\n https://b.example\r\nhttps://a.example/1\n";
-        assert_eq!(parse(text), Ok(vec!["https://a.example/1".to_string(), "https://b.example".to_string()]));
+        assert_eq!(
+            parse(text),
+            Ok(vec![
+                "https://a.example/1".to_string(),
+                "https://b.example".to_string()
+            ])
+        );
     }
 
     #[test]
     fn parse_names_every_bad_line() {
-        assert_eq!(parse("https://ok.example\nnope\nhttp://\n"), Err(vec!["nope".to_string(), "http://".to_string()]));
+        assert_eq!(
+            parse("https://ok.example\nnope\nhttp://\n"),
+            Err(vec!["nope".to_string(), "http://".to_string()])
+        );
         assert_eq!(parse(" \n\t\n"), Err(Vec::new()), "nothing to import");
         assert_eq!(parse(""), Err(Vec::new()));
     }
 
     #[test]
     fn the_clipboard_fills_the_box_only_with_links() {
-        assert_eq!(prefill("https://a.example\n\nnot a link\nhttp://b.example "), "https://a.example\nhttp://b.example");
+        assert_eq!(
+            prefill("https://a.example\n\nnot a link\nhttp://b.example "),
+            "https://a.example\nhttp://b.example"
+        );
         assert_eq!(prefill("see https://a.example"), "");
-        assert_eq!(prefill(" https://a.example"), "", "Eagle tests the raw text");
+        assert_eq!(
+            prefill(" https://a.example"),
+            "",
+            "Eagle tests the raw text"
+        );
         assert_eq!(prefill("httpx nothing"), "");
     }
 
     #[test]
     fn shortcut_text_reads_back_as_the_address() {
         let text = shortcut("https://a.example/p?q=1");
-        assert_eq!(falcon_library::weblink::parse("url", text.as_bytes()).as_deref(), Some("https://a.example/p?q=1"));
+        assert_eq!(
+            falcon_library::weblink::parse("url", text.as_bytes()).as_deref(),
+            Some("https://a.example/p?q=1")
+        );
     }
 
     #[test]
     fn titles_are_found_and_decoded() {
-        assert_eq!(title_of("<html><head><TITLE lang=x>\n  Tom &amp; Jerry\n &#169; &#x41;</title>").as_deref(), Some("Tom & Jerry © A"));
+        assert_eq!(
+            title_of("<html><head><TITLE lang=x>\n  Tom &amp; Jerry\n &#169; &#x41;</title>")
+                .as_deref(),
+            Some("Tom & Jerry © A")
+        );
         assert_eq!(title_of("<title></title>"), None);
         assert_eq!(title_of("<p>none</p>"), None);
         assert_eq!(title_of("<title>cut off"), None);
-        assert_eq!(title_of("<title>a &bogus; b</title>").as_deref(), Some("a &bogus; b"));
+        assert_eq!(
+            title_of("<title>a &bogus; b</title>").as_deref(),
+            Some("a &bogus; b")
+        );
     }
 
     #[test]
     fn names_are_file_safe() {
         assert_eq!(file_name(Some("a/b\\c: d"), "https://h.example"), "abc d");
-        assert_eq!(file_name(Some("  "), "https://user@h.example:81/x"), "h.example");
+        assert_eq!(
+            file_name(Some("  "), "https://user@h.example:81/x"),
+            "h.example"
+        );
         assert_eq!(file_name(None, "https://h.example/x"), "h.example");
-        assert_eq!(file_name(Some(&"x".repeat(300)), "https://h.example").chars().count(), 128);
+        assert_eq!(
+            file_name(Some(&"x".repeat(300)), "https://h.example")
+                .chars()
+                .count(),
+            128
+        );
         assert_eq!(file_name(Some("..hidden"), "https://h.example"), "hidden");
     }
 
@@ -366,8 +510,16 @@ mod tests {
                 let n = s.read(&mut seen).unwrap_or(0);
                 let req = String::from_utf8_lossy(&seen[..n]).to_ascii_lowercase();
                 // Nothing that names the user or the program is sent.
-                assert!(!req.contains("user-agent") && !req.contains("cookie") && !req.contains("referer"), "{req}");
-                let _ = write!(s, "HTTP/1.1 200 OK\r\n{head}\r\nContent-Length: {declared}\r\nConnection: close\r\n\r\n");
+                assert!(
+                    !req.contains("user-agent")
+                        && !req.contains("cookie")
+                        && !req.contains("referer"),
+                    "{req}"
+                );
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\n{head}\r\nContent-Length: {declared}\r\nConnection: close\r\n\r\n"
+                );
                 let _ = s.write_all(body);
             }
         });
@@ -377,10 +529,16 @@ mod tests {
     #[test]
     fn a_page_becomes_a_bookmark_named_after_its_title() {
         let dir = tempfile::tempdir().unwrap();
-        let url = serve("Content-Type: text/html; charset=utf-8", b"<html><title>Hello page</title>");
+        let url = serve(
+            "Content-Type: text/html; charset=utf-8",
+            b"<html><title>Hello page</title>",
+        );
         let r = resolve(&url, dir.path()).unwrap();
         assert_eq!(r.path.file_name().unwrap(), "Hello page.url");
-        assert_eq!(falcon_library::weblink::read(&r.path).as_deref(), Some(url.as_str()));
+        assert_eq!(
+            falcon_library::weblink::read(&r.path).as_deref(),
+            Some(url.as_str())
+        );
     }
 
     #[test]
@@ -399,10 +557,17 @@ mod tests {
         let url = serve("Content-Type: text/html", b"<title>Saved / page</title>");
         let r = resolve(&url, dir.path()).unwrap();
         let mut lib = falcon_library::Library::create(dir.path().join("t.library")).unwrap();
-        let opts = ImportOptions { folders: Vec::new(), url: r.address.clone(), ..Default::default() };
+        let opts = ImportOptions {
+            folders: Vec::new(),
+            url: r.address.clone(),
+            ..Default::default()
+        };
         let id = lib.import_file(&r.path, &opts).unwrap();
         let item = lib.item(&id).unwrap();
-        assert_eq!((item.ext.as_str(), item.url.as_str(), item.name.as_str()), ("url", url.as_str(), "Saved  page"));
+        assert_eq!(
+            (item.ext.as_str(), item.url.as_str(), item.name.as_str()),
+            ("url", url.as_str(), "Saved  page")
+        );
         assert!(item.tags.is_empty());
     }
 
@@ -437,7 +602,12 @@ mod tests {
             (b"\xef\xbb\xbf <?xml version=\"1.0\"?>\n<!-- c -->\n<!DOCTYPE svg PUBLIC \"x\" \"y\">\n<svg\nwidth='1'>", "svg"),
         ];
         for (bytes, ext) in cases {
-            assert_eq!(sniff(bytes), Some(ext), "{}", String::from_utf8_lossy(bytes));
+            assert_eq!(
+                sniff(bytes),
+                Some(ext),
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
         }
     }
 
@@ -477,14 +647,21 @@ mod tests {
 
     #[test]
     fn an_octet_stream_image_gets_its_extension_from_the_bytes() {
-        let url = serve("Content-Type: application/octet-stream", b"GIF89a\x01\0\x01\0rest").replace("pic.png", "download.bin");
+        let url = serve(
+            "Content-Type: application/octet-stream",
+            b"GIF89a\x01\0\x01\0rest",
+        )
+        .replace("pic.png", "download.bin");
         let (_d, r) = resolved(&url);
         assert_eq!(r.path.file_name().unwrap(), "download.gif");
     }
 
     #[test]
     fn an_image_labelled_html_is_still_an_image() {
-        let (_d, r) = resolved(&serve("Content-Type: text/html", b"\xff\xd8\xff\xe0JFIFdata"));
+        let (_d, r) = resolved(&serve(
+            "Content-Type: text/html",
+            b"\xff\xd8\xff\xe0JFIFdata",
+        ));
         assert_eq!(r.path.file_name().unwrap(), "pic.jpg");
     }
 
@@ -496,13 +673,20 @@ mod tests {
 
     #[test]
     fn real_html_without_a_type_is_a_bookmark_with_its_title() {
-        let (_d, r) = resolved(&serve("X-Other: 1", b"<!doctype html><title>Plain page</title><svg></svg>"));
+        let (_d, r) = resolved(&serve(
+            "X-Other: 1",
+            b"<!doctype html><title>Plain page</title><svg></svg>",
+        ));
         assert_eq!(r.path.file_name().unwrap(), "Plain page.url");
     }
 
     #[test]
     fn an_empty_body_is_a_bookmark_named_after_the_host() {
-        for head in ["Content-Type: image/png", "Content-Type: text/html", "X-Other: 1"] {
+        for head in [
+            "Content-Type: image/png",
+            "Content-Type: text/html",
+            "X-Other: 1",
+        ] {
             let (_d, r) = resolved(&serve(head, b""));
             assert_eq!(r.path.file_name().unwrap(), "127.0.0.1.url", "{head}");
         }
@@ -512,7 +696,11 @@ mod tests {
     fn a_truncated_image_is_a_bookmark_and_a_truncated_page_keeps_its_title() {
         let (_d, r) = resolved(&serve_declaring("X-Other: 1", PNG, PNG.len() + 100));
         assert_eq!(r.path.extension().unwrap(), "url");
-        let (_d, r) = resolved(&serve_declaring("Content-Type: text/html", b"<title>Cut</title><p>", 5000));
+        let (_d, r) = resolved(&serve_declaring(
+            "Content-Type: text/html",
+            b"<title>Cut</title><p>",
+            5000,
+        ));
         assert_eq!(r.path.file_name().unwrap(), "Cut.url");
     }
 }

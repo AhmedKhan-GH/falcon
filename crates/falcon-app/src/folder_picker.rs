@@ -55,7 +55,11 @@ pub enum Row {
     Separator,
     /// A folder of the tree, at a depth; `kids` when it has visible
     /// children to expand.
-    Folder { id: String, depth: usize, kids: bool },
+    Folder {
+        id: String,
+        depth: usize,
+        kids: bool,
+    },
     /// Create a folder named as the search.
     Create,
 }
@@ -145,7 +149,11 @@ impl Variant {
     /// The form a command opens: ⇧⌘J and the Find menu's entry the dialog,
     /// F and Eagle's `organize.folder.add` the panel.
     pub fn for_command(cmd: Command) -> Variant {
-        if cmd == Command::AddToFolders { Variant::Dialog } else { Variant::Panel }
+        if cmd == Command::AddToFolders {
+            Variant::Dialog
+        } else {
+            Variant::Panel
+        }
     }
 }
 
@@ -185,13 +193,20 @@ impl Picker {
     /// tab, whose rows have no children, and ⌘ only matters with a search
     /// to keep. On the Create row ↵ creates.
     pub fn key_hints(&self) -> Vec<KeyHint> {
-        let on_create = matches!(self.highlight.and_then(|h| self.listed.get(h)), Some(Row::Create));
+        let on_create = matches!(
+            self.highlight.and_then(|h| self.listed.get(h)),
+            Some(Row::Create)
+        );
         let searching = !self.search.is_empty();
         let mut out = vec![KeyHint::Move];
         if !searching && self.tab != Tab::Recent {
             out.push(KeyHint::Fold);
         }
-        out.push(if on_create { KeyHint::Create } else { KeyHint::Tick });
+        out.push(if on_create {
+            KeyHint::Create
+        } else {
+            KeyHint::Tick
+        });
         if searching && !on_create {
             out.push(KeyHint::TickKeepSearch);
         }
@@ -201,7 +216,12 @@ impl Picker {
 
     /// A picker for `items`, which all share `existing`; top-level
     /// folders start expanded.
-    pub fn new(items: Vec<String>, current: Option<String>, existing: Vec<String>, roots: &[Folder]) -> Self {
+    pub fn new(
+        items: Vec<String>,
+        current: Option<String>,
+        existing: Vec<String>,
+        roots: &[Folder],
+    ) -> Self {
         Picker {
             items,
             current,
@@ -238,7 +258,11 @@ impl Picker {
 
     /// Opens or closes a folder of the tree; the highlight stays.
     pub fn set_expanded(&mut self, id: &str, open: bool) {
-        let changed = if open { self.expanded.insert(id.to_string()) } else { self.expanded.remove(id) };
+        let changed = if open {
+            self.expanded.insert(id.to_string())
+        } else {
+            self.expanded.remove(id)
+        };
         if changed {
             self.dirty = true;
             self.keep_highlight = true;
@@ -257,7 +281,11 @@ impl Picker {
         if std::mem::take(&mut self.keep_highlight) {
             self.highlight = self.highlight.filter(|i| *i < self.listed.len());
         } else {
-            self.highlight = if self.search.trim().is_empty() { None } else { self.listed.iter().position(Row::pickable) };
+            self.highlight = if self.search.trim().is_empty() {
+                None
+            } else {
+                self.listed.iter().position(Row::pickable)
+            };
         }
     }
 
@@ -271,8 +299,16 @@ impl Picker {
         for r in roots {
             r.walk(&mut |f| order.push(f.id.clone()));
         }
-        let add = order.iter().filter(|id| self.checked.contains(*id) && !self.existing.contains(id)).cloned().collect();
-        let mut remove: Vec<String> = order.iter().filter(|id| self.existing.contains(id) && !self.checked.contains(*id)).cloned().collect();
+        let add = order
+            .iter()
+            .filter(|id| self.checked.contains(*id) && !self.existing.contains(id))
+            .cloned()
+            .collect();
+        let mut remove: Vec<String> = order
+            .iter()
+            .filter(|id| self.existing.contains(id) && !self.checked.contains(*id))
+            .cloned()
+            .collect();
         if self.remove_from_current
             && let Some(cur) = &self.current
             && !self.checked.contains(cur)
@@ -286,7 +322,11 @@ impl Picker {
     /// What closing the picker this way applies: [`Self::changes`], unless
     /// it is a Cancel, which discards the ticks.
     pub fn closed_changes(&self, how: Closing, roots: &[Folder]) -> (Vec<String>, Vec<String>) {
-        if how == Closing::Cancel { (vec![], vec![]) } else { self.changes(roots) }
+        if how == Closing::Cancel {
+            (vec![], vec![])
+        } else {
+            self.changes(roots)
+        }
     }
 
     /// Moves the highlight to the next (`down`) or previous pickable row,
@@ -297,8 +337,13 @@ impl Picker {
         self.highlight = match (self.highlight, down) {
             (None, true) => rows.iter().position(Row::pickable),
             (None, false) => None,
-            (Some(i), true) => (i + 1..rows.len()).find(|j| rows[*j].pickable()).or(Some(i)),
-            (Some(i), false) => (0..i.min(rows.len())).rev().find(|j| rows[*j].pickable()).or(Some(i)),
+            (Some(i), true) => (i + 1..rows.len())
+                .find(|j| rows[*j].pickable())
+                .or(Some(i)),
+            (Some(i), false) => (0..i.min(rows.len()))
+                .rev()
+                .find(|j| rows[*j].pickable())
+                .or(Some(i)),
         };
     }
 }
@@ -364,8 +409,18 @@ fn fuzzy_key(text: &str) -> Vec<(char, bool)> {
         if folded.is_empty() {
             continue; // a combining accent belongs to the letter before it
         }
-        let begins = c.is_alphanumeric() && prev.is_none_or(|p| !p.is_alphanumeric() || (p.is_lowercase() && c.is_uppercase()) || p.is_alphabetic() != c.is_alphabetic());
-        out.extend(folded.chars().enumerate().map(|(n, l)| (l, begins && n == 0)));
+        let begins = c.is_alphanumeric()
+            && prev.is_none_or(|p| {
+                !p.is_alphanumeric()
+                    || (p.is_lowercase() && c.is_uppercase())
+                    || p.is_alphabetic() != c.is_alphabetic()
+            });
+        out.extend(
+            folded
+                .chars()
+                .enumerate()
+                .map(|(n, l)| (l, begins && n == 0)),
+        );
         prev = Some(c);
     }
     out
@@ -390,12 +445,24 @@ pub fn fuzzy_rank(name: &str, query: &str) -> Option<FuzzyRank> {
     let word: Vec<char> = fuzzy_key(query).into_iter().map(|(c, _)| c).collect();
     let letters: Vec<char> = key.iter().map(|(c, _)| *c).collect();
     let len = key.len();
-    let rank = |kind, gaps, start| Some(FuzzyRank { kind, gaps, start, len });
+    let rank = |kind, gaps, start| {
+        Some(FuzzyRank {
+            kind,
+            gaps,
+            start,
+            len,
+        })
+    };
     if word.is_empty() {
         return rank(MatchKind::Prefix, 0, 0);
     }
     // Unbroken: the start of a word beats the middle of one.
-    let runs: Vec<usize> = letters.windows(word.len()).enumerate().filter(|(_, w)| *w == word.as_slice()).map(|(at, _)| at).collect();
+    let runs: Vec<usize> = letters
+        .windows(word.len())
+        .enumerate()
+        .filter(|(_, w)| *w == word.as_slice())
+        .map(|(at, _)| at)
+        .collect();
     if runs.first() == Some(&0) {
         return rank(MatchKind::Prefix, 0, 0);
     }
@@ -403,7 +470,12 @@ pub fn fuzzy_rank(name: &str, query: &str) -> Option<FuzzyRank> {
         return rank(MatchKind::WordStart, 0, *at);
     }
     // Every letter the first of a word.
-    let firsts: Vec<(usize, char)> = key.iter().enumerate().filter(|(_, (_, begins))| *begins).map(|(at, (c, _))| (at, *c)).collect();
+    let firsts: Vec<(usize, char)> = key
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, begins))| *begins)
+        .map(|(at, (c, _))| (at, *c))
+        .collect();
     let initials: Vec<char> = firsts.iter().map(|(_, c)| *c).collect();
     if let Some(from) = initials.iter().position(|c| *c == word[0])
         && let Some(end) = subsequence_end(&initials, &word, from)
@@ -417,7 +489,9 @@ pub fn fuzzy_rank(name: &str, query: &str) -> Option<FuzzyRank> {
     // Scattered: the tightest run of the letters, the earliest if tied.
     let (gaps, start) = (0..len)
         .filter(|from| letters[*from] == word[0])
-        .filter_map(|from| subsequence_end(&letters, &word, from).map(|end| (end + 1 - from - word.len(), from)))
+        .filter_map(|from| {
+            subsequence_end(&letters, &word, from).map(|end| (end + 1 - from - word.len(), from))
+        })
         .min()?;
     rank(MatchKind::Scattered, gaps, start)
 }
@@ -430,21 +504,43 @@ fn matches(f: &Folder, needle: &str) -> bool {
 /// The rows for the picker's state. `recent` is the recently used folder
 /// list, newest first; folders that no longer exist are skipped. The
 /// children of a locked folder (`shut`) are left out.
-pub fn rows(p: &Picker, roots: &[Folder], recent: &[String], shut: impl Fn(&Folder) -> bool) -> Vec<Row> {
+pub fn rows(
+    p: &Picker,
+    roots: &[Folder],
+    recent: &[String],
+    shut: impl Fn(&Folder) -> bool,
+) -> Vec<Row> {
     let needle = p.search.trim().to_lowercase();
     let mut out = Vec::new();
     if needle.is_empty() {
         let exists = |id: &str| crate::logic::find_folder(roots, id).is_some();
-        out.extend(recent.iter().take(RECENT_SHOWN).filter(|id| exists(id)).map(|id| Row::Recent(id.clone())));
+        out.extend(
+            recent
+                .iter()
+                .take(RECENT_SHOWN)
+                .filter(|id| exists(id))
+                .map(|id| Row::Recent(id.clone())),
+        );
         out.push(Row::Heading);
     }
-    fn walk(list: &[Folder], depth: usize, p: &Picker, needle: &str, shut: &dyn Fn(&Folder) -> bool, out: &mut Vec<Row>) {
+    fn walk(
+        list: &[Folder],
+        depth: usize,
+        p: &Picker,
+        needle: &str,
+        shut: &dyn Fn(&Folder) -> bool,
+        out: &mut Vec<Row>,
+    ) {
         for f in list {
             if !needle.is_empty() && !matches(f, needle) {
                 continue;
             }
             let kids = !f.children.is_empty() && !shut(f);
-            out.push(Row::Folder { id: f.id.clone(), depth, kids: kids && needle.is_empty() });
+            out.push(Row::Folder {
+                id: f.id.clone(),
+                depth,
+                kids: kids && needle.is_empty(),
+            });
             if kids && (!needle.is_empty() || p.expanded.contains(&f.id)) {
                 walk(&f.children, depth + 1, p, needle, shut, out);
             }
@@ -454,7 +550,9 @@ pub fn rows(p: &Picker, roots: &[Folder], recent: &[String], shut: impl Fn(&Fold
     let typed = p.search.trim();
     if !typed.is_empty() {
         let taken = out.iter().any(|r| match r {
-            Row::Folder { id, .. } => crate::logic::find_folder(roots, id).is_some_and(|f| f.name == typed),
+            Row::Folder { id, .. } => {
+                crate::logic::find_folder(roots, id).is_some_and(|f| f.name == typed)
+            }
             _ => false,
         });
         if !taken {
@@ -472,7 +570,11 @@ pub fn forget_recent(recent: &mut Vec<String>, id: &str) {
 
 /// The name of the folder that holds `id`, if it is not at the top level.
 pub fn parent_name<'a>(roots: &'a [Folder], id: &str) -> Option<&'a str> {
-    fn find<'a>(list: &'a [Folder], id: &str, parent: Option<&'a Folder>) -> Option<Option<&'a Folder>> {
+    fn find<'a>(
+        list: &'a [Folder],
+        id: &str,
+        parent: Option<&'a Folder>,
+    ) -> Option<Option<&'a Folder>> {
         for f in list {
             if f.id == id {
                 return Some(parent);
@@ -496,12 +598,34 @@ struct Entry<'a> {
 
 /// The folders in tree order. Folders inside a locked folder (`shut`) are
 /// left out.
-fn entries<'a>(roots: &'a [Folder], expanded: &HashSet<String>, shut: &dyn Fn(&Folder) -> bool) -> Vec<Entry<'a>> {
-    fn walk<'a>(list: &'a [Folder], depth: usize, shown: bool, expanded: &HashSet<String>, shut: &dyn Fn(&Folder) -> bool, out: &mut Vec<Entry<'a>>) {
+fn entries<'a>(
+    roots: &'a [Folder],
+    expanded: &HashSet<String>,
+    shut: &dyn Fn(&Folder) -> bool,
+) -> Vec<Entry<'a>> {
+    fn walk<'a>(
+        list: &'a [Folder],
+        depth: usize,
+        shown: bool,
+        expanded: &HashSet<String>,
+        shut: &dyn Fn(&Folder) -> bool,
+        out: &mut Vec<Entry<'a>>,
+    ) {
         for f in list {
-            out.push(Entry { folder: f, depth, shown });
+            out.push(Entry {
+                folder: f,
+                depth,
+                shown,
+            });
             if !shut(f) {
-                walk(&f.children, depth + 1, shown && expanded.contains(&f.id), expanded, shut, out);
+                walk(
+                    &f.children,
+                    depth + 1,
+                    shown && expanded.contains(&f.id),
+                    expanded,
+                    shut,
+                    out,
+                );
             }
         }
     }
@@ -512,8 +636,13 @@ fn entries<'a>(roots: &'a [Folder], expanded: &HashSet<String>, shut: &dyn Fn(&F
 
 /// The entries that match the search, best first; ties keep their order
 /// and no search keeps every entry where it is.
-fn ranked<'a, 'b>(list: impl Iterator<Item = &'a Entry<'b>>, typed: &str) -> Vec<(FuzzyRank, &'a Entry<'b>)> {
-    let mut list: Vec<_> = list.filter_map(|e| fuzzy_rank(&e.folder.name, typed).map(|r| (r, e))).collect();
+fn ranked<'a, 'b>(
+    list: impl Iterator<Item = &'a Entry<'b>>,
+    typed: &str,
+) -> Vec<(FuzzyRank, &'a Entry<'b>)> {
+    let mut list: Vec<_> = list
+        .filter_map(|e| fuzzy_rank(&e.folder.name, typed).map(|r| (r, e)))
+        .collect();
     if !typed.is_empty() {
         list.sort_by_key(|(r, _)| *r);
     }
@@ -533,16 +662,30 @@ fn ranked<'a, 'b>(list: impl Iterator<Item = &'a Entry<'b>>, typed: &str) -> Vec
 /// best match first. Selected: the ticked folders in tree order, flat,
 /// which a search does not narrow (only a folder inside a closed one is hidden while there is no search).
 /// A search with no folder of exactly that name ends any tab with Create.
-pub fn tab_rows(p: &Picker, roots: &[Folder], recent: &[String], shut: impl Fn(&Folder) -> bool) -> Vec<Row> {
+pub fn tab_rows(
+    p: &Picker,
+    roots: &[Folder],
+    recent: &[String],
+    shut: impl Fn(&Folder) -> bool,
+) -> Vec<Row> {
     let all = entries(roots, &p.expanded, &shut);
     let typed = p.search.trim();
     let searching = !typed.is_empty();
     let kids = |e: &Entry| !e.folder.children.is_empty() && !shut(e.folder);
     // Recent and ticked folders, in the order they are listed.
-    let mut keyed: Vec<(usize, &Entry)> = all.iter().enumerate().filter(|(_, e)| p.checked.contains(&e.folder.id) || recent.contains(&e.folder.id)).collect();
+    let mut keyed: Vec<(usize, &Entry)> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| p.checked.contains(&e.folder.id) || recent.contains(&e.folder.id))
+        .collect();
     keyed.sort_by_key(|(at, e)| {
         let id = &e.folder.id;
-        (!p.checked.contains(id), !p.existing.contains(id), recent.iter().position(|r| r == id).unwrap_or(usize::MAX), *at)
+        (
+            !p.checked.contains(id),
+            !p.existing.contains(id),
+            recent.iter().position(|r| r == id).unwrap_or(usize::MAX),
+            *at,
+        )
     });
     let recents = ranked(keyed.into_iter().map(|(_, e)| e), typed);
     let recent_row = |e: &&Entry| Row::Recent(e.folder.id.clone());
@@ -550,26 +693,60 @@ pub fn tab_rows(p: &Picker, roots: &[Folder], recent: &[String], shut: impl Fn(&
     let mut out: Vec<Row> = Vec::new();
     match p.tab {
         Tab::All => {
-            let limit = RECENT_ABOVE_TREE + all.iter().filter(|e| p.checked.contains(&e.folder.id)).count();
-            let top: Vec<&Entry> = recents.iter().filter(|(r, _)| r.kind != MatchKind::Scattered).map(|(_, e)| *e).take(limit).collect();
+            let limit = RECENT_ABOVE_TREE
+                + all
+                    .iter()
+                    .filter(|e| p.checked.contains(&e.folder.id))
+                    .count();
+            let top: Vec<&Entry> = recents
+                .iter()
+                .filter(|(r, _)| r.kind != MatchKind::Scattered)
+                .map(|(_, e)| *e)
+                .take(limit)
+                .collect();
             out.extend(top.iter().map(recent_row));
             let rest: Vec<Row> = if !searching {
-                all.iter().filter(|e| e.shown).map(|e| Row::Folder { id: e.folder.id.clone(), depth: e.depth, kids: kids(e) }).collect()
+                all.iter()
+                    .filter(|e| e.shown)
+                    .map(|e| Row::Folder {
+                        id: e.folder.id.clone(),
+                        depth: e.depth,
+                        kids: kids(e),
+                    })
+                    .collect()
             } else {
-                let others = all.iter().filter(|e| !top.iter().any(|t| t.folder.id == e.folder.id));
-                ranked(others, typed).into_iter().map(|(_, e)| Row::Folder { id: e.folder.id.clone(), depth: 0, kids: false }).collect()
+                let others = all
+                    .iter()
+                    .filter(|e| !top.iter().any(|t| t.folder.id == e.folder.id));
+                ranked(others, typed)
+                    .into_iter()
+                    .map(|(_, e)| Row::Folder {
+                        id: e.folder.id.clone(),
+                        depth: 0,
+                        kids: false,
+                    })
+                    .collect()
             };
             if !out.is_empty() && !rest.is_empty() {
                 out.push(Row::Separator);
             }
             out.extend(rest);
         }
-        Tab::Recent => out.extend(recents.iter().take(RECENT_TAB_SHOWN).map(|(_, e)| recent_row(e))),
+        Tab::Recent => out.extend(
+            recents
+                .iter()
+                .take(RECENT_TAB_SHOWN)
+                .map(|(_, e)| recent_row(e)),
+        ),
         Tab::Selected => {
             out.extend(
                 all.iter()
                     .filter(|e| p.checked.contains(&e.folder.id) && (e.shown || searching))
-                    .map(|e| Row::Folder { id: e.folder.id.clone(), depth: 0, kids: !searching && kids(e) }),
+                    .map(|e| Row::Folder {
+                        id: e.folder.id.clone(),
+                        depth: 0,
+                        kids: !searching && kids(e),
+                    }),
             );
         }
     }
@@ -594,7 +771,14 @@ mod tests {
 
     fn tree() -> Vec<Folder> {
         vec![
-            folder("A", "Animals", vec![folder("A1", "Cats", vec![folder("A11", "Kittens", vec![])]), folder("A2", "Dogs", vec![])]),
+            folder(
+                "A",
+                "Animals",
+                vec![
+                    folder("A1", "Cats", vec![folder("A11", "Kittens", vec![])]),
+                    folder("A2", "Dogs", vec![]),
+                ],
+            ),
             folder("B", "Buildings", vec![]),
         ]
     }
@@ -612,7 +796,12 @@ mod tests {
     }
 
     fn picker(existing: &[&str], roots: &[Folder]) -> Picker {
-        Picker::new(vec!["i".into()], None, existing.iter().map(|s| s.to_string()).collect(), roots)
+        Picker::new(
+            vec!["i".into()],
+            None,
+            existing.iter().map(|s| s.to_string()).collect(),
+            roots,
+        )
     }
 
     fn list(p: &Picker, roots: &[Folder], recent: &[&str]) -> Vec<String> {
@@ -633,7 +822,10 @@ mod tests {
         let roots = tree();
         let p = picker(&[], &roots);
         // Folders that no longer exist are skipped.
-        assert_eq!(list(&p, &roots, &["B", "gone", "A2"]), ["r:B", "r:A2", "-", "A@0", "A1@1", "A2@1", "B@0"]);
+        assert_eq!(
+            list(&p, &roots, &["B", "gone", "A2"]),
+            ["r:B", "r:A2", "-", "A@0", "A1@1", "A2@1", "B@0"]
+        );
         // No recent folders: just the tree.
         assert_eq!(list(&p, &roots, &[]), ["A@0", "A1@1", "A2@1", "B@0"]);
     }
@@ -649,7 +841,10 @@ mod tests {
         assert_eq!(list(&p, &roots, &["A1", "B"])[..3], ["r:B", "r:A1", "-"]);
         // Seven recent folders and one ticked: the block holds six.
         let many = Folder::new("X", "X", 0);
-        let roots2: Vec<Folder> = (0..7).map(|n| Folder::new(format!("f{n}"), format!("f{n}"), 0)).chain([many]).collect();
+        let roots2: Vec<Folder> = (0..7)
+            .map(|n| Folder::new(format!("f{n}"), format!("f{n}"), 0))
+            .chain([many])
+            .collect();
         let mut p2 = picker(&[], &roots2);
         let recent: Vec<&str> = vec!["f0", "f1", "f2", "f3", "f4", "f5", "f6"];
         let shown = list(&p2, &roots2, &recent);
@@ -664,12 +859,23 @@ mod tests {
         let roots = tree();
         let mut p = picker(&["A11"], &roots);
         p.tab = Tab::Recent;
-        assert_eq!(list(&p, &roots, &["B", "gone", "A2"]), ["r:A11", "r:B", "r:A2"]);
+        assert_eq!(
+            list(&p, &roots, &["B", "gone", "A2"]),
+            ["r:A11", "r:B", "r:A2"]
+        );
         assert_eq!(list(&p, &roots, &[]), ["r:A11"]);
-        let flat: Vec<Folder> = (0..30).map(|n| Folder::new(format!("f{n}"), format!("f{n}"), 0)).collect();
+        let flat: Vec<Folder> = (0..30)
+            .map(|n| Folder::new(format!("f{n}"), format!("f{n}"), 0))
+            .collect();
         let ids30: Vec<String> = flat.iter().map(|f| f.id.clone()).collect();
-        let p = Picker { tab: Tab::Recent, ..Picker::new(vec![], None, vec![], &flat) };
-        assert_eq!(tab_rows(&p, &flat, &ids30, |_| false).len(), RECENT_TAB_SHOWN);
+        let p = Picker {
+            tab: Tab::Recent,
+            ..Picker::new(vec![], None, vec![], &flat)
+        };
+        assert_eq!(
+            tab_rows(&p, &flat, &ids30, |_| false).len(),
+            RECENT_TAB_SHOWN
+        );
     }
 
     #[test]
@@ -685,7 +891,10 @@ mod tests {
         assert_eq!(list(&p, &roots, &[]), ["A11@0", "A2@0", "B@0"]);
         // The search does not narrow it; no folder is called "dog", so Create ends the list.
         p.search = "dog".into();
-        assert_eq!(list(&p, &roots, &[]), ["A11@0", "A2@0", "B@0", "-", "create"]);
+        assert_eq!(
+            list(&p, &roots, &[]),
+            ["A11@0", "A2@0", "B@0", "-", "create"]
+        );
         // No folder ticked: nothing but Create.
         p.checked.clear();
         assert_eq!(list(&p, &roots, &[]), ["create"]);
@@ -703,7 +912,10 @@ mod tests {
         assert_eq!(list(&p, &roots, &[]), ["A11@0", "-", "create"]);
         // A recent match leads and is not listed twice.
         p.search = "s".into();
-        assert_eq!(list(&p, &roots, &["B", "A2"]), ["r:A2", "r:B", "-", "A1@0", "A@0", "A11@0", "-", "create"]);
+        assert_eq!(
+            list(&p, &roots, &["B", "A2"]),
+            ["r:A2", "r:B", "-", "A1@0", "A@0", "A11@0", "-", "create"]
+        );
         // An exact name hides Create.
         p.search = "Dogs".into();
         assert_eq!(list(&p, &roots, &[]), ["A2@0"]);
@@ -723,9 +935,21 @@ mod tests {
     fn a_match_is_a_prefix_a_word_start_contiguous_or_scattered() {
         assert_eq!(kind("Animals", "ani"), Some(MatchKind::Prefix));
         assert_eq!(kind("Old Animals", "ani"), Some(MatchKind::WordStart));
-        assert_eq!(kind("oldAnimals", "ani"), Some(MatchKind::WordStart), "a capital starts a word");
-        assert_eq!(kind("photo2024", "2024"), Some(MatchKind::WordStart), "digits start a word");
-        assert_eq!(kind("Art Books", "ab"), Some(MatchKind::WordStart), "first letters of words");
+        assert_eq!(
+            kind("oldAnimals", "ani"),
+            Some(MatchKind::WordStart),
+            "a capital starts a word"
+        );
+        assert_eq!(
+            kind("photo2024", "2024"),
+            Some(MatchKind::WordStart),
+            "digits start a word"
+        );
+        assert_eq!(
+            kind("Art Books", "ab"),
+            Some(MatchKind::WordStart),
+            "first letters of words"
+        );
         assert_eq!(kind("Humanities", "ani"), Some(MatchKind::Contiguous));
         assert_eq!(kind("Kittens", "ts"), Some(MatchKind::Scattered));
         assert_eq!(kind("Animals", "lam"), None, "letters out of order");
@@ -737,13 +961,20 @@ mod tests {
         assert_eq!(kind("ANIMALS", "ani"), Some(MatchKind::Prefix));
         assert_eq!(kind("animals", "ANI"), Some(MatchKind::Prefix));
         assert_eq!(kind("Café Photos", "cafe"), Some(MatchKind::Prefix));
-        assert_eq!(kind("Cafe\u{301} Photos", "CAFÉ"), Some(MatchKind::Prefix), "a decomposed accent");
+        assert_eq!(
+            kind("Cafe\u{301} Photos", "CAFÉ"),
+            Some(MatchKind::Prefix),
+            "a decomposed accent"
+        );
         assert_eq!(kind("Art Books", "art books"), Some(MatchKind::Prefix));
         assert_eq!(kind("Art Books", "artb"), Some(MatchKind::Prefix));
         assert_eq!(kind("Фотографии", "ФОТО"), Some(MatchKind::Prefix));
         assert_eq!(kind("Моя Фотография", "фот"), Some(MatchKind::WordStart));
         assert_eq!(kind("Größe", "GRÖ"), Some(MatchKind::Prefix));
-        assert_eq!(kind("写真フォルダ", "フォルダ"), Some(MatchKind::Contiguous));
+        assert_eq!(
+            kind("写真フォルダ", "フォルダ"),
+            Some(MatchKind::Contiguous)
+        );
         assert_eq!(kind("写真フォルダ", "写フ"), Some(MatchKind::Scattered));
         assert_eq!(kind("사진 폴더", "폴더"), Some(MatchKind::WordStart));
     }
@@ -756,12 +987,34 @@ mod tests {
 
     #[test]
     fn ranks_sort_prefix_then_word_start_then_contiguous_then_scattered() {
-        let mut names = vec!["Coat Hangers", "Tomcat", "Old Cat Pictures", "Cat", "Catalogue", "C a t", "Crates", "Crate Art", "Dog"];
+        let mut names = vec![
+            "Coat Hangers",
+            "Tomcat",
+            "Old Cat Pictures",
+            "Cat",
+            "Catalogue",
+            "C a t",
+            "Crates",
+            "Crate Art",
+            "Dog",
+        ];
         names.retain(|n| fuzzy_rank(n, "cat").is_some());
         names.sort_by_key(|n| fuzzy_rank(n, "cat"));
         // An exact name leads what it begins, and among scattered matches
         // the same gaps go to the earlier start, then the shorter name.
-        assert_eq!(names, ["Cat", "C a t", "Catalogue", "Old Cat Pictures", "Tomcat", "Crates", "Crate Art", "Coat Hangers"]);
+        assert_eq!(
+            names,
+            [
+                "Cat",
+                "C a t",
+                "Catalogue",
+                "Old Cat Pictures",
+                "Tomcat",
+                "Crates",
+                "Crate Art",
+                "Coat Hangers"
+            ]
+        );
     }
 
     #[test]
@@ -775,13 +1028,20 @@ mod tests {
 
     #[test]
     fn results_are_ranked_and_scattered_recents_do_not_lead() {
-        let roots: Vec<Folder> = ["Coat", "Tomcat", "Cat", "Old Cat"].iter().enumerate().map(|(n, name)| Folder::new(format!("f{n}"), *name, 0)).collect();
+        let roots: Vec<Folder> = ["Coat", "Tomcat", "Cat", "Old Cat"]
+            .iter()
+            .enumerate()
+            .map(|(n, name)| Folder::new(format!("f{n}"), *name, 0))
+            .collect();
         let mut p = picker(&[], &roots);
         p.search = "Cat".into();
         // Best first, whatever the tree's order.
         assert_eq!(list(&p, &roots, &[]), ["f2@0", "f3@0", "f1@0", "f0@0"]);
         // A recent real match stays above the line; a scattered one doesn't.
-        assert_eq!(list(&p, &roots, &["f1", "f0"]), ["r:f1", "-", "f2@0", "f3@0", "f0@0"]);
+        assert_eq!(
+            list(&p, &roots, &["f1", "f0"]),
+            ["r:f1", "-", "f2@0", "f3@0", "f0@0"]
+        );
         // The Recent tab has no second block, so it lists both, ranked.
         p.tab = Tab::Recent;
         assert_eq!(list(&p, &roots, &["f0", "f1"]), ["r:f1", "r:f0"]);
@@ -789,7 +1049,14 @@ mod tests {
         p.tab = Tab::All;
         p.dirty = true;
         p.refresh(&roots, &[], |_| false);
-        assert_eq!(p.listed[0], Row::Folder { id: "f2".into(), depth: 0, kids: false });
+        assert_eq!(
+            p.listed[0],
+            Row::Folder {
+                id: "f2".into(),
+                depth: 0,
+                kids: false
+            }
+        );
         assert_eq!(p.highlight, Some(0));
     }
 
@@ -798,7 +1065,10 @@ mod tests {
         let roots = tree();
         let mut p = picker(&[], &roots);
         p.search = "ktn".into();
-        assert_eq!(ids(&rows(&p, &roots, &[], |_| false)), ["A@0", "A1@1", "A11@2", "create"]);
+        assert_eq!(
+            ids(&rows(&p, &roots, &[], |_| false)),
+            ["A@0", "A1@1", "A11@2", "create"]
+        );
     }
 
     #[test]
@@ -839,7 +1109,10 @@ mod tests {
         p.search = "dog".into();
         p.dirty = true;
         p.refresh(&roots, &[], |_| false);
-        assert_eq!(p.key_hints(), [Move, Tick, TickKeepSearch, ChangeTab, Close]);
+        assert_eq!(
+            p.key_hints(),
+            [Move, Tick, TickKeepSearch, ChangeTab, Close]
+        );
         // On the Create row ↵ creates, with or without ⌘.
         p.search = "zebra".into();
         p.dirty = true;
@@ -850,7 +1123,12 @@ mod tests {
 
     fn place(inspector: Option<f32>, pointer: (f32, f32)) -> (f32, f32) {
         let window = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0));
-        let at = place_panel(window, inspector, Pos2::new(pointer.0, pointer.1), Vec2::new(320.0, 460.0));
+        let at = place_panel(
+            window,
+            inspector,
+            Pos2::new(pointer.0, pointer.1),
+            Vec2::new(320.0, 460.0),
+        );
         (at.x, at.y)
     }
 
@@ -883,7 +1161,15 @@ mod tests {
         assert_eq!(place(None, (100.0, 2.0)), (110.0, 8.0));
         // A window too small for it keeps the top left in view.
         let tiny = Rect::from_min_size(Pos2::ZERO, Vec2::new(200.0, 200.0));
-        assert_eq!(place_panel(tiny, Some(100.0), Pos2::new(150.0, 150.0), Vec2::new(320.0, 460.0)), Pos2::new(8.0, 8.0));
+        assert_eq!(
+            place_panel(
+                tiny,
+                Some(100.0),
+                Pos2::new(150.0, 150.0),
+                Vec2::new(320.0, 460.0)
+            ),
+            Pos2::new(8.0, 8.0)
+        );
     }
 
     #[test]
@@ -908,7 +1194,10 @@ mod tests {
         let mut p = Picker::new(vec!["i".into()], Some("A1".into()), vec![], &roots);
         p.remove_from_current = true;
         assert_eq!(p.closed_changes(Closing::Save, &roots).1, ["A1"]);
-        assert_eq!(p.closed_changes(Closing::Cancel, &roots).1, Vec::<String>::new());
+        assert_eq!(
+            p.closed_changes(Closing::Cancel, &roots).1,
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -978,13 +1267,19 @@ mod tests {
         assert_eq!(p.changes(&roots), (vec![], vec![]));
         p.toggle("A2");
         p.toggle("B");
-        assert_eq!(p.changes(&roots), (vec!["A2".to_string()], vec!["B".to_string()]));
+        assert_eq!(
+            p.changes(&roots),
+            (vec!["A2".to_string()], vec!["B".to_string()])
+        );
         // Ticking and unticking the same folder again is no change.
         p.toggle("A2");
         p.toggle("B");
         assert_eq!(p.changes(&roots), (vec![], vec![]));
         p.checked.clear();
-        assert_eq!(p.changes(&roots), (vec![], vec!["A1".to_string(), "B".to_string()]));
+        assert_eq!(
+            p.changes(&roots),
+            (vec![], vec!["A1".to_string(), "B".to_string()])
+        );
     }
 
     #[test]
@@ -993,18 +1288,37 @@ mod tests {
         // One item is in A1 and B, the other in A1 only (`shared_folders`,
         // tested in `logic::scope`, gives A1): B starts unticked, and ticking
         // it adds the item that lacks it.
-        let mut p = Picker::new(vec!["i1".into(), "i2".into()], None, vec!["A1".into()], &roots);
+        let mut p = Picker::new(
+            vec!["i1".into(), "i2".into()],
+            None,
+            vec!["A1".into()],
+            &roots,
+        );
         assert_eq!(p.changes(&roots), (vec![], vec![]));
         p.toggle("B");
         assert_eq!(p.changes(&roots), (vec!["B".to_string()], vec![]));
         // Unticking the shared folder takes it from both.
         p.toggle("A1");
-        assert_eq!(p.changes(&roots), (vec!["B".to_string()], vec!["A1".to_string()]));
+        assert_eq!(
+            p.changes(&roots),
+            (vec!["B".to_string()], vec!["A1".to_string()])
+        );
     }
 
     #[test]
     fn the_highlight_skips_separators() {
-        let mut p = Picker { listed: vec![Row::Recent("B".into()), Row::Separator, Row::Folder { id: "A".into(), depth: 0, kids: false }], ..Default::default() };
+        let mut p = Picker {
+            listed: vec![
+                Row::Recent("B".into()),
+                Row::Separator,
+                Row::Folder {
+                    id: "A".into(),
+                    depth: 0,
+                    kids: false,
+                },
+            ],
+            ..Default::default()
+        };
         // Up with nothing highlighted does nothing; down picks the first row.
         p.step(false);
         assert_eq!(p.highlight, None);
@@ -1024,7 +1338,10 @@ mod tests {
         let p = picker(&[], &roots);
         let recent = vec!["B".to_string(), "gone".into(), "A2".into()];
         let rows = rows(&p, &roots, &recent, |_| false);
-        assert_eq!(ids(&rows), ["r:B", "r:A2", "head", "A@0", "A1@1", "A2@1", "B@0"]);
+        assert_eq!(
+            ids(&rows),
+            ["r:B", "r:A2", "head", "A@0", "A1@1", "A2@1", "B@0"]
+        );
     }
 
     #[test]
@@ -1034,7 +1351,10 @@ mod tests {
         p.toggle("B");
         assert_eq!(p.changes(&roots), (vec!["B".to_string()], vec![]));
         p.remove_from_current = true;
-        assert_eq!(p.changes(&roots), (vec!["B".to_string()], vec!["A".to_string()]));
+        assert_eq!(
+            p.changes(&roots),
+            (vec!["B".to_string()], vec!["A".to_string()])
+        );
         // Ticking the open folder keeps them in it.
         p.toggle("A");
         assert_eq!(p.changes(&roots).1, Vec::<String>::new());

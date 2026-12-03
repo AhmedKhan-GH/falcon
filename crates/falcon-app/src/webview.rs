@@ -46,7 +46,9 @@ pub use crate::page_shot::is_web_address;
 pub fn page_for(ext: &str, url: &str, file: &Path) -> Option<Page> {
     match ext.to_lowercase().as_str() {
         "url" => {
-            let url = Some(url.trim().to_string()).filter(|u| !u.is_empty()).or_else(|| falcon_library::weblink::read(file));
+            let url = Some(url.trim().to_string())
+                .filter(|u| !u.is_empty())
+                .or_else(|| falcon_library::weblink::read(file));
             Some(match url {
                 Some(u) if is_web_address(&u) => Page::Remote(u.trim().to_string()),
                 url => Page::Still { url },
@@ -64,8 +66,16 @@ pub fn page_for(ext: &str, url: &str, file: &Path) -> Option<Page> {
 /// down (`isFlipped`).
 pub fn appkit_frame(rect: Rect, zoom: f32, view_height: f64, flipped: bool) -> [f64; 4] {
     let z = f64::from(zoom);
-    let (x, w, h) = (f64::from(rect.left()) * z, f64::from(rect.width().max(0.0)) * z, f64::from(rect.height().max(0.0)) * z);
-    let y = if flipped { f64::from(rect.top()) * z } else { view_height - f64::from(rect.bottom()) * z };
+    let (x, w, h) = (
+        f64::from(rect.left()) * z,
+        f64::from(rect.width().max(0.0)) * z,
+        f64::from(rect.height().max(0.0)) * z,
+    );
+    let y = if flipped {
+        f64::from(rect.top()) * z
+    } else {
+        view_height - f64::from(rect.bottom()) * z
+    };
     [x, y, w, h]
 }
 
@@ -140,7 +150,12 @@ impl WebView {
 
     /// The archive of item `key` (file `file`), unpacked for this view;
     /// asking keeps it for this frame.
-    pub fn archive(&mut self, key: &str, file: &Path, ctx: &egui::Context) -> crate::web_archive::State {
+    pub fn archive(
+        &mut self,
+        key: &str,
+        file: &Path,
+        ctx: &egui::Context,
+    ) -> crate::web_archive::State {
         self.archive.get(key, file, ctx)
     }
 
@@ -210,7 +225,10 @@ impl WebView {
                 self.loaded = Some(want.key.clone());
             }
             let (modal, areas) = overlays(ctx);
-            if covered(want.rect, modal, areas) || want.rect.width() < 1.0 || want.rect.height() < 1.0 {
+            if covered(want.rect, modal, areas)
+                || want.rect.width() < 1.0
+                || want.rect.height() < 1.0
+            {
                 n.hide();
             } else {
                 n.place(want.rect, ctx.zoom_factor());
@@ -314,7 +332,8 @@ mod mac {
             let view: Retained<AnyObject> = unsafe {
                 let conf: Retained<AnyObject> = msg_send![conf, new];
                 let alloc: Allocated<AnyObject> = msg_send![web, alloc];
-                let view: Option<Retained<AnyObject>> = msg_send![alloc, initWithFrame: frame, configuration: &*conf];
+                let view: Option<Retained<AnyObject>> =
+                    msg_send![alloc, initWithFrame: frame, configuration: &*conf];
                 let view = view?;
                 let _: () = msg_send![&*view, setAllowsBackForwardNavigationGestures: true];
                 let _: () = msg_send![&*view, setHidden: true];
@@ -329,8 +348,12 @@ mod mac {
         /// Puts the web view on the window's content view, if it isn't
         /// there; false when the window can't be reached.
         pub fn attach(&self, frame: &eframe::Frame) -> bool {
-            let Ok(handle) = frame.window_handle() else { return false };
-            let RawWindowHandle::AppKit(h) = handle.as_raw() else { return false };
+            let Ok(handle) = frame.window_handle() else {
+                return false;
+            };
+            let RawWindowHandle::AppKit(h) = handle.as_raw() else {
+                return false;
+            };
             let content = h.ns_view.as_ptr().cast::<AnyObject>();
             // SAFETY: `ns_view` is winit's live content view.
             unsafe { self.attach_to(content) };
@@ -340,10 +363,20 @@ mod mac {
         /// Puts the web view on the content view of the window titled
         /// `title`; false while there is no such window.
         pub fn attach_titled(&self, title: &str) -> bool {
-            let Some(mtm) = MainThreadMarker::new() else { return false };
+            let Some(mtm) = MainThreadMarker::new() else {
+                return false;
+            };
             let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
-            let Some(window) = app.windows().iter().find(|w| w.title().to_string() == title) else { return false };
-            let Some(content) = window.contentView() else { return false };
+            let Some(window) = app
+                .windows()
+                .iter()
+                .find(|w| w.title().to_string() == title)
+            else {
+                return false;
+            };
+            let Some(content) = window.contentView() else {
+                return false;
+            };
             let content = Retained::as_ptr(&content).cast::<AnyObject>().cast_mut();
             // SAFETY: the window's live content view, retained by the
             // window for the duration of the call.
@@ -370,7 +403,9 @@ mod mac {
 
         /// Shows the view over `rect` (egui points).
         pub fn place(&self, rect: Rect, zoom: f32) {
-            let Some(parent) = self.superview() else { return };
+            let Some(parent) = self.superview() else {
+                return;
+            };
             // SAFETY: NSView getters and setters on live views.
             unsafe {
                 let bounds: NSRect = msg_send![&*parent, bounds];
@@ -400,11 +435,14 @@ mod mac {
                     return;
                 }
                 let window: Option<Retained<AnyObject>> = msg_send![&*self.view, window];
-                if let (Some(window), Some(parent), Some(nsview)) = (window, self.superview(), class(c"NSView")) {
+                if let (Some(window), Some(parent), Some(nsview)) =
+                    (window, self.superview(), class(c"NSView"))
+                {
                     let first: Option<Retained<AnyObject>> = msg_send![&*window, firstResponder];
                     if let Some(first) = first {
                         let is_view: bool = msg_send![&*first, isKindOfClass: nsview];
-                        let inside: bool = is_view && msg_send![&*first, isDescendantOf: &*self.view];
+                        let inside: bool =
+                            is_view && msg_send![&*first, isDescendantOf: &*self.view];
                         if inside {
                             let _: Bool = msg_send![&*window, makeFirstResponder: &*parent];
                         }
@@ -421,18 +459,24 @@ mod mac {
             unsafe {
                 match page {
                     Page::Remote(url) => {
-                        let Some(req) = class(c"NSURLRequest") else { return };
-                        let u: Option<Retained<AnyObject>> = msg_send![nsurl, URLWithString: &*ns_string(url)];
+                        let Some(req) = class(c"NSURLRequest") else {
+                            return;
+                        };
+                        let u: Option<Retained<AnyObject>> =
+                            msg_send![nsurl, URLWithString: &*ns_string(url)];
                         let Some(u) = u else { return };
                         let r: Option<Retained<AnyObject>> = msg_send![req, requestWithURL: &*u];
                         if let Some(r) = r {
-                            let _: Option<Retained<AnyObject>> = msg_send![&*self.view, loadRequest: &*r];
+                            let _: Option<Retained<AnyObject>> =
+                                msg_send![&*self.view, loadRequest: &*r];
                         }
                     }
                     Page::Local(path) => {
                         let dir = path.parent().unwrap_or(path);
-                        let file: Option<Retained<AnyObject>> = msg_send![nsurl, fileURLWithPath: &*ns_string(&path.to_string_lossy())];
-                        let dir: Option<Retained<AnyObject>> = msg_send![nsurl, fileURLWithPath: &*ns_string(&dir.to_string_lossy())];
+                        let file: Option<Retained<AnyObject>> =
+                            msg_send![nsurl, fileURLWithPath: &*ns_string(&path.to_string_lossy())];
+                        let dir: Option<Retained<AnyObject>> =
+                            msg_send![nsurl, fileURLWithPath: &*ns_string(&dir.to_string_lossy())];
                         if let (Some(file), Some(dir)) = (file, dir) {
                             let _: Option<Retained<AnyObject>> = msg_send![&*self.view, loadFileURL: &*file, allowingReadAccessToURL: &*dir];
                         }
@@ -545,20 +589,45 @@ mod tests {
     fn pages_by_extension() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.url");
-        std::fs::write(&file, "[InternetShortcut]\nURL=https://example.com/from-file\n").unwrap();
+        std::fs::write(
+            &file,
+            "[InternetShortcut]\nURL=https://example.com/from-file\n",
+        )
+        .unwrap();
         // The stored address wins; else the file's.
-        assert_eq!(page_for("url", "https://stored.example/", &file), Some(Page::Remote("https://stored.example/".into())));
-        assert_eq!(page_for("url", " ", &file), Some(Page::Remote("https://example.com/from-file".into())));
+        assert_eq!(
+            page_for("url", "https://stored.example/", &file),
+            Some(Page::Remote("https://stored.example/".into()))
+        );
+        assert_eq!(
+            page_for("url", " ", &file),
+            Some(Page::Remote("https://example.com/from-file".into()))
+        );
         // Not a web address: a still, keeping the address for Copy.
-        assert_eq!(page_for("url", "file:///tmp/x", &file), Some(Page::Still { url: Some("file:///tmp/x".into()) }));
+        assert_eq!(
+            page_for("url", "file:///tmp/x", &file),
+            Some(Page::Still {
+                url: Some("file:///tmp/x".into())
+            })
+        );
         assert_eq!(page_for("webloc", "https://example.com/", &file), None);
         let missing = dir.path().join("none.url");
-        assert_eq!(page_for("url", "", &missing), Some(Page::Still { url: None }));
+        assert_eq!(
+            page_for("url", "", &missing),
+            Some(Page::Still { url: None })
+        );
         let html = dir.path().join("p.html");
         assert_eq!(page_for("HTML", "", &html), Some(Page::Local(html.clone())));
         let archive = dir.path().join("a.mhtml");
-        assert_eq!(page_for("MHTML", "https://source.example/", &archive), Some(Page::Archive(archive.clone())));
-        assert_eq!(page_for("mht", "https://source.example/", &archive), None, "not in Eagle's formats");
+        assert_eq!(
+            page_for("MHTML", "https://source.example/", &archive),
+            Some(Page::Archive(archive.clone()))
+        );
+        assert_eq!(
+            page_for("mht", "https://source.example/", &archive),
+            None,
+            "not in Eagle's formats"
+        );
         assert_eq!(page_for("png", "", &html), None);
     }
 
@@ -566,11 +635,20 @@ mod tests {
     fn frames_follow_the_view_axis_and_zoom() {
         let r = Rect::from_min_max(pos2(100.0, 50.0), pos2(500.0, 350.0));
         // A flipped view counts y from the top.
-        assert_eq!(appkit_frame(r, 1.0, 800.0, true), [100.0, 50.0, 400.0, 300.0]);
+        assert_eq!(
+            appkit_frame(r, 1.0, 800.0, true),
+            [100.0, 50.0, 400.0, 300.0]
+        );
         // An unflipped one from the bottom.
-        assert_eq!(appkit_frame(r, 1.0, 800.0, false), [100.0, 450.0, 400.0, 300.0]);
+        assert_eq!(
+            appkit_frame(r, 1.0, 800.0, false),
+            [100.0, 450.0, 400.0, 300.0]
+        );
         // egui zoomed to 125%: its points are larger than AppKit's.
-        assert_eq!(appkit_frame(r, 1.25, 1000.0, true), [125.0, 62.5, 500.0, 375.0]);
+        assert_eq!(
+            appkit_frame(r, 1.25, 1000.0, true),
+            [125.0, 62.5, 500.0, 375.0]
+        );
         // A collapsed rect never gets a negative size.
         let empty = Rect::from_min_max(pos2(10.0, 10.0), Pos2::new(5.0, 5.0));
         assert_eq!(appkit_frame(empty, 1.0, 100.0, true)[2..], [0.0, 0.0]);

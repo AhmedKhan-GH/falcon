@@ -47,7 +47,11 @@ impl SmartFolder {
             description: text("description").unwrap_or_default(),
             order_by: text("orderBy"),
             sort_increase: v.get("sortIncrease").and_then(Value::as_bool),
-            conditions: v.get("conditions").and_then(Value::as_array).cloned().unwrap_or_default(),
+            conditions: v
+                .get("conditions")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default(),
             children: v
                 .get("children")
                 .and_then(Value::as_array)
@@ -65,7 +69,11 @@ impl SmartFolder {
 
     /// Visits this smart folder and its descendants with their ancestry
     /// (outermost first).
-    pub fn walk<'a>(&'a self, path: &mut Vec<&'a SmartFolder>, f: &mut impl FnMut(&'a SmartFolder, &[&'a SmartFolder])) {
+    pub fn walk<'a>(
+        &'a self,
+        path: &mut Vec<&'a SmartFolder>,
+        f: &mut impl FnMut(&'a SmartFolder, &[&'a SmartFolder]),
+    ) {
         f(self, path);
         path.push(self);
         for c in &self.children {
@@ -102,11 +110,17 @@ impl<'a> Context<'a> {
 
     /// A context reading activated fonts from every folder in `dirs`.
     pub fn with_font_dirs(folders: &'a FolderIndex, dirs: Vec<PathBuf>) -> Context<'a> {
-        Context { folders, font_dirs: dirs, fonts: OnceCell::new(), regexes: Default::default() }
+        Context {
+            folders,
+            font_dirs: dirs,
+            fonts: OnceCell::new(),
+            regexes: Default::default(),
+        }
     }
 
     fn fonts(&self) -> &HashSet<String> {
-        self.fonts.get_or_init(|| search::installed_font_keys_in(&self.font_dirs))
+        self.fonts
+            .get_or_init(|| search::installed_font_keys_in(&self.font_dirs))
     }
 
     /// Whether `pattern` matches somewhere in `text`. A pattern that doesn't
@@ -115,21 +129,36 @@ impl<'a> Context<'a> {
     fn test(&self, pattern: &str, ignore_case: bool, text: &str) -> bool {
         let mut cache = self.regexes[usize::from(ignore_case)].borrow_mut();
         if !cache.contains_key(pattern) {
-            let re = RegexBuilder::new(pattern).case_insensitive(ignore_case).delegate_size_limit(1 << 20).backtrack_limit(100_000).build().ok();
+            let re = RegexBuilder::new(pattern)
+                .case_insensitive(ignore_case)
+                .delegate_size_limit(1 << 20)
+                .backtrack_limit(100_000)
+                .build()
+                .ok();
             cache.insert(pattern.to_string(), re);
         }
-        cache[pattern].as_ref().is_some_and(|re| re.is_match(text).unwrap_or(false))
+        cache[pattern]
+            .as_ref()
+            .is_some_and(|re| re.is_match(text).unwrap_or(false))
     }
 }
 
 /// Whether a live item is in a smart folder: it must pass the folder's
 /// conditions and every ancestor's. A folder without conditions shows the
 /// union of its children (nothing if it has none), as Eagle's view does.
-pub fn contains(item: &Item, folder: &SmartFolder, ancestors: &[&SmartFolder], cx: &Context) -> bool {
+pub fn contains(
+    item: &Item,
+    folder: &SmartFolder,
+    ancestors: &[&SmartFolder],
+    cx: &Context,
+) -> bool {
     if item.is_deleted {
         return false;
     }
-    if !ancestors.iter().all(|a| a.conditions.is_empty() || passes(item, &a.conditions, cx)) {
+    if !ancestors
+        .iter()
+        .all(|a| a.conditions.is_empty() || passes(item, &a.conditions, cx))
+    {
         return false;
     }
     if folder.conditions.is_empty() {
@@ -182,7 +211,14 @@ fn rule(item: &Item, r: &Value, cx: &Context) -> Option<bool> {
         "annotation" => text_rule(&item.annotation, method, &value, cx),
         "camera" => search::camera(item).is_some_and(|c| text_rule(c, method, &value, cx)),
         "comments" => comments_rule(item, method, &value, cx),
-        "folderName" => item.folders.iter().any(|f| text_rule(cx.folders.get(f).map_or("", |(name, _)| name), method, &value, cx)),
+        "folderName" => item.folders.iter().any(|f| {
+            text_rule(
+                cx.folders.get(f).map_or("", |(name, _)| name),
+                method,
+                &value,
+                cx,
+            )
+        }),
         "bpm" => search::bpm(item).is_some_and(|b| number_rule(b, method, &value)),
         "width" => number_rule(item.width as f64, method, &value),
         "height" => number_rule(item.height as f64, method, &value),
@@ -192,29 +228,87 @@ fn rule(item: &Item, r: &Value, cx: &Context) -> Option<bool> {
             let div = if unit == "kb" { 1024.0 } else { 1_048_576.0 };
             number_rule(item.size as f64 / div, method, &value)
         }
-        "duration" => search::duration(item).filter(|d| *d != 0.0).is_some_and(|d| {
-            // Seconds unless the unit is `h` or `m`.
-            let d = match r.get("unit").and_then(Value::as_str) {
-                Some("h") => d / 3600.0,
-                Some("m") => d / 60.0,
-                _ => d,
-            };
-            number_rule(d, method, &value)
-        }),
-        "iso" => raw_meta(item, "isoSpeed").and_then(parse_int).is_some_and(|iso| compare(iso, method, pair(0).and_then(parse_int), pair(1).and_then(parse_int))),
+        "duration" => search::duration(item)
+            .filter(|d| *d != 0.0)
+            .is_some_and(|d| {
+                // Seconds unless the unit is `h` or `m`.
+                let d = match r.get("unit").and_then(Value::as_str) {
+                    Some("h") => d / 3600.0,
+                    Some("m") => d / 60.0,
+                    _ => d,
+                };
+                number_rule(d, method, &value)
+            }),
+        "iso" => raw_meta(item, "isoSpeed")
+            .and_then(parse_int)
+            .is_some_and(|iso| {
+                compare(
+                    iso,
+                    method,
+                    pair(0).and_then(parse_int),
+                    pair(1).and_then(parse_int),
+                )
+            }),
         // The first number in `f/2.8` or `50.0 mm`.
-        "aperture" | "focalLength" => raw_meta(item, prop).and_then(|v| nth_number(v, 0)).is_some_and(|x| compare(x, method, pair(0).and_then(parse_float), pair(1).and_then(parse_float))),
+        "aperture" | "focalLength" => raw_meta(item, prop)
+            .and_then(|v| nth_number(v, 0))
+            .is_some_and(|x| {
+                compare(
+                    x,
+                    method,
+                    pair(0).and_then(parse_float),
+                    pair(1).and_then(parse_float),
+                )
+            }),
         // The second number in `1/250.0 sec`: the exposure's denominator.
-        "shutter" => raw_meta(item, "shutter").and_then(|v| nth_number(v, 1)).is_some_and(|x| compare(x, method, pair(0).and_then(parse_float), pair(1).and_then(parse_float))),
-        "timestamp" => raw_meta(item, "timestamp").and_then(parse_int).filter(|t| *t != 0.0).is_some_and(|t| date_rule(t, method, pair(0).and_then(parse_int), pair(1).and_then(parse_int))),
+        "shutter" => raw_meta(item, "shutter")
+            .and_then(|v| nth_number(v, 1))
+            .is_some_and(|x| {
+                compare(
+                    x,
+                    method,
+                    pair(0).and_then(parse_float),
+                    pair(1).and_then(parse_float),
+                )
+            }),
+        "timestamp" => raw_meta(item, "timestamp")
+            .and_then(parse_int)
+            .filter(|t| *t != 0.0)
+            .is_some_and(|t| {
+                date_rule(
+                    t,
+                    method,
+                    pair(0).and_then(parse_int),
+                    pair(1).and_then(parse_int),
+                )
+            }),
         "createTime" => date_value(item.modification_time, method, &value),
-        "mtime" => date_value(if item.mtime > 0 { item.mtime } else { item.modification_time }, method, &value),
-        "btime" => date_value(if item.btime > 0 { item.btime } else { item.modification_time }, method, &value),
+        "mtime" => date_value(
+            if item.mtime > 0 {
+                item.mtime
+            } else {
+                item.modification_time
+            },
+            method,
+            &value,
+        ),
+        "btime" => date_value(
+            if item.btime > 0 {
+                item.btime
+            } else {
+                item.modification_time
+            },
+            method,
+            &value,
+        ),
         "tags" => set_rule(&item.tags, method, &value, true),
         "folders" => set_rule(&item.folders, method, &value, false),
         "fontActivated" => {
             // Eagle's key for an activated font; see [`search::font_key`].
-            let Some(name) = search::font_name(item, "postScriptName").filter(|n| !n.is_empty()) else { return Some(false) };
+            let Some(name) = search::font_name(item, "postScriptName").filter(|n| !n.is_empty())
+            else {
+                return Some(false);
+            };
             let on = cx.fonts().contains(&format!("{name}_.{}", item.ext));
             match method {
                 "activate" => on,
@@ -224,19 +318,31 @@ fn rule(item: &Item, r: &Value, cx: &Context) -> Option<bool> {
         }
         "type" => {
             let v = value.as_str().unwrap_or("");
-            let hit = item.ext == v || search::type_group(&item.ext) == Some(v.trim_end_matches('s')) || (v == "presentation" && matches!(item.ext.as_str(), "ppt" | "key" | "pptx"));
+            let hit = item.ext == v
+                || search::type_group(&item.ext) == Some(v.trim_end_matches('s'))
+                || (v == "presentation" && matches!(item.ext.as_str(), "ppt" | "key" | "pptx"));
             if method == "unequal" { !hit } else { hit }
         }
         "rating" => {
             // Eagle reads no star, 0 and "none" all as "unrated".
-            let star = item.extra.get("star").and_then(Value::as_f64).filter(|s| *s != 0.0);
+            let star = item
+                .extra
+                .get("star")
+                .and_then(Value::as_f64)
+                .filter(|s| *s != 0.0);
             let want = parse_int(&value).filter(|v| *v != 0.0);
             match method {
                 // Eagle's dialog stores the stars as text ("35"); any "none"
                 // in it matches every item, as in Eagle.
                 "contain" => match &value {
-                    Value::String(s) => s.contains("none") || star.is_some_and(|st| s.contains(&(st as i64).to_string())),
-                    Value::Array(a) => a.iter().any(|v| v == "none") || star.is_some_and(|st| a.iter().any(|v| parse_int(v) == Some(st))),
+                    Value::String(s) => {
+                        s.contains("none")
+                            || star.is_some_and(|st| s.contains(&(st as i64).to_string()))
+                    }
+                    Value::Array(a) => {
+                        a.iter().any(|v| v == "none")
+                            || star.is_some_and(|st| a.iter().any(|v| parse_int(v) == Some(st)))
+                    }
                     _ => false,
                 },
                 "equal" => star == want,
@@ -258,9 +364,16 @@ fn rule(item: &Item, r: &Value, cx: &Context) -> Option<bool> {
             if method == "unequal" { !hit } else { hit }
         }
         "color" => match method {
-            "grayscale" => search::Filter { grayscale: true, ..Default::default() }.check(item).is_some(),
+            "grayscale" => search::Filter {
+                grayscale: true,
+                ..Default::default()
+            }
+            .check(item)
+            .is_some(),
             _ => {
-                let Some(rgb) = value.as_str().and_then(hex) else { return Some(false) };
+                let Some(rgb) = value.as_str().and_then(hex) else {
+                    return Some(false);
+                };
                 let acc = if method == "accuracy" { 10.0 } else { 20.0 };
                 smart_color(item, rgb, acc)
             }
@@ -276,7 +389,12 @@ fn smart_color(item: &Item, rgb: [u8; 3], acc: f64) -> bool {
     if p.is_empty() || ratio(0) < 33.0 {
         return false;
     }
-    if p[0].color.iter().zip(rgb).any(|(a, b)| (i32::from(*a) - i32::from(b)).abs() > 96) {
+    if p[0]
+        .color
+        .iter()
+        .zip(rgb)
+        .any(|(a, b)| (i32::from(*a) - i32::from(b)).abs() > 96)
+    {
         return false;
     }
     if p.iter().take(2).any(|c| c.color == rgb) {
@@ -304,9 +422,17 @@ fn shape_of(w: u64, h: u64) -> Option<&'static str> {
     }
     let (wf, hf) = (w as f64, h as f64);
     Some(if w > h {
-        if wf / hf >= 2.5 { "panoramic-landscape" } else { "landscape" }
+        if wf / hf >= 2.5 {
+            "panoramic-landscape"
+        } else {
+            "landscape"
+        }
     } else if w < h {
-        if hf / wf >= 2.5 { "panoramic-portrait" } else { "portrait" }
+        if hf / wf >= 2.5 {
+            "panoramic-portrait"
+        } else {
+            "portrait"
+        }
     } else {
         "square"
     })
@@ -354,7 +480,10 @@ fn comments_rule(item: &Item, method: &str, value: &Value, cx: &Context) -> bool
         "empty" => list.is_none_or(|l| l.is_empty()),
         "not-empty" => list.is_some_and(|l| !l.is_empty()),
         _ => list.is_some_and(|l| {
-            let text: String = l.iter().filter_map(|c| c.get("annotation").and_then(Value::as_str)).collect();
+            let text: String = l
+                .iter()
+                .filter_map(|c| c.get("annotation").and_then(Value::as_str))
+                .collect();
             string_method(&text, method, value.as_str().unwrap_or(""), cx)
         }),
     }
@@ -362,7 +491,12 @@ fn comments_rule(item: &Item, method: &str, value: &Value, cx: &Context) -> bool
 
 /// A numeric rule with Eagle's `[a, b]` value (`b` only for `between`).
 fn number_rule(x: f64, method: &str, value: &Value) -> bool {
-    let n = |i: usize| value.as_array().and_then(|a| a.get(i)).and_then(Value::as_f64);
+    let n = |i: usize| {
+        value
+            .as_array()
+            .and_then(|a| a.get(i))
+            .and_then(Value::as_f64)
+    };
     compare(x, method, n(0), n(1))
 }
 
@@ -413,14 +547,19 @@ fn parse_float(v: &Value) -> Option<f64> {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => {
             let s = s.trim_start();
-            (1..=s.len()).rev().filter(|&i| s.is_char_boundary(i)).find_map(|i| {
-                let p = &s[..i];
-                // Rust also parses "inf", "nan" and a trailing "e"-less exponent
-                // form JavaScript doesn't; keep to digits, sign, dot and exponent.
-                (p.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E')) && p.bytes().any(|b| b.is_ascii_digit()))
+            (1..=s.len())
+                .rev()
+                .filter(|&i| s.is_char_boundary(i))
+                .find_map(|i| {
+                    let p = &s[..i];
+                    // Rust also parses "inf", "nan" and a trailing "e"-less exponent
+                    // form JavaScript doesn't; keep to digits, sign, dot and exponent.
+                    (p.bytes().all(|b| {
+                        b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E')
+                    }) && p.bytes().any(|b| b.is_ascii_digit()))
                     .then(|| p.parse::<f64>().ok())
                     .flatten()
-            })
+                })
         }
         _ => None,
     }
@@ -435,7 +574,11 @@ fn nth_number(v: &Value, n: usize) -> Option<f64> {
     let mut i = 0;
     while i < s.len() {
         let sign = usize::from(matches!(s[i], b'+' | b'-'));
-        let int = if i + sign < s.len() { digits(i + sign) } else { 0 };
+        let int = if i + sign < s.len() {
+            digits(i + sign)
+        } else {
+            0
+        };
         if int == 0 {
             i += 1;
             continue;
@@ -458,7 +601,12 @@ const DAY: f64 = 86_400_000.0;
 /// A date rule on a timestamp in ms with Eagle's `[a, b]` value (`a` in
 /// days for `within`).
 fn date_value(t: u64, method: &str, value: &Value) -> bool {
-    let n = |i: usize| value.as_array().and_then(|a| a.get(i)).and_then(Value::as_f64);
+    let n = |i: usize| {
+        value
+            .as_array()
+            .and_then(|a| a.get(i))
+            .and_then(Value::as_f64)
+    };
     t != 0 && date_rule(t as f64, method, n(0), n(1))
 }
 
@@ -476,11 +624,17 @@ fn date_rule(t: f64, method: &str, a: Option<f64>, b: Option<f64>) -> bool {
 }
 
 fn local_day(ms: f64) -> Option<NaiveDate> {
-    Local.timestamp_millis_opt(ms as i64).single().map(|d| d.date_naive())
+    Local
+        .timestamp_millis_opt(ms as i64)
+        .single()
+        .map(|d| d.date_naive())
 }
 
 fn set_rule(list: &[String], method: &str, value: &Value, tags: bool) -> bool {
-    let want: Vec<&str> = value.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let want: Vec<&str> = value
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
     let has = |w: &&str| list.iter().any(|x| x == w);
     match method {
         "union" => want.iter().any(has),
@@ -497,13 +651,23 @@ fn set_rule(list: &[String], method: &str, value: &Value, tags: bool) -> bool {
 /// `parent` (its ancestors' conditions apply too), for the dialog's live
 /// count while the rules are edited, as Eagle's dialog counts them. Empty
 /// conditions count nothing, as a group with no children shows nothing.
-pub fn count_draft(items: &[Item], folders: &FolderIndex, roots: &[SmartFolder], parent: Option<&str>, conditions: &[Value]) -> usize {
+pub fn count_draft(
+    items: &[Item],
+    folders: &FolderIndex,
+    roots: &[SmartFolder],
+    parent: Option<&str>,
+    conditions: &[Value],
+) -> usize {
     let mut ancestors: Vec<SmartFolder> = Vec::new();
     if let Some(pid) = parent {
         for r in roots {
             r.walk(&mut Vec::new(), &mut |f, path| {
                 if f.id == pid {
-                    ancestors = path.iter().map(|p| (*p).clone()).chain(std::iter::once(f.clone())).collect();
+                    ancestors = path
+                        .iter()
+                        .map(|p| (*p).clone())
+                        .chain(std::iter::once(f.clone()))
+                        .collect();
                 }
             });
         }
@@ -521,13 +685,20 @@ pub fn count_draft(items: &[Item], folders: &FolderIndex, roots: &[SmartFolder],
     };
     let refs: Vec<&SmartFolder> = ancestors.iter().collect();
     let cx = Context::new(folders);
-    items.iter().filter(|i| contains(i, &draft, &refs, &cx)).count()
+    items
+        .iter()
+        .filter(|i| contains(i, &draft, &refs, &cx))
+        .count()
 }
 
 impl Library {
     /// The library's smart folders, top level first.
     pub fn smart_folders(&self) -> Vec<SmartFolder> {
-        self.metadata.smart_folders.iter().filter_map(SmartFolder::from_value).collect()
+        self.metadata
+            .smart_folders
+            .iter()
+            .filter_map(SmartFolder::from_value)
+            .collect()
     }
 
     /// Ids of live items in the smart folder `id`.
@@ -541,11 +712,16 @@ impl Library {
                 }
             });
         }
-        let Some((folder, ancestors)) = found else { return Vec::new() };
+        let Some((folder, ancestors)) = found else {
+            return Vec::new();
+        };
         let refs: Vec<&SmartFolder> = ancestors.iter().collect();
         let fx = search::folder_index(&self.metadata.folders);
         let cx = Context::new(&fx);
-        self.items().iter().filter(|i| contains(i, &folder, &refs, &cx)).collect()
+        self.items()
+            .iter()
+            .filter(|i| contains(i, &folder, &refs, &cx))
+            .collect()
     }
 
     /// Adds a top-level smart folder at the end and returns its id.
@@ -559,7 +735,12 @@ impl Library {
     /// `modificationTime`, `conditions`, `children`). Eagle writes nested
     /// entries as its dialog built them, with the parent's id added
     /// (`id`, `name`, `conditions`, `modificationTime`, `children`, `parent`).
-    pub fn create_smart_folder_in(&mut self, parent: Option<&str>, name: &str, conditions: Vec<Value>) -> Result<String> {
+    pub fn create_smart_folder_in(
+        &mut self,
+        parent: Option<&str>,
+        name: &str,
+        conditions: Vec<Value>,
+    ) -> Result<String> {
         let id = ids::new_id();
         let (name, now) = (display_name(name), now_ms());
         match parent {
@@ -585,7 +766,11 @@ impl Library {
     /// `conditions`, `children`. A nested group keeps the key order of
     /// Eagle's new group object with `parent` added, as a group dragged into
     /// another smart folder would be written.
-    pub fn create_smart_folder_group(&mut self, parent: Option<&str>, name: &str) -> Result<String> {
+    pub fn create_smart_folder_group(
+        &mut self,
+        parent: Option<&str>,
+        name: &str,
+    ) -> Result<String> {
         let id = ids::new_id();
         let (name, now) = (display_name(name), now_ms());
         match parent {
@@ -606,7 +791,12 @@ impl Library {
 
     /// Replaces a smart folder's name and conditions (at any depth) and
     /// stamps its `modificationTime`, as Eagle's edit dialog does.
-    pub fn update_smart_folder(&mut self, id: &str, name: &str, conditions: Vec<Value>) -> Result<()> {
+    pub fn update_smart_folder(
+        &mut self,
+        id: &str,
+        name: &str,
+        conditions: Vec<Value>,
+    ) -> Result<()> {
         if let Some(v) = find_smart(&mut self.metadata.smart_folders, id) {
             v["name"] = json!(display_name(name));
             v["conditions"] = json!(conditions);
@@ -619,7 +809,9 @@ impl Library {
     /// rename does: only `name` changes (cut to 1024 characters), and
     /// `modificationTime` is left alone.
     pub fn rename_smart_folder(&mut self, id: &str, name: &str) -> Result<()> {
-        let Some(v) = find_smart(&mut self.metadata.smart_folders, id) else { return Err(self.no_smart(id)) };
+        let Some(v) = find_smart(&mut self.metadata.smart_folders, id) else {
+            return Err(self.no_smart(id));
+        };
         v["name"] = json!(display_name(name));
         self.save_metadata()
     }
@@ -636,8 +828,15 @@ impl Library {
     /// set to its parent's id and a top-level one loses it, as Eagle's drag
     /// does. Moving into itself or a descendant is refused. Children keep
     /// narrowing their new ancestors when evaluated.
-    pub fn move_smart_folder(&mut self, id: &str, parent: Option<&str>, index: usize) -> Result<()> {
-        let Some(entry) = find_smart(&mut self.metadata.smart_folders, id) else { return Err(self.no_smart(id)) };
+    pub fn move_smart_folder(
+        &mut self,
+        id: &str,
+        parent: Option<&str>,
+        index: usize,
+    ) -> Result<()> {
+        let Some(entry) = find_smart(&mut self.metadata.smart_folders, id) else {
+            return Err(self.no_smart(id));
+        };
         if let Some(p) = parent {
             if find_smart(std::slice::from_mut(entry), p).is_some() {
                 return Err(self.invalid("cannot move a smart folder into itself"));
@@ -646,7 +845,8 @@ impl Library {
                 return Err(self.no_smart(p));
             }
         }
-        let mut entry = remove_smart(&mut self.metadata.smart_folders, id).ok_or_else(|| self.no_smart(id))?;
+        let mut entry =
+            remove_smart(&mut self.metadata.smart_folders, id).ok_or_else(|| self.no_smart(id))?;
         if let Some(m) = entry.as_object_mut() {
             match parent {
                 Some(p) => {
@@ -659,7 +859,9 @@ impl Library {
         }
         let siblings = match parent {
             None => &mut self.metadata.smart_folders,
-            Some(p) => children_of(find_smart(&mut self.metadata.smart_folders, p).expect("parent checked above")),
+            Some(p) => children_of(
+                find_smart(&mut self.metadata.smart_folders, p).expect("parent checked above"),
+            ),
         };
         siblings.insert(index.min(siblings.len()), entry);
         self.save_metadata()
@@ -669,8 +871,15 @@ impl Library {
     /// `description` is replaced where it is; a missing one goes right after
     /// `name`. `modificationTime` is left alone, as Eagle leaves it.
     pub fn set_smart_folder_description(&mut self, id: &str, description: &str) -> Result<()> {
-        let Some(m) = find_smart(&mut self.metadata.smart_folders, id).and_then(Value::as_object_mut) else { return Err(self.no_smart(id)) };
-        let after_name = m.keys().position(|k| k == "name").map_or(m.len(), |i| i + 1);
+        let Some(m) =
+            find_smart(&mut self.metadata.smart_folders, id).and_then(Value::as_object_mut)
+        else {
+            return Err(self.no_smart(id));
+        };
+        let after_name = m
+            .keys()
+            .position(|k| k == "name")
+            .map_or(m.len(), |i| i + 1);
         put(m, "description", Some(json!(description)), Some(after_name));
         self.save_metadata()
     }
@@ -679,20 +888,47 @@ impl Library {
     /// the current value to keep one. A new key goes where Eagle's save
     /// puts it on a top-level entry (right after `id`), or at the end of a
     /// nested one. `modificationTime` is left alone.
-    pub fn set_smart_folder_icon(&mut self, id: &str, icon: Option<&str>, color: Option<&str>) -> Result<()> {
+    pub fn set_smart_folder_icon(
+        &mut self,
+        id: &str,
+        icon: Option<&str>,
+        color: Option<&str>,
+    ) -> Result<()> {
         self.check_color(color)?;
-        let top = self.metadata.smart_folders.iter().any(|v| v.get("id").and_then(Value::as_str) == Some(id));
-        let Some(m) = find_smart(&mut self.metadata.smart_folders, id).and_then(Value::as_object_mut) else { return Err(self.no_smart(id)) };
+        let top = self
+            .metadata
+            .smart_folders
+            .iter()
+            .any(|v| v.get("id").and_then(Value::as_str) == Some(id));
+        let Some(m) =
+            find_smart(&mut self.metadata.smart_folders, id).and_then(Value::as_object_mut)
+        else {
+            return Err(self.no_smart(id));
+        };
         put(m, "icon", icon.map(|s| json!(s)), top.then_some(1));
         let after_icon = usize::from(m.contains_key("icon")) + 1;
-        put(m, "iconColor", color.map(|s| json!(s)), top.then_some(after_icon));
+        put(
+            m,
+            "iconColor",
+            color.map(|s| json!(s)),
+            top.then_some(after_icon),
+        );
         self.save_metadata()
     }
 
     /// Sets a smart folder's own sort, or clears it (`orderBy` and
     /// `sortIncrease` both go).
-    pub fn set_smart_folder_order(&mut self, id: &str, order: Option<FolderOrder>, increase: bool) -> Result<()> {
-        let Some(m) = find_smart(&mut self.metadata.smart_folders, id).and_then(Value::as_object_mut) else { return Err(self.no_smart(id)) };
+    pub fn set_smart_folder_order(
+        &mut self,
+        id: &str,
+        order: Option<FolderOrder>,
+        increase: bool,
+    ) -> Result<()> {
+        let Some(m) =
+            find_smart(&mut self.metadata.smart_folders, id).and_then(Value::as_object_mut)
+        else {
+            return Err(self.no_smart(id));
+        };
         put(m, "orderBy", order.map(|o| json!(o.as_str())), None);
         put(m, "sortIncrease", order.map(|_| json!(increase)), None);
         self.save_metadata()
@@ -715,14 +951,21 @@ impl Library {
             }
         }
         let parent = self.smart_parent(id).ok_or_else(|| self.no_smart(id))?;
-        let mut copy = find_smart(&mut self.metadata.smart_folders, id).expect("found above").clone();
+        let mut copy = find_smart(&mut self.metadata.smart_folders, id)
+            .expect("found above")
+            .clone();
         fresh(&mut copy);
         let new_id = copy["id"].as_str().expect("just set").to_string();
         let siblings = match parent {
             None => &mut self.metadata.smart_folders,
-            Some(p) => children_of(find_smart(&mut self.metadata.smart_folders, &p).expect("parent exists")),
+            Some(p) => children_of(
+                find_smart(&mut self.metadata.smart_folders, &p).expect("parent exists"),
+            ),
         };
-        let at = siblings.iter().position(|v| v.get("id").and_then(Value::as_str) == Some(id)).expect("in its parent");
+        let at = siblings
+            .iter()
+            .position(|v| v.get("id").and_then(Value::as_str) == Some(id))
+            .expect("in its parent");
         siblings.insert(at, copy);
         self.save_metadata()?;
         Ok(new_id)
@@ -737,7 +980,13 @@ impl Library {
                 if vid == Some(id) {
                     return Some(parent.map(str::to_string));
                 }
-                go(v.get("children").and_then(Value::as_array).map_or(&[], Vec::as_slice), vid, id)
+                go(
+                    v.get("children")
+                        .and_then(Value::as_array)
+                        .map_or(&[], Vec::as_slice),
+                    vid,
+                    id,
+                )
             })
         }
         go(&self.metadata.smart_folders, None, id)
@@ -778,10 +1027,17 @@ fn find_smart<'a>(list: &'a mut [Value], id: &str) -> Option<&'a mut Value> {
 }
 
 fn remove_smart(list: &mut Vec<Value>, id: &str) -> Option<Value> {
-    if let Some(pos) = list.iter().position(|v| v.get("id").and_then(Value::as_str) == Some(id)) {
+    if let Some(pos) = list
+        .iter()
+        .position(|v| v.get("id").and_then(Value::as_str) == Some(id))
+    {
         return Some(list.remove(pos));
     }
-    list.iter_mut().find_map(|v| v.get_mut("children").and_then(Value::as_array_mut).and_then(|c| remove_smart(c, id)))
+    list.iter_mut().find_map(|v| {
+        v.get_mut("children")
+            .and_then(Value::as_array_mut)
+            .and_then(|c| remove_smart(c, id))
+    })
 }
 
 /// An entry's `children`, created (at the end) when missing.
@@ -810,7 +1066,10 @@ mod tests {
     }
 
     fn folder(conditions: Value) -> SmartFolder {
-        SmartFolder::from_value(&json!({"id": "S", "name": "s", "conditions": conditions, "children": []})).unwrap()
+        SmartFolder::from_value(
+            &json!({"id": "S", "name": "s", "conditions": conditions, "children": []}),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -825,7 +1084,9 @@ mod tests {
             {"match": "AND", "rules": [{"property": "tags", "method": "union", "value": ["red"]}]}
         ]})).unwrap()];
         let fx = FolderIndex::new();
-        let logo = [json!({"match": "AND", "rules": [{"property": "name", "method": "contain", "value": "logo"}]})];
+        let logo = [
+            json!({"match": "AND", "rules": [{"property": "name", "method": "contain", "value": "logo"}]}),
+        ];
         assert_eq!(count_draft(&items, &fx, &roots, None, &logo), 2);
         assert_eq!(count_draft(&items, &fx, &roots, Some("P"), &logo), 1);
         assert_eq!(count_draft(&items, &fx, &roots, Some("gone"), &logo), 2);
@@ -843,127 +1104,316 @@ mod tests {
             {"property": "type", "method": "equal", "value": "png"},
             {"property": "fileSize", "method": ">=", "value": [2, 0], "unit": "mb"}
         ]}])));
-        assert!(!yes(json!([{"match": "AND", "rules": [{"property": "tags", "method": "intersection", "value": ["logo", "blue"]}]}])));
+        assert!(!yes(
+            json!([{"match": "AND", "rules": [{"property": "tags", "method": "intersection", "value": ["logo", "blue"]}]}])
+        ));
         assert!(yes(json!([{"match": "OR", "rules": [
             {"property": "tags", "method": "union", "value": ["blue"]},
             {"property": "shape", "method": "equal", "value": "panoramic-landscape"}
         ]}])));
-        assert!(!yes(json!([{"match": "OR", "boolean": "FALSE", "rules": [{"property": "name", "method": "startWith", "value": "red"}]}])));
-        assert!(yes(json!([{"rules": [{"property": "color", "method": "similar", "value": "#FF1010"}]}])));
-        assert!(!yes(json!([{"rules": [{"property": "color", "method": "similar", "value": "#1010FF"}]}])));
-        assert!(yes(json!([{"rules": [{"property": "rating", "method": "equal", "value": "none"}]}])));
-        assert!(!yes(json!([{"rules": [{"property": "name", "method": "contain", "value": ""}]}])));
-        assert!(!yes(json!([{"rules": [{"property": "bpm", "method": ">=", "value": [0, 0]}]}])), "no bpm never matches");
+        assert!(!yes(
+            json!([{"match": "OR", "boolean": "FALSE", "rules": [{"property": "name", "method": "startWith", "value": "red"}]}])
+        ));
+        assert!(yes(
+            json!([{"rules": [{"property": "color", "method": "similar", "value": "#FF1010"}]}])
+        ));
+        assert!(!yes(
+            json!([{"rules": [{"property": "color", "method": "similar", "value": "#1010FF"}]}])
+        ));
+        assert!(yes(
+            json!([{"rules": [{"property": "rating", "method": "equal", "value": "none"}]}])
+        ));
+        assert!(!yes(
+            json!([{"rules": [{"property": "name", "method": "contain", "value": ""}]}])
+        ));
+        assert!(
+            !yes(json!([{"rules": [{"property": "bpm", "method": ">=", "value": [0, 0]}]}])),
+            "no bpm never matches"
+        );
         let song = item(json!({"ext": "mp3", "bpm": 128}));
-        let rule = |m: &str, v: Value| contains(&song, &folder(json!([{"rules": [{"property": "bpm", "method": m, "value": v}]}])), &[], &cx);
-        assert!(rule("between", json!([120, 130])) && rule("=", json!([128, 0])) && !rule("<", json!([128, 0])));
+        let rule = |m: &str, v: Value| {
+            contains(
+                &song,
+                &folder(json!([{"rules": [{"property": "bpm", "method": m, "value": v}]}])),
+                &[],
+                &cx,
+            )
+        };
+        assert!(
+            rule("between", json!([120, 130]))
+                && rule("=", json!([128, 0]))
+                && !rule("<", json!([128, 0]))
+        );
     }
 
     /// Whether `it` passes a single rule, with activated fonts read from `fonts`.
     fn one(it: &Item, rule: Value, fonts: Option<PathBuf>) -> bool {
         let fx = FolderIndex::new();
         let cx = Context::with_font_dir(&fx, fonts);
-        contains(it, &folder(json!([{"match": "AND", "rules": [rule]}])), &[], &cx)
+        contains(
+            it,
+            &folder(json!([{"match": "AND", "rules": [rule]}])),
+            &[],
+            &cx,
+        )
     }
 
     #[test]
     fn comments_rule() {
-        let it = item(json!({"comments": [{"id": "c1", "annotation": "Fix the Logo"}, {"id": "c2", "annotation": " later"}]}));
-        let r = |m: &str, v: &str| one(&it, json!({"property": "comments", "method": m, "value": v}), None);
-        assert!(r("contain", "Logo later") && !r("contain", "logo"), "joined text, case-sensitive");
+        let it = item(
+            json!({"comments": [{"id": "c1", "annotation": "Fix the Logo"}, {"id": "c2", "annotation": " later"}]}),
+        );
+        let r = |m: &str, v: &str| {
+            one(
+                &it,
+                json!({"property": "comments", "method": m, "value": v}),
+                None,
+            )
+        };
+        assert!(
+            r("contain", "Logo later") && !r("contain", "logo"),
+            "joined text, case-sensitive"
+        );
         assert!(r("uncontain", "logo") && r("equal", "Fix the Logo later"));
-        assert!(r("startWith", "fix") && r("endWith", "LATER"), "begins/ends ignore case");
-        assert!(r("regex", "L.go\\s") && !r("regex", "l.go"), "regex is case-sensitive");
-        assert!(r("not-empty", "") && !r("empty", "") && r("contain", ""), "an empty value is not refused");
+        assert!(
+            r("startWith", "fix") && r("endWith", "LATER"),
+            "begins/ends ignore case"
+        );
+        assert!(
+            r("regex", "L.go\\s") && !r("regex", "l.go"),
+            "regex is case-sensitive"
+        );
+        assert!(
+            r("not-empty", "") && !r("empty", "") && r("contain", ""),
+            "an empty value is not refused"
+        );
         let none = item(json!({}));
         let empty = item(json!({"comments": []}));
-        let c = |it: &Item, m: &str| one(it, json!({"property": "comments", "method": m, "value": ""}), None);
+        let c = |it: &Item, m: &str| {
+            one(
+                it,
+                json!({"property": "comments", "method": m, "value": ""}),
+                None,
+            )
+        };
         assert!(c(&none, "empty") && c(&empty, "empty") && !c(&none, "not-empty"));
-        assert!(!c(&none, "contain") && c(&empty, "contain"), "no list fails, an empty list joins to empty text");
+        assert!(
+            !c(&none, "contain") && c(&empty, "contain"),
+            "no list fails, an empty list joins to empty text"
+        );
     }
 
     #[test]
     fn camera_and_exposure_rules() {
-        let photo = item(json!({"rawMetas": {"timestamp": 1_700_000_000_000_u64, "camera": "Canon EOS R5", "isoSpeed": 400, "focalLength": "50.0 mm", "shutter": "1/250.0 sec", "aperture": "f/2.8"}}));
+        let photo = item(
+            json!({"rawMetas": {"timestamp": 1_700_000_000_000_u64, "camera": "Canon EOS R5", "isoSpeed": 400, "focalLength": "50.0 mm", "shutter": "1/250.0 sec", "aperture": "f/2.8"}}),
+        );
         let plain = item(json!({}));
-        let r = |it: &Item, p: &str, m: &str, v: Value| one(it, json!({"property": p, "method": m, "value": v}), None);
-        assert!(r(&photo, "camera", "contain", json!("eos")) && r(&photo, "camera", "startWith", json!("CANON")));
-        assert!(r(&photo, "camera", "regex", json!("r\\d$")) && !r(&photo, "camera", "equal", json!("canon")));
-        assert!(!r(&plain, "camera", "empty", json!("")), "no camera fails every method, as in Eagle");
-        assert!(r(&photo, "iso", ">", json!([100, 0])) && r(&photo, "iso", "=", json!(["400", 0])) && !r(&photo, "iso", "<", json!([400, 0])));
-        assert!(r(&photo, "iso", "between", json!([400, 800])) && !r(&plain, "iso", ">", json!([0, 0])));
-        assert!(r(&photo, "aperture", "=", json!([2.8, 0])) && r(&photo, "aperture", "<", json!(["4", 0])));
-        assert!(r(&photo, "focalLength", ">=", json!([50, 0])) && !r(&photo, "focalLength", ">", json!([50, 0])));
-        assert!(r(&photo, "shutter", "=", json!([250, 0])), "the shutter's denominator");
+        let r = |it: &Item, p: &str, m: &str, v: Value| {
+            one(it, json!({"property": p, "method": m, "value": v}), None)
+        };
+        assert!(
+            r(&photo, "camera", "contain", json!("eos"))
+                && r(&photo, "camera", "startWith", json!("CANON"))
+        );
+        assert!(
+            r(&photo, "camera", "regex", json!("r\\d$"))
+                && !r(&photo, "camera", "equal", json!("canon"))
+        );
+        assert!(
+            !r(&plain, "camera", "empty", json!("")),
+            "no camera fails every method, as in Eagle"
+        );
+        assert!(
+            r(&photo, "iso", ">", json!([100, 0]))
+                && r(&photo, "iso", "=", json!(["400", 0]))
+                && !r(&photo, "iso", "<", json!([400, 0]))
+        );
+        assert!(
+            r(&photo, "iso", "between", json!([400, 800])) && !r(&plain, "iso", ">", json!([0, 0]))
+        );
+        assert!(
+            r(&photo, "aperture", "=", json!([2.8, 0]))
+                && r(&photo, "aperture", "<", json!(["4", 0]))
+        );
+        assert!(
+            r(&photo, "focalLength", ">=", json!([50, 0]))
+                && !r(&photo, "focalLength", ">", json!([50, 0]))
+        );
+        assert!(
+            r(&photo, "shutter", "=", json!([250, 0])),
+            "the shutter's denominator"
+        );
         let long = item(json!({"rawMetas": {"shutter": "2.0 sec", "isoSpeed": "100 ISO"}}));
-        assert!(!r(&long, "shutter", ">", json!([0, 0])), "a whole-second exposure has no second number");
-        assert!(r(&long, "iso", "=", json!([100, 0])), "parseInt reads the leading digits");
+        assert!(
+            !r(&long, "shutter", ">", json!([0, 0])),
+            "a whole-second exposure has no second number"
+        );
+        assert!(
+            r(&long, "iso", "=", json!([100, 0])),
+            "parseInt reads the leading digits"
+        );
         let day = 1_700_000_000_000_u64;
-        assert!(r(&photo, "timestamp", "on", json!([day + 1000])) && r(&photo, "timestamp", "after", json!([day])));
-        assert!(r(&photo, "timestamp", "between", json!([day - 1, day])) && !r(&photo, "timestamp", "before", json!([day - 2 * 86_400_000])));
+        assert!(
+            r(&photo, "timestamp", "on", json!([day + 1000]))
+                && r(&photo, "timestamp", "after", json!([day]))
+        );
+        assert!(
+            r(&photo, "timestamp", "between", json!([day - 1, day]))
+                && !r(&photo, "timestamp", "before", json!([day - 2 * 86_400_000]))
+        );
         assert!(!r(&plain, "timestamp", "after", json!([0])));
     }
 
     #[test]
     fn duration_rule() {
         let clip = item(json!({"ext": "mp4", "duration": 90.0}));
-        let r = |m: &str, v: Value, unit: &str| one(&clip, json!({"property": "duration", "method": m, "value": v, "unit": unit}), None);
-        assert!(r("=", json!([90, 0]), "s") && r("=", json!([1.5, 0]), "m") && r("<", json!([1, 0]), "h"));
+        let r = |m: &str, v: Value, unit: &str| {
+            one(
+                &clip,
+                json!({"property": "duration", "method": m, "value": v, "unit": unit}),
+                None,
+            )
+        };
+        assert!(
+            r("=", json!([90, 0]), "s")
+                && r("=", json!([1.5, 0]), "m")
+                && r("<", json!([1, 0]), "h")
+        );
         assert!(r("between", json!([1, 2]), "m") && !r(">", json!([90, 0]), "s"));
-        assert!(r("<=", json!([90, 0]), "other"), "an unknown unit is seconds");
+        assert!(
+            r("<=", json!([90, 0]), "other"),
+            "an unknown unit is seconds"
+        );
         let still = item(json!({}));
-        assert!(!one(&still, json!({"property": "duration", "method": ">=", "value": [0, 0], "unit": "s"}), None));
+        assert!(!one(
+            &still,
+            json!({"property": "duration", "method": ">=", "value": [0, 0], "unit": "s"}),
+            None
+        ));
     }
 
     #[test]
     fn font_activated_rule() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ArialMT.ttf"), b"").unwrap();
-        let font = |ps: &str| item(json!({"ext": "ttf", "fontMetas": {"postScriptName": {"en": ps}}}));
-        let r = |it: &Item, m: &str, d: Option<PathBuf>| one(it, json!({"property": "fontActivated", "method": m}), d);
+        let font =
+            |ps: &str| item(json!({"ext": "ttf", "fontMetas": {"postScriptName": {"en": ps}}}));
+        let r = |it: &Item, m: &str, d: Option<PathBuf>| {
+            one(it, json!({"property": "fontActivated", "method": m}), d)
+        };
         let d = || Some(dir.path().to_path_buf());
         assert!(r(&font("ArialMT"), "activate", d()) && !r(&font("ArialMT"), "deactivate", d()));
         assert!(!r(&font("Other"), "activate", d()) && r(&font("Other"), "deactivate", d()));
-        assert!(r(&font("ArialMT"), "deactivate", None), "no font folder: nothing is activated");
-        assert!(!r(&item(json!({})), "deactivate", d()), "not a font fails both");
+        assert!(
+            r(&font("ArialMT"), "deactivate", None),
+            "no font folder: nothing is activated"
+        );
+        assert!(
+            !r(&item(json!({})), "deactivate", d()),
+            "not a font fails both"
+        );
         // Eagle's folder and falcon's both count.
         let falcon = tempfile::tempdir().unwrap();
         std::fs::write(falcon.path().join("Inter-Bold.otf"), b"").unwrap();
-        let otf = |ps: &str| item(json!({"ext": "otf", "fontMetas": {"postScriptName": {"en": ps}}}));
+        let otf =
+            |ps: &str| item(json!({"ext": "otf", "fontMetas": {"postScriptName": {"en": ps}}}));
         let fx = FolderIndex::new();
         let both = |it: &Item, m: &str| {
-            let cx = Context::with_font_dirs(&fx, vec![dir.path().to_path_buf(), falcon.path().to_path_buf()]);
-            contains(it, &folder(json!([{"match": "AND", "rules": [{"property": "fontActivated", "method": m}]}])), &[], &cx)
+            let cx = Context::with_font_dirs(
+                &fx,
+                vec![dir.path().to_path_buf(), falcon.path().to_path_buf()],
+            );
+            contains(
+                it,
+                &folder(
+                    json!([{"match": "AND", "rules": [{"property": "fontActivated", "method": m}]}]),
+                ),
+                &[],
+                &cx,
+            )
         };
         assert!(both(&font("ArialMT"), "activate"), "in Eagle's folder");
-        assert!(both(&otf("Inter-Bold"), "activate") && !both(&otf("Inter-Bold"), "deactivate"), "in falcon's folder");
+        assert!(
+            both(&otf("Inter-Bold"), "activate") && !both(&otf("Inter-Bold"), "deactivate"),
+            "in falcon's folder"
+        );
         assert!(both(&otf("Other"), "deactivate"));
     }
 
     #[test]
     fn regex_and_anchored_methods() {
         let it = item(json!({"name": "Report 2024.v2"}));
-        let r = |m: &str, v: &str| one(&it, json!({"property": "name", "method": m, "value": v}), None);
-        assert!(r("regex", "^report \\d{4}") && !r("regex", "^\\d"), "a real regex, on lower-cased text");
+        let r = |m: &str, v: &str| {
+            one(
+                &it,
+                json!({"property": "name", "method": m, "value": v}),
+                None,
+            )
+        };
+        assert!(
+            r("regex", "^report \\d{4}") && !r("regex", "^\\d"),
+            "a real regex, on lower-cased text"
+        );
         assert!(r("regex", "REPORT"), "the pattern is lower-cased too");
-        assert!(!r("regex", "(") && !r("regex", "(?<=x"), "a pattern that doesn't compile never matches");
-        assert!(r("regex", "(?<=report )\\d{4}") && !r("regex", "(?<!report )\\d{4}"), "look-behind, as JavaScript's");
-        assert!(r("regex", "\\d(?=\\.v)") && !r("regex", "4(?=\\d)"), "look-ahead");
-        assert!(r("regex", "(\\d)\\d\\1") && !r("regex", "(\\d)\\1"), "backreferences: 202 repeats its 2");
-        assert!(r("startWith", "rep") && r("endWith", "v\\d") && r("startWith", "r.p"), "begins/ends take patterns");
+        assert!(
+            !r("regex", "(") && !r("regex", "(?<=x"),
+            "a pattern that doesn't compile never matches"
+        );
+        assert!(
+            r("regex", "(?<=report )\\d{4}") && !r("regex", "(?<!report )\\d{4}"),
+            "look-behind, as JavaScript's"
+        );
+        assert!(
+            r("regex", "\\d(?=\\.v)") && !r("regex", "4(?=\\d)"),
+            "look-ahead"
+        );
+        assert!(
+            r("regex", "(\\d)\\d\\1") && !r("regex", "(\\d)\\1"),
+            "backreferences: 202 repeats its 2"
+        );
+        assert!(
+            r("startWith", "rep") && r("endWith", "v\\d") && r("startWith", "r.p"),
+            "begins/ends take patterns"
+        );
         assert!(!r("regex", ""), "an empty value is refused");
     }
 
     #[test]
     fn on_compares_local_days() {
         use chrono::{Local, TimeZone};
-        let noon = Local.with_ymd_and_hms(2024, 3, 10, 12, 0, 0).single().unwrap().timestamp_millis() as u64;
-        let late = Local.with_ymd_and_hms(2024, 3, 10, 23, 30, 0).single().unwrap().timestamp_millis() as u64;
-        let early = Local.with_ymd_and_hms(2024, 3, 10, 0, 15, 0).single().unwrap().timestamp_millis() as u64;
-        let next = Local.with_ymd_and_hms(2024, 3, 11, 0, 15, 0).single().unwrap().timestamp_millis() as u64;
+        let noon = Local
+            .with_ymd_and_hms(2024, 3, 10, 12, 0, 0)
+            .single()
+            .unwrap()
+            .timestamp_millis() as u64;
+        let late = Local
+            .with_ymd_and_hms(2024, 3, 10, 23, 30, 0)
+            .single()
+            .unwrap()
+            .timestamp_millis() as u64;
+        let early = Local
+            .with_ymd_and_hms(2024, 3, 10, 0, 15, 0)
+            .single()
+            .unwrap()
+            .timestamp_millis() as u64;
+        let next = Local
+            .with_ymd_and_hms(2024, 3, 11, 0, 15, 0)
+            .single()
+            .unwrap()
+            .timestamp_millis() as u64;
         let at = |t: u64| item(json!({"modificationTime": t}));
-        let on = |t: u64, day: u64| one(&at(t), json!({"property": "createTime", "method": "on", "value": [day]}), None);
-        assert!(on(late, noon) && on(early, noon) && on(noon, late), "any time on the same local day");
+        let on = |t: u64, day: u64| {
+            one(
+                &at(t),
+                json!({"property": "createTime", "method": "on", "value": [day]}),
+                None,
+            )
+        };
+        assert!(
+            on(late, noon) && on(early, noon) && on(noon, late),
+            "any time on the same local day"
+        );
         assert!(!on(next, noon) && !on(noon, next));
     }
 
@@ -976,31 +1426,68 @@ mod tests {
         let unknown = json!({"property": "mystery", "method": "equal", "value": "x"});
         let hit = json!({"property": "name", "method": "contain", "value": "logo"});
         let miss = json!({"property": "name", "method": "contain", "value": "zzz"});
-        assert!(yes(json!([{"match": "OR", "rules": []}])), "no rules passes");
-        assert!(yes(json!([{"match": "OR", "rules": [hit, unknown]}])), "OR stops at the first hit");
-        assert!(!yes(json!([{"match": "AND", "rules": [hit, unknown]}])), "an unknown property that is reached fails");
-        assert!(!yes(json!([{"match": "AND", "boolean": "FALSE", "rules": [hit, unknown]}])), "even when negated");
-        assert!(yes(json!([{"match": "AND", "boolean": "FALSE", "rules": [miss, unknown]}])), "AND stops at the first miss");
-        assert!(!yes(json!([{"match": "OR"}])), "a condition without rules fails");
+        assert!(
+            yes(json!([{"match": "OR", "rules": []}])),
+            "no rules passes"
+        );
+        assert!(
+            yes(json!([{"match": "OR", "rules": [hit, unknown]}])),
+            "OR stops at the first hit"
+        );
+        assert!(
+            !yes(json!([{"match": "AND", "rules": [hit, unknown]}])),
+            "an unknown property that is reached fails"
+        );
+        assert!(
+            !yes(json!([{"match": "AND", "boolean": "FALSE", "rules": [hit, unknown]}])),
+            "even when negated"
+        );
+        assert!(
+            yes(json!([{"match": "AND", "boolean": "FALSE", "rules": [miss, unknown]}])),
+            "AND stops at the first miss"
+        );
+        assert!(
+            !yes(json!([{"match": "OR"}])),
+            "a condition without rules fails"
+        );
     }
 
     #[test]
     fn rating_rule() {
         let rated = item(json!({"star": 3}));
         let unrated = item(json!({}));
-        let r = |it: &Item, m: &str, v: Value| one(it, json!({"property": "rating", "method": m, "value": v}), None);
-        assert!(r(&rated, "equal", json!("3")) && r(&unrated, "equal", json!("none")) && !r(&rated, "equal", json!("none")));
+        let r = |it: &Item, m: &str, v: Value| {
+            one(
+                it,
+                json!({"property": "rating", "method": m, "value": v}),
+                None,
+            )
+        };
+        assert!(
+            r(&rated, "equal", json!("3"))
+                && r(&unrated, "equal", json!("none"))
+                && !r(&rated, "equal", json!("none"))
+        );
         assert!(r(&rated, "unequal", json!("none")) && !r(&unrated, "unequal", json!("none")));
-        assert!(r(&rated, "contain", json!("35")) && !r(&rated, "contain", json!("45")) && !r(&unrated, "contain", json!("12345")));
-        assert!(r(&unrated, "contain", json!("none")) && r(&rated, "contain", json!("1none")), "any none matches everything");
+        assert!(
+            r(&rated, "contain", json!("35"))
+                && !r(&rated, "contain", json!("45"))
+                && !r(&unrated, "contain", json!("12345"))
+        );
+        assert!(
+            r(&unrated, "contain", json!("none")) && r(&rated, "contain", json!("1none")),
+            "any none matches everything"
+        );
         assert!(r(&rated, "contain", json!(["3", "5"])));
     }
 
     #[test]
     fn children_narrow_their_parent() {
         let it = item(json!({}));
-        let parent = folder(json!([{"rules": [{"property": "type", "method": "equal", "value": "jpg"}]}]));
-        let child = folder(json!([{"rules": [{"property": "name", "method": "contain", "value": "red"}]}]));
+        let parent =
+            folder(json!([{"rules": [{"property": "type", "method": "equal", "value": "jpg"}]}]));
+        let child =
+            folder(json!([{"rules": [{"property": "name", "method": "contain", "value": "red"}]}]));
         let fx = FolderIndex::new();
         let cx = Context::with_font_dir(&fx, None);
         assert!(contains(&it, &child, &[], &cx));
@@ -1013,14 +1500,30 @@ mod tests {
         let jpg = item(json!({"id": "Y", "ext": "jpg", "name": "Blue"}));
         let fx = FolderIndex::new();
         let cx = Context::with_font_dir(&fx, None);
-        let by = |ext: &str| folder(json!([{"rules": [{"property": "type", "method": "equal", "value": ext}]}]));
-        let group = SmartFolder { id: "G".into(), children: vec![by("png"), by("jpg")], ..folder(json!([])) };
+        let by = |ext: &str| {
+            folder(json!([{"rules": [{"property": "type", "method": "equal", "value": ext}]}]))
+        };
+        let group = SmartFolder {
+            id: "G".into(),
+            children: vec![by("png"), by("jpg")],
+            ..folder(json!([]))
+        };
         assert!(group.is_group() && !by("png").is_group());
         assert!(contains(&png, &group, &[], &cx) && contains(&jpg, &group, &[], &cx));
         let empty = folder(json!([]));
-        assert!(!contains(&png, &empty, &[], &cx), "a group without children shows nothing");
+        assert!(
+            !contains(&png, &empty, &[], &cx),
+            "a group without children shows nothing"
+        );
         // A group inside a group unions its own children.
-        let outer = SmartFolder { id: "O".into(), children: vec![SmartFolder { children: vec![by("jpg")], ..folder(json!([])) }], ..folder(json!([])) };
+        let outer = SmartFolder {
+            id: "O".into(),
+            children: vec![SmartFolder {
+                children: vec![by("jpg")],
+                ..folder(json!([]))
+            }],
+            ..folder(json!([]))
+        };
         assert!(contains(&jpg, &outer, &[], &cx) && !contains(&png, &outer, &[], &cx));
         let trashed = item(json!({"isDeleted": true}));
         assert!(!contains(&trashed, &group, &[], &cx));
@@ -1035,13 +1538,31 @@ mod tests {
         let png = lib.create_smart_folder_in(Some(&g), "PNG", vec![json!({"match": "AND", "rules": [{"property": "type", "method": "equal", "value": "png"}]})]).unwrap();
         assert!(lib.create_smart_folder_group(Some("NOPE"), "x").is_err());
         let text = std::fs::read_to_string(lib.root().join("metadata.json")).unwrap();
-        assert!(text.contains(&format!(r#"{{"id":"{g}","icon":"grid","name":"Mine","description":"","modificationTime":"#)), "{text}");
-        assert!(text.contains(&format!(r#""conditions":[],"children":[{{"id":"{inner}","name":"Inner","modificationTime":"#)), "{text}");
-        assert!(text.contains(&format!(r#""children":[],"conditions":[],"icon":"grid","parent":"{g}"}}"#)), "{text}");
+        assert!(
+            text.contains(&format!(
+                r#"{{"id":"{g}","icon":"grid","name":"Mine","description":"","modificationTime":"#
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                r#""conditions":[],"children":[{{"id":"{inner}","name":"Inner","modificationTime":"#
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                r#""children":[],"conditions":[],"icon":"grid","parent":"{g}"}}"#
+            )),
+            "{text}"
+        );
         let sf = lib.smart_folders();
         assert!(sf[0].is_group() && sf[0].children[0].is_group() && !sf[0].children[1].is_group());
         assert_eq!(sf[0].children[1].id, png);
-        assert!(lib.smart_folder_items(&g).is_empty(), "an empty library has nothing to show");
+        assert!(
+            lib.smart_folder_items(&g).is_empty(),
+            "an empty library has nothing to show"
+        );
 
         let before = std::fs::read_to_string(lib.root().join("metadata.json")).unwrap();
         lib.rename_smart_folder(&inner, "Renamed").unwrap();
@@ -1053,7 +1574,11 @@ mod tests {
             v.as_object_mut().unwrap().shift_remove("modificationTime");
             v.to_string() // keeps key order, so reordering still fails
         };
-        assert_eq!(strip(&after), strip(&before.replace(r#""name":"Inner""#, r#""name":"Renamed""#)), "only the name changes");
+        assert_eq!(
+            strip(&after),
+            strip(&before.replace(r#""name":"Inner""#, r#""name":"Renamed""#)),
+            "only the name changes"
+        );
         assert!(lib.rename_smart_folder("NOPE", "x").is_err());
     }
 
@@ -1063,17 +1588,27 @@ mod tests {
         let mut lib = Library::create(tmp.path().join("S.library")).unwrap();
         let rule = json!([{"match": "AND", "rules": [{"property": "name", "method": "contain", "value": "logo"}]}]);
         let first = lib.create_smart_folder("First", vec![]).unwrap();
-        let top = lib.create_smart_folder("Logos", rule.as_array().unwrap().clone()).unwrap();
-        let kid = lib.create_smart_folder_in(Some(&top), "Blue", vec![]).unwrap();
-        lib.create_smart_folder_in(Some(&kid), "Deep", vec![]).unwrap();
-        lib.set_smart_folder_icon(&top, Some("star"), Some("red")).unwrap();
+        let top = lib
+            .create_smart_folder("Logos", rule.as_array().unwrap().clone())
+            .unwrap();
+        let kid = lib
+            .create_smart_folder_in(Some(&top), "Blue", vec![])
+            .unwrap();
+        lib.create_smart_folder_in(Some(&kid), "Deep", vec![])
+            .unwrap();
+        lib.set_smart_folder_icon(&top, Some("star"), Some("red"))
+            .unwrap();
         let original = lib.metadata.smart_folders[1].clone();
 
         let copy = lib.duplicate_smart_folder(&top).unwrap();
         let got = Library::open(lib.root()).unwrap();
         let list = &got.metadata.smart_folders;
         let ids: Vec<&str> = list.iter().map(|v| v["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, [first.as_str(), copy.as_str(), top.as_str()], "just before the original, as Eagle puts it");
+        assert_eq!(
+            ids,
+            [first.as_str(), copy.as_str(), top.as_str()],
+            "just before the original, as Eagle puts it"
+        );
         assert_eq!(list[2], original, "the original is untouched");
         let dup = &list[1];
         // Everything but the ids (and the parents that follow them) is the same.
@@ -1084,7 +1619,12 @@ mod tests {
                     m.shift_remove("id");
                     m.shift_remove("parent");
                 }
-                for k in v.get_mut("children").and_then(Value::as_array_mut).into_iter().flatten() {
+                for k in v
+                    .get_mut("children")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
                     go(k);
                 }
             }
@@ -1101,7 +1641,14 @@ mod tests {
         let kid_copy = lib.duplicate_smart_folder(&kid).unwrap();
         let roots = lib.smart_folders();
         let parent = roots.iter().find(|f| f.id == top).unwrap();
-        assert_eq!(parent.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), [kid_copy.as_str(), kid.as_str()]);
+        assert_eq!(
+            parent
+                .children
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>(),
+            [kid_copy.as_str(), kid.as_str()]
+        );
         assert!(lib.duplicate_smart_folder("NOPE").is_err());
     }
 
@@ -1110,17 +1657,32 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::create(tmp.path().join("D.library")).unwrap();
         let top = lib.create_smart_folder("Top", vec![]).unwrap();
-        let kid = lib.create_smart_folder_in(Some(&top), "Kid", vec![]).unwrap();
-        let keys = |lib: &Library, i: usize| lib.metadata.smart_folders[i].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+        let kid = lib
+            .create_smart_folder_in(Some(&top), "Kid", vec![])
+            .unwrap();
+        let keys = |lib: &Library, i: usize| {
+            lib.metadata.smart_folders[i]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         // Folders made by falcon have the key; Eagle's older ones may not.
-        lib.metadata.smart_folders[0].as_object_mut().unwrap().shift_remove("description");
+        lib.metadata.smart_folders[0]
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("description");
         let before = keys(&lib, 0);
         let stamp = lib.metadata.smart_folders[0]["modificationTime"].clone();
 
         // Missing: inserted right after the name.
         lib.set_smart_folder_description(&top, "first").unwrap();
         let mut want = before.clone();
-        want.insert(want.iter().position(|k| k == "name").unwrap() + 1, "description".into());
+        want.insert(
+            want.iter().position(|k| k == "name").unwrap() + 1,
+            "description".into(),
+        );
         assert_eq!(keys(&lib, 0), want);
         assert_eq!(lib.smart_folders()[0].description, "first");
         assert_eq!(lib.metadata.smart_folders[0]["modificationTime"], stamp);
@@ -1133,7 +1695,10 @@ mod tests {
         // Nested.
         lib.set_smart_folder_description(&kid, "deep").unwrap();
         assert_eq!(lib.smart_folders()[0].children[0].description, "deep");
-        assert_eq!(Library::open(lib.root()).unwrap().smart_folders()[0].children[0].description, "deep");
+        assert_eq!(
+            Library::open(lib.root()).unwrap().smart_folders()[0].children[0].description,
+            "deep"
+        );
 
         assert!(lib.set_smart_folder_description("NOPE", "x").is_err());
     }

@@ -47,15 +47,25 @@ pub fn available(ext: &str) -> bool {
 /// The orientation an ImageIO `Orientation` property (the EXIF values 1–8)
 /// stands for; anything else leaves the picture as stored.
 pub fn orientation(value: i64) -> Orientation {
-    u8::try_from(value).ok().and_then(Orientation::from_exif).unwrap_or(Orientation::NoTransforms)
+    u8::try_from(value)
+        .ok()
+        .and_then(Orientation::from_exif)
+        .unwrap_or(Orientation::NoTransforms)
 }
 
 /// A frame's delay in milliseconds from its ImageIO properties: the
 /// unclamped delay when the file gives one, else the clamped one, in
 /// seconds. Browsers' rule for tiny delays is applied by the player.
 pub fn delay_ms(unclamped: Option<f64>, clamped: Option<f64>) -> u32 {
-    let secs = unclamped.filter(|s| s.is_finite() && *s > 0.0).or(clamped).unwrap_or(0.0);
-    if secs.is_finite() && secs > 0.0 { (secs * 1000.0).round().min(f64::from(u32::MAX)) as u32 } else { 0 }
+    let secs = unclamped
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .or(clamped)
+        .unwrap_or(0.0);
+    if secs.is_finite() && secs > 0.0 {
+        (secs * 1000.0).round().min(f64::from(u32::MAX)) as u32
+    } else {
+        0
+    }
 }
 
 /// Whether a file of `count` images is an animation: several images, the
@@ -69,7 +79,10 @@ pub fn is_animated(count: usize, first_has_delay: bool) -> bool {
 /// The size a picture of `w` x `h` stored pixels shows at once turned.
 pub fn oriented_size(w: u32, h: u32, o: Orientation) -> (u32, u32) {
     match o {
-        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH => (h, w),
+        Orientation::Rotate90
+        | Orientation::Rotate270
+        | Orientation::Rotate90FlipH
+        | Orientation::Rotate270FlipH => (h, w),
         _ => (w, h),
     }
 }
@@ -102,9 +115,15 @@ pub struct Animation {
 impl Animation {
     /// Opens `path`; `Ok(None)` when it holds a single picture.
     pub fn open(path: &Path) -> Result<Option<Animation>, String> {
-        let Some((inner, delays)) = imp::Source::open(path)? else { return Ok(None) };
+        let Some((inner, delays)) = imp::Source::open(path)? else {
+            return Ok(None);
+        };
         let size = inner.size(0);
-        Ok(Some(Animation { inner, size, delays }))
+        Ok(Some(Animation {
+            inner,
+            size,
+            delays,
+        }))
     }
 
     /// The first frame's size, upright.
@@ -137,7 +156,8 @@ pub struct WriteFrame<'a> {
 /// write AVIF, HEIC and HEIF sequences, not AVIF sequences or JPEG XL).
 /// Several frames with delays make a HEIF sequence.
 pub fn write(path: &Path, ext: &str, frames: &[WriteFrame]) -> Result<(), String> {
-    let uti = type_of(&ext.to_lowercase()).ok_or_else(|| format!("ImageIO doesn't handle .{ext}"))?;
+    let uti =
+        type_of(&ext.to_lowercase()).ok_or_else(|| format!("ImageIO doesn't handle .{ext}"))?;
     imp::write(path, uti, frames)
 }
 
@@ -161,14 +181,18 @@ mod imp {
     //! dictionaries ImageIO returns are read through their toll-free
     //! bridge to `NSDictionary` (a `CFDictionary` *is* an `NSDictionary`).
 
-    use super::{Orientation, Path, RgbaImage, ThumbError, delay_ms, is_animated, orientation, unpremultiply};
+    use super::{
+        Orientation, Path, RgbaImage, ThumbError, delay_ms, is_animated, orientation, unpremultiply,
+    };
     use image::DynamicImage;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2_core_foundation::{CFArray, CFData, CFDictionary, CFRetained, CFString, CFURL, CGPoint, CGRect, CGSize};
+    use objc2_core_foundation::{
+        CFArray, CFData, CFDictionary, CFRetained, CFString, CFURL, CGPoint, CGRect, CGSize,
+    };
     use objc2_core_graphics::{
-        CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
-        kCGColorSpaceSRGB,
+        CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
+        CGImageAlphaInfo, CGImageByteOrderInfo, kCGColorSpaceSRGB,
     };
     use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
     use objc2_image_io::{CGImageDestination, CGImageSource};
@@ -185,7 +209,10 @@ mod imp {
     }
 
     fn number(d: &NSDictionary<AnyObject, AnyObject>, key: &str) -> Option<f64> {
-        get(d, key)?.downcast::<NSNumber>().ok().map(|n| n.doubleValue())
+        get(d, key)?
+            .downcast::<NSNumber>()
+            .ok()
+            .map(|n| n.doubleValue())
     }
 
     /// The frame delay found in any of a frame's per-format dictionaries
@@ -193,11 +220,17 @@ mod imp {
     fn frame_delay(props: &NSDictionary<AnyObject, AnyObject>) -> Option<u32> {
         let mut found = None;
         for key in props.allKeys() {
-            let Some(value) = props.objectForKey(&key) else { continue };
-            let Ok(sub) = value.downcast::<NSDictionary>() else { continue };
+            let Some(value) = props.objectForKey(&key) else {
+                continue;
+            };
+            let Ok(sub) = value.downcast::<NSDictionary>() else {
+                continue;
+            };
             // SAFETY: an NSDictionary's keys and values are objects.
-            let sub: &NSDictionary<AnyObject, AnyObject> = unsafe { &*(Retained::as_ptr(&sub)).cast() };
-            let (unclamped, clamped) = (number(sub, "UnclampedDelayTime"), number(sub, "DelayTime"));
+            let sub: &NSDictionary<AnyObject, AnyObject> =
+                unsafe { &*(Retained::as_ptr(&sub)).cast() };
+            let (unclamped, clamped) =
+                (number(sub, "UnclampedDelayTime"), number(sub, "DelayTime"));
             if unclamped.is_some() || clamped.is_some() {
                 found = Some(delay_ms(unclamped, clamped));
                 break;
@@ -209,7 +242,8 @@ mod imp {
     fn open_source(path: &Path) -> Result<CFRetained<CGImageSource>, String> {
         let url = CFURL::from_file_path(path).ok_or("not a file path")?;
         // SAFETY: owned; no options.
-        unsafe { CGImageSource::with_url(&url, None) }.ok_or_else(|| "ImageIO can't read the file".to_string())
+        unsafe { CGImageSource::with_url(&url, None) }
+            .ok_or_else(|| "ImageIO can't read the file".to_string())
     }
 
     fn properties(src: &CGImageSource, i: usize) -> Option<CFRetained<CFDictionary>> {
@@ -218,7 +252,9 @@ mod imp {
     }
 
     fn orientation_at(src: &CGImageSource, i: usize) -> Orientation {
-        properties(src, i).and_then(|p| number(as_ns(&p), "Orientation")).map_or(Orientation::NoTransforms, |v| orientation(v as i64))
+        properties(src, i)
+            .and_then(|p| number(as_ns(&p), "Orientation"))
+            .map_or(Orientation::NoTransforms, |v| orientation(v as i64))
     }
 
     /// Image `i` of `src` as straight-alpha RGBA in sRGB, upright.
@@ -243,13 +279,22 @@ mod imp {
         }
         let mut rgba = vec![0u8; w * h * 4];
         // SAFETY: kCGColorSpaceSRGB is a constant CFString.
-        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB })).or_else(CGColorSpace::new_device_rgb).ok_or("no RGB colour space")?;
+        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+            .or_else(CGColorSpace::new_device_rgb)
+            .ok_or("no RGB colour space")?;
         let info = CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0;
         // SAFETY: `rgba` is `w * h * 4` bytes and outlives the context,
         // dropped below; 8 bits per component with `w * 4` bytes per row
         // matches that buffer exactly.
-        let ctx = unsafe { CGBitmapContextCreate(rgba.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info) }.ok_or("no bitmap context")?;
-        CGContext::draw_image(Some(&ctx), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)), Some(image));
+        let ctx = unsafe {
+            CGBitmapContextCreate(rgba.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info)
+        }
+        .ok_or("no bitmap context")?;
+        CGContext::draw_image(
+            Some(&ctx),
+            CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)),
+            Some(image),
+        );
         drop(ctx);
         unpremultiply(&mut rgba);
         RgbaImage::from_raw(w as u32, h as u32, rgba).ok_or_else(|| "bad buffer".to_string())
@@ -259,21 +304,38 @@ mod imp {
         let src = open_source(path).map_err(ThumbError)?;
         // SAFETY: owned.
         let primary = unsafe { src.primary_image_index() };
-        decode_at(&src, primary).map(DynamicImage::ImageRgba8).map_err(ThumbError)
+        decode_at(&src, primary)
+            .map(DynamicImage::ImageRgba8)
+            .map_err(ThumbError)
     }
 
     pub fn decode_bytes_within(data: &[u8], max_side: u32) -> Result<RgbaImage, String> {
         let cf = CFData::from_bytes(data);
         // SAFETY: owned; no options.
-        let src = unsafe { CGImageSource::with_data(&cf, None) }.ok_or("ImageIO can't read the data")?;
+        let src =
+            unsafe { CGImageSource::with_data(&cf, None) }.ok_or("ImageIO can't read the data")?;
         // SAFETY: the keys are constant CFStrings.
-        let (always, max) = unsafe { (objc2_image_io::kCGImageSourceCreateThumbnailFromImageAlways, objc2_image_io::kCGImageSourceThumbnailMaxPixelSize) };
-        let opts = dict(vec![(&always.to_string(), obj(NSNumber::new_bool(true))), (&max.to_string(), obj(NSNumber::new_u32(max_side)))]);
+        let (always, max) = unsafe {
+            (
+                objc2_image_io::kCGImageSourceCreateThumbnailFromImageAlways,
+                objc2_image_io::kCGImageSourceThumbnailMaxPixelSize,
+            )
+        };
+        let opts = dict(vec![
+            (&always.to_string(), obj(NSNumber::new_bool(true))),
+            (&max.to_string(), obj(NSNumber::new_u32(max_side))),
+        ]);
         // SAFETY: owned.
         let primary = unsafe { src.primary_image_index() };
         // SAFETY: NSDictionary is toll-free bridged to CFDictionary; its
         // keys are strings and its values numbers, as ImageIO expects.
-        let image = unsafe { src.thumbnail_at_index(primary, Some(&*Retained::as_ptr(&opts).cast::<CFDictionary>())) }.ok_or("ImageIO decoded no picture")?;
+        let image = unsafe {
+            src.thumbnail_at_index(
+                primary,
+                Some(&*Retained::as_ptr(&opts).cast::<CFDictionary>()),
+            )
+        }
+        .ok_or("ImageIO decoded no picture")?;
         draw(&image)
     }
 
@@ -281,7 +343,8 @@ mod imp {
         // SAFETY: no arguments; returns a retained CFArray of CFStrings.
         let types: CFRetained<CFArray> = unsafe { CGImageSource::type_identifiers() };
         // SAFETY: toll-free bridged, holding only strings.
-        let types: &NSArray<NSString> = unsafe { &*(CFRetained::as_ptr(&types).as_ptr() as *const NSArray<NSString>) };
+        let types: &NSArray<NSString> =
+            unsafe { &*(CFRetained::as_ptr(&types).as_ptr() as *const NSArray<NSString>) };
         types.iter().map(|s| s.to_string()).collect()
     }
 
@@ -291,8 +354,11 @@ mod imp {
         unsafe { Retained::cast_unchecked(r) }
     }
 
-    fn dict(pairs: Vec<(&str, Retained<AnyObject>)>) -> Retained<NSDictionary<NSString, AnyObject>> {
-        let keys: Vec<Retained<NSString>> = pairs.iter().map(|(k, _)| NSString::from_str(k)).collect();
+    fn dict(
+        pairs: Vec<(&str, Retained<AnyObject>)>,
+    ) -> Retained<NSDictionary<NSString, AnyObject>> {
+        let keys: Vec<Retained<NSString>> =
+            pairs.iter().map(|(k, _)| NSString::from_str(k)).collect();
         let keys: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
         let values: Vec<&AnyObject> = pairs.iter().map(|(_, v)| &**v).collect();
         NSDictionary::from_slices(&keys, &values)
@@ -310,32 +376,50 @@ mod imp {
             }
         }
         // SAFETY: kCGColorSpaceSRGB is a constant CFString.
-        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB })).ok_or("no sRGB colour space")?;
+        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+            .ok_or("no sRGB colour space")?;
         let info = CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0;
         // SAFETY: `px` is `w * h * 4` bytes and outlives the context; the
         // image made from it is a copy.
-        let ctx = unsafe { CGBitmapContextCreate(px.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info) }.ok_or("no bitmap context")?;
+        let ctx = unsafe {
+            CGBitmapContextCreate(px.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info)
+        }
+        .ok_or("no bitmap context")?;
         CGBitmapContextCreateImage(Some(&ctx)).ok_or_else(|| "no image".to_string())
     }
 
     pub fn write(path: &Path, uti: &str, frames: &[super::WriteFrame]) -> Result<(), String> {
         let url = CFURL::from_file_path(path).ok_or("not a file path")?;
         // SAFETY: owned arguments; no options.
-        let dest = unsafe { CGImageDestination::with_url(&url, &CFString::from_str(uti), frames.len(), None) }
-            .ok_or_else(|| format!("this system can't write {uti}"))?;
+        let dest = unsafe {
+            CGImageDestination::with_url(&url, &CFString::from_str(uti), frames.len(), None)
+        }
+        .ok_or_else(|| format!("this system can't write {uti}"))?;
         for f in frames {
             let mut props = vec![("Orientation", obj(NSNumber::new_u8(f.orientation)))];
             if let Some(d) = f.delay {
-                props.push(("{HEICS}", obj(dict(vec![("DelayTime", obj(NSNumber::new_f64(d)))]))));
+                props.push((
+                    "{HEICS}",
+                    obj(dict(vec![("DelayTime", obj(NSNumber::new_f64(d)))])),
+                ));
             }
             let props = dict(props);
             let image = cg_image(f.image)?;
             // SAFETY: NSDictionary is toll-free bridged to CFDictionary;
             // owned arguments.
-            unsafe { dest.add_image(&image, Some(&*Retained::as_ptr(&props).cast::<CFDictionary>())) };
+            unsafe {
+                dest.add_image(
+                    &image,
+                    Some(&*Retained::as_ptr(&props).cast::<CFDictionary>()),
+                )
+            };
         }
         // SAFETY: owned.
-        if unsafe { dest.finalize() } { Ok(()) } else { Err(format!("writing {uti} failed")) }
+        if unsafe { dest.finalize() } {
+            Ok(())
+        } else {
+            Err(format!("writing {uti} failed"))
+        }
     }
 
     pub struct Source {
@@ -351,14 +435,25 @@ mod imp {
             if !is_animated(count, first.is_some()) {
                 return Ok(None);
             }
-            let delays = (0..count).map(|i| properties(&src, i).and_then(|p| frame_delay(as_ns(&p))).unwrap_or(0)).collect();
+            let delays = (0..count)
+                .map(|i| {
+                    properties(&src, i)
+                        .and_then(|p| frame_delay(as_ns(&p)))
+                        .unwrap_or(0)
+                })
+                .collect();
             Ok(Some((Source { src }, delays)))
         }
 
         pub fn size(&self, i: usize) -> (u32, u32) {
-            let Some(p) = properties(&self.src, i) else { return (0, 0) };
+            let Some(p) = properties(&self.src, i) else {
+                return (0, 0);
+            };
             let p = as_ns(&p);
-            let (w, h) = (number(p, "PixelWidth").unwrap_or(0.0) as u32, number(p, "PixelHeight").unwrap_or(0.0) as u32);
+            let (w, h) = (
+                number(p, "PixelWidth").unwrap_or(0.0) as u32,
+                number(p, "PixelHeight").unwrap_or(0.0) as u32,
+            );
             super::oriented_size(w, h, orientation_at(&self.src, i))
         }
 

@@ -35,8 +35,17 @@ pub struct FolderRow {
 pub fn flatten(folders: &[Folder]) -> Vec<FolderRow> {
     fn walk(fs: &[Folder], prefix: &str, depth: usize, out: &mut Vec<FolderRow>) {
         for f in fs {
-            let path = if prefix.is_empty() { f.name.clone() } else { format!("{prefix} / {}", f.name) };
-            out.push(FolderRow { id: f.id.clone(), name: f.name.clone(), path: path.clone(), depth });
+            let path = if prefix.is_empty() {
+                f.name.clone()
+            } else {
+                format!("{prefix} / {}", f.name)
+            };
+            out.push(FolderRow {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                path: path.clone(),
+                depth,
+            });
             walk(&f.children, &path, depth + 1, out);
         }
     }
@@ -123,14 +132,23 @@ pub enum Line {
 
 /// Which lines the list shows. `selected` and `recent` may name folders
 /// that are gone; they are ignored.
-pub fn lines(rows: &[FolderRow], selected: &[String], recent: &[String], filter: &str) -> Vec<Line> {
+pub fn lines(
+    rows: &[FolderRow],
+    selected: &[String],
+    recent: &[String],
+    filter: &str,
+) -> Vec<Line> {
     let find = |id: &String| rows.iter().find(|r| r.id == *id);
     let searching = !filter.trim().is_empty();
     let chosen = target(rows, selected);
     // Selected folders first, then the recent ones in recent order.
     let mut block: Vec<&FolderRow> = chosen.iter().filter_map(find).collect();
     let chosen_n = block.len();
-    let recents: Vec<&FolderRow> = recent.iter().filter(|id| !chosen.contains(id)).filter_map(find).collect();
+    let recents: Vec<&FolderRow> = recent
+        .iter()
+        .filter(|id| !chosen.contains(id))
+        .filter_map(find)
+        .collect();
     block.extend(recents);
     // The block is worth showing only when the tree has more than it.
     let worthwhile = !block.is_empty() && rows.len() > block.len().min(chosen_n + RECENT_SHOWN);
@@ -143,7 +161,10 @@ pub fn lines(rows: &[FolderRow], selected: &[String], recent: &[String], filter:
         out.push(Line::NoFolder);
     }
     out.extend(shown.iter().map(|r| Line::Recent((*r).clone())));
-    let rest: Vec<&FolderRow> = rows.iter().filter(|r| matches(r, filter) && !(searching && shown.iter().any(|s| s.id == r.id))).collect();
+    let rest: Vec<&FolderRow> = rows
+        .iter()
+        .filter(|r| matches(r, filter) && !(searching && shown.iter().any(|s| s.id == r.id)))
+        .collect();
     if !shown.is_empty() && !rest.is_empty() {
         out.push(Line::Separator);
     }
@@ -177,7 +198,13 @@ pub fn add_tag(tags: &mut Vec<String>, raw: &str) -> bool {
 /// Tag suggestions for the typed text: starred tags first, then recent
 /// ones, then every other tag; only those containing the text (any case)
 /// and not already chosen.
-pub fn suggest(typed: &str, starred: &[String], history: &[String], all: &[String], have: &[String]) -> Vec<String> {
+pub fn suggest(
+    typed: &str,
+    starred: &[String],
+    history: &[String],
+    all: &[String],
+    have: &[String],
+) -> Vec<String> {
     let q = typed.trim().to_lowercase();
     if q.is_empty() {
         return Vec::new();
@@ -185,7 +212,10 @@ pub fn suggest(typed: &str, starred: &[String], history: &[String], all: &[Strin
     let mut out: Vec<String> = Vec::new();
     for t in starred.iter().chain(history).chain(all) {
         let l = t.to_lowercase();
-        if l.contains(&q) && !have.iter().any(|h| h.to_lowercase() == l) && !out.iter().any(|o| o.to_lowercase() == l) {
+        if l.contains(&q)
+            && !have.iter().any(|h| h.to_lowercase() == l)
+            && !out.iter().any(|o| o.to_lowercase() == l)
+        {
             out.push(t.clone());
         }
         if out.len() == SUGGESTIONS {
@@ -309,7 +339,11 @@ impl Collect {
     /// Puts the first waiting screenshot's name and tags in the fields.
     fn fill_from_pending(&mut self) {
         if let Some(p) = self.pending.first() {
-            self.meta = Meta { name: p.name.clone(), description: String::new(), tags: Vec::new() };
+            self.meta = Meta {
+                name: p.name.clone(),
+                description: String::new(),
+                tags: Vec::new(),
+            };
             for t in &p.tags {
                 add_tag(&mut self.meta.tags, t);
             }
@@ -330,7 +364,15 @@ impl Collect {
 
     /// Shows the window as its own always-on-top, borderless OS window.
     /// Returns what was dropped or pasted on it.
-    pub fn show(&mut self, ctx: &egui::Context, folders: Option<&[FolderRow]>, state: &mut State, pool: &TagPool, keys: &Shortcuts, vibrancy: bool) -> Option<Event> {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        folders: Option<&[FolderRow]>,
+        state: &mut State,
+        pool: &TagPool,
+        keys: &Shortcuts,
+        vibrancy: bool,
+    ) -> Option<Event> {
         let mut builder = egui::ViewportBuilder::default()
             .with_title(tr("Collect"))
             .with_inner_size(SIZE)
@@ -362,22 +404,39 @@ impl Collect {
         std::mem::take(&mut self.pending)
     }
 
-    fn contents(&mut self, ui: &mut Ui, folders: Option<&[FolderRow]>, state: &mut State, pool: &TagPool, keys: &Shortcuts, vibrancy: bool) -> Option<Event> {
+    fn contents(
+        &mut self,
+        ui: &mut Ui,
+        folders: Option<&[FolderRow]>,
+        state: &mut State,
+        pool: &TagPool,
+        keys: &Shortcuts,
+        vibrancy: bool,
+    ) -> Option<Event> {
         let ctx = ui.ctx().clone();
-        let (outer, close_requested, hovering, dropped, pasted, esc, toggle, now) = ctx.input(|i| {
-            let dropped: Vec<PathBuf> = i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect();
-            let pasted = i.events.iter().any(|e| matches!(e, egui::Event::Paste(_) | egui::Event::PasteImage(_)));
-            (
-                i.viewport().outer_rect,
-                i.viewport().close_requested(),
-                !i.raw.hovered_files.is_empty(),
-                dropped,
-                pasted,
-                i.key_pressed(egui::Key::Escape),
-                keys.pressed(i).contains(&Command::CollectWindow),
-                i.time,
-            )
-        });
+        let (outer, close_requested, hovering, dropped, pasted, esc, toggle, now) =
+            ctx.input(|i| {
+                let dropped: Vec<PathBuf> = i
+                    .raw
+                    .dropped_files
+                    .iter()
+                    .map(|f| f.path().to_path_buf())
+                    .collect();
+                let pasted = i
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Paste(_) | egui::Event::PasteImage(_)));
+                (
+                    i.viewport().outer_rect,
+                    i.viewport().close_requested(),
+                    !i.raw.hovered_files.is_empty(),
+                    dropped,
+                    pasted,
+                    i.key_pressed(egui::Key::Escape),
+                    keys.pressed(i).contains(&Command::CollectWindow),
+                    i.time,
+                )
+            });
         if let Some(r) = outer {
             self.pos = Some(r.min);
         }
@@ -388,8 +447,17 @@ impl Collect {
 
         let full = ui.max_rect();
         let p = ui.painter().clone();
-        p.rect_filled(full, 0.0, crate::vibrancy::Surface::BoxWindow.fill(t::p().panel, vibrancy));
-        p.rect_stroke(full, 0.0, Stroke::new(1.0, t::p().divider), egui::StrokeKind::Inside);
+        p.rect_filled(
+            full,
+            0.0,
+            crate::vibrancy::Surface::BoxWindow.fill(t::p().panel, vibrancy),
+        );
+        p.rect_stroke(
+            full,
+            0.0,
+            Stroke::new(1.0, t::p().divider),
+            egui::StrokeKind::Inside,
+        );
 
         // Header: drag to move, × to close.
         let header = Rect::from_min_size(full.min, vec2(full.width(), 36.0));
@@ -397,57 +465,160 @@ impl Collect {
         if drag.drag_started() {
             ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
-        p.text(header.left_center() + vec2(14.0, 0.0), Align2::LEFT_CENTER, tr("Collect"), font(13.0), t::p().text);
+        p.text(
+            header.left_center() + vec2(14.0, 0.0),
+            Align2::LEFT_CENTER,
+            tr("Collect"),
+            font(13.0),
+            t::p().text,
+        );
         let x = Rect::from_center_size(header.right_center() - vec2(20.0, 0.0), vec2(22.0, 22.0));
         let xr = ui.interact(x, ui.scope_id().with("close"), Sense::click());
         if xr.hovered() {
             p.rect_filled(x, CornerRadius::same(5), t::p().button_hover);
         }
-        p.text(x.center(), Align2::CENTER_CENTER, crate::icons::X, font(13.0), t::p().text_muted);
+        p.text(
+            x.center(),
+            Align2::CENTER_CENTER,
+            crate::icons::X,
+            font(13.0),
+            t::p().text_muted,
+        );
         if xr.clicked() {
             self.open = false;
         }
 
         // Drop zone, or the waiting screenshot with Save and Discard.
-        let zone = Rect::from_min_size(Pos2::new(full.left() + 12.0, header.bottom()), vec2(full.width() - 24.0, 84.0));
+        let zone = Rect::from_min_size(
+            Pos2::new(full.left() + 12.0, header.bottom()),
+            vec2(full.width() - 24.0, 84.0),
+        );
         let mut decided: Option<bool> = None;
         if let Some(first) = self.pending.first() {
-            p.rect(zone, CornerRadius::same(8), t::p().main, Stroke::new(1.0, t::p().primary), egui::StrokeKind::Inside);
+            p.rect(
+                zone,
+                CornerRadius::same(8),
+                t::p().main,
+                Stroke::new(1.0, t::p().primary),
+                egui::StrokeKind::Inside,
+            );
             let more = self.pending.len() - 1;
-            let title = if more == 0 { tr("Screenshot").to_string() } else { tr_n(more, "Screenshot (and {n} more)", "Screenshot (and {n} more)") };
-            p.text(zone.left_top() + vec2(12.0, 16.0), Align2::LEFT_CENTER, title, font(13.0), t::p().text);
-            let file = first.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let title = if more == 0 {
+                tr("Screenshot").to_string()
+            } else {
+                tr_n(
+                    more,
+                    "Screenshot (and {n} more)",
+                    "Screenshot (and {n} more)",
+                )
+            };
+            p.text(
+                zone.left_top() + vec2(12.0, 16.0),
+                Align2::LEFT_CENTER,
+                title,
+                font(13.0),
+                t::p().text,
+            );
+            let file = first
+                .path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let g = p.layout_no_wrap(file, font(11.5), t::p().text_muted);
             p.galley(zone.left_top() + vec2(12.0, 28.0), g, t::p().text_muted);
-            let buttons = Rect::from_min_max(Pos2::new(zone.left() + 12.0, zone.bottom() - 34.0), Pos2::new(zone.right() - 12.0, zone.bottom() - 8.0));
-            let mut b = ui.new_child(egui::UiBuilder::new().max_rect(buttons).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            let buttons = Rect::from_min_max(
+                Pos2::new(zone.left() + 12.0, zone.bottom() - 34.0),
+                Pos2::new(zone.right() - 12.0, zone.bottom() - 8.0),
+            );
+            let mut b = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(buttons)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
             let can_save = folders.is_some();
-            if b.add_enabled(can_save, egui::Button::new(egui::RichText::new(tr("Save")).color(Color32::WHITE)).fill(t::p().primary)).clicked() {
+            if b.add_enabled(
+                can_save,
+                egui::Button::new(egui::RichText::new(tr("Save")).color(Color32::WHITE))
+                    .fill(t::p().primary),
+            )
+            .clicked()
+            {
                 decided = Some(true);
             }
             if b.button(tr("Discard")).clicked() {
                 decided = Some(false);
             }
         } else {
-            let (fill, edge) = if hovering { (t::p().primary.gamma_multiply(0.15), t::p().primary) } else { (t::p().main, t::p().guide) };
-            p.rect(zone, CornerRadius::same(8), fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+            let (fill, edge) = if hovering {
+                (t::p().primary.gamma_multiply(0.15), t::p().primary)
+            } else {
+                (t::p().main, t::p().guide)
+            };
+            p.rect(
+                zone,
+                CornerRadius::same(8),
+                fill,
+                Stroke::new(1.0, edge),
+                egui::StrokeKind::Inside,
+            );
             let enabled = folders.is_some();
-            let (line1, line2) = if enabled { (tr("Drop files here"), tr("or paste with ⌘V")) } else { (tr("No library open"), "") };
-            p.text(zone.center() - vec2(0.0, 20.0), Align2::CENTER_CENTER, crate::icons::TRAY_ARROW_DOWN, font(22.0), if hovering { t::p().primary } else { t::p().text_muted });
-            p.text(zone.center() + vec2(0.0, 6.0), Align2::CENTER_CENTER, line1, font(13.0), t::p().text);
-            p.text(zone.center() + vec2(0.0, 24.0), Align2::CENTER_CENTER, line2, font(11.5), t::p().text_muted);
+            let (line1, line2) = if enabled {
+                (tr("Drop files here"), tr("or paste with ⌘V"))
+            } else {
+                (tr("No library open"), "")
+            };
+            p.text(
+                zone.center() - vec2(0.0, 20.0),
+                Align2::CENTER_CENTER,
+                crate::icons::TRAY_ARROW_DOWN,
+                font(22.0),
+                if hovering {
+                    t::p().primary
+                } else {
+                    t::p().text_muted
+                },
+            );
+            p.text(
+                zone.center() + vec2(0.0, 6.0),
+                Align2::CENTER_CENTER,
+                line1,
+                font(13.0),
+                t::p().text,
+            );
+            p.text(
+                zone.center() + vec2(0.0, 24.0),
+                Align2::CENTER_CENTER,
+                line2,
+                font(11.5),
+                t::p().text_muted,
+            );
         }
 
         // Name, description, tags, then the folder chooser.
         let status_h = 24.0;
-        let area = Rect::from_min_max(Pos2::new(full.left() + 12.0, zone.bottom() + 8.0), Pos2::new(full.right() - 12.0, full.bottom() - status_h));
+        let area = Rect::from_min_max(
+            Pos2::new(full.left() + 12.0, zone.bottom() + 8.0),
+            Pos2::new(full.right() - 12.0, full.bottom() - status_h),
+        );
         let mut c = ui.new_child(egui::UiBuilder::new().max_rect(area));
-        let muted = |s: &str| egui::RichText::new(s.to_string()).size(12.0).color(t::p().text_muted);
+        let muted = |s: &str| {
+            egui::RichText::new(s.to_string())
+                .size(12.0)
+                .color(t::p().text_muted)
+        };
         c.label(muted(tr("Name")));
-        c.add(egui::TextEdit::singleline(&mut self.meta.name).hint_text(tr("Used when one file is collected")).desired_width(f32::INFINITY));
+        c.add(
+            egui::TextEdit::singleline(&mut self.meta.name)
+                .hint_text(tr("Used when one file is collected"))
+                .desired_width(f32::INFINITY),
+        );
         c.add_space(4.0);
         c.label(muted(tr("Description")));
-        c.add(egui::TextEdit::multiline(&mut self.meta.description).desired_rows(2).desired_width(f32::INFINITY));
+        c.add(
+            egui::TextEdit::multiline(&mut self.meta.description)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        );
         c.add_space(4.0);
         c.label(muted(tr("Tags")));
         self.tag_editor(&mut c, pool);
@@ -456,7 +627,11 @@ impl Collect {
         let mut event = None;
         c.label(muted(tr("Save to")));
         if let Some(rows) = folders {
-            let search = c.add(egui::TextEdit::singleline(&mut self.filter).hint_text(tr("Search folders")).desired_width(f32::INFINITY));
+            let search = c.add(
+                egui::TextEdit::singleline(&mut self.filter)
+                    .hint_text(tr("Search folders"))
+                    .desired_width(f32::INFINITY),
+            );
             c.add_space(4.0);
             let list = lines(rows, state.selected, state.recent, &self.filter);
             if search.lost_focus() && c.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -465,47 +640,69 @@ impl Collect {
             let additive = c.input(|i| i.modifiers.command);
             let mut remove: Option<String> = None;
             let searching = !self.filter.trim().is_empty();
-            egui::ScrollArea::vertical().auto_shrink(false).show(&mut c, |ui| {
-                for line in &list {
-                    match line {
-                        Line::NoFolder => {
-                            if folder_row(ui, tr("No folder"), 0, state.selected.is_empty(), false).clicked() {
-                                state.selected.clear();
-                            }
-                        }
-                        Line::Recent(r) => {
-                            let on = state.selected.contains(&r.id);
-                            let resp = folder_row(ui, &r.path, 0, on, on);
-                            if resp.clicked() {
-                                toggle_folder(state.selected, &r.id, additive);
-                            }
-                            resp.context_menu(|ui| {
-                                if ui.button(tr("Remove from Recent")).clicked() {
-                                    remove = Some(r.id.clone());
-                                    ui.close();
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(&mut c, |ui| {
+                    for line in &list {
+                        match line {
+                            Line::NoFolder => {
+                                if folder_row(
+                                    ui,
+                                    tr("No folder"),
+                                    0,
+                                    state.selected.is_empty(),
+                                    false,
+                                )
+                                .clicked()
+                                {
+                                    state.selected.clear();
                                 }
-                            });
-                        }
-                        Line::Separator => {
-                            ui.add_space(3.0);
-                            ui.separator();
-                            ui.add_space(3.0);
-                        }
-                        Line::Tree(r) => {
-                            let on = state.selected.contains(&r.id);
-                            let (label, depth) = if searching { (r.path.as_str(), 0) } else { (r.name.as_str(), r.depth) };
-                            if folder_row(ui, label, depth, on, on).clicked() {
-                                toggle_folder(state.selected, &r.id, additive);
                             }
-                        }
-                        Line::Create(name) => {
-                            if folder_row(ui, &trf("New Folder “{name}”", &[("name", name)]), 0, false, false).clicked() {
-                                event = Some(Event::CreateFolder(name.clone()));
+                            Line::Recent(r) => {
+                                let on = state.selected.contains(&r.id);
+                                let resp = folder_row(ui, &r.path, 0, on, on);
+                                if resp.clicked() {
+                                    toggle_folder(state.selected, &r.id, additive);
+                                }
+                                resp.context_menu(|ui| {
+                                    if ui.button(tr("Remove from Recent")).clicked() {
+                                        remove = Some(r.id.clone());
+                                        ui.close();
+                                    }
+                                });
+                            }
+                            Line::Separator => {
+                                ui.add_space(3.0);
+                                ui.separator();
+                                ui.add_space(3.0);
+                            }
+                            Line::Tree(r) => {
+                                let on = state.selected.contains(&r.id);
+                                let (label, depth) = if searching {
+                                    (r.path.as_str(), 0)
+                                } else {
+                                    (r.name.as_str(), r.depth)
+                                };
+                                if folder_row(ui, label, depth, on, on).clicked() {
+                                    toggle_folder(state.selected, &r.id, additive);
+                                }
+                            }
+                            Line::Create(name) => {
+                                if folder_row(
+                                    ui,
+                                    &trf("New Folder “{name}”", &[("name", name)]),
+                                    0,
+                                    false,
+                                    false,
+                                )
+                                .clicked()
+                                {
+                                    event = Some(Event::CreateFolder(name.clone()));
+                                }
                             }
                         }
                     }
-                }
-            });
+                });
             if let Some(id) = remove {
                 state.recent.retain(|r| *r != id);
             }
@@ -519,8 +716,17 @@ impl Collect {
             self.status = None;
         }
         if let Some((msg, _)) = &self.status {
-            let r = Rect::from_min_max(Pos2::new(full.left() + 14.0, full.bottom() - status_h), full.max);
-            p.text(r.left_center(), Align2::LEFT_CENTER, msg, font(11.5), t::p().text_muted);
+            let r = Rect::from_min_max(
+                Pos2::new(full.left() + 14.0, full.bottom() - status_h),
+                full.max,
+            );
+            p.text(
+                r.left_center(),
+                Align2::LEFT_CENTER,
+                msg,
+                font(11.5),
+                t::p().text_muted,
+            );
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
 
@@ -558,15 +764,34 @@ impl Collect {
         }
         let dest = match chosen.as_slice() {
             [] => Target::Library,
-            [one] => Target::Folder(rows.iter().find(|r| r.id == *one).map_or_else(String::new, |r| r.name.clone())),
+            [one] => Target::Folder(
+                rows.iter()
+                    .find(|r| r.id == *one)
+                    .map_or_else(String::new, |r| r.name.clone()),
+            ),
             many => Target::Folders(many.len()),
         };
         if !dropped.is_empty() {
             let n = dropped.len();
             let msg = match &dest {
-                Target::Library => tr_nf(n, "Adding {n} item to the library", "Adding {n} items to the library", &[]),
-                Target::Folder(f) => tr_nf(n, "Adding {n} item to {folder}", "Adding {n} items to {folder}", &[("folder", f)]),
-                Target::Folders(c) => tr_nf(n, "Adding {n} item to {count} folders", "Adding {n} items to {count} folders", &[("count", c)]),
+                Target::Library => tr_nf(
+                    n,
+                    "Adding {n} item to the library",
+                    "Adding {n} items to the library",
+                    &[],
+                ),
+                Target::Folder(f) => tr_nf(
+                    n,
+                    "Adding {n} item to {folder}",
+                    "Adding {n} items to {folder}",
+                    &[("folder", f)],
+                ),
+                Target::Folders(c) => tr_nf(
+                    n,
+                    "Adding {n} item to {count} folders",
+                    "Adding {n} items to {count} folders",
+                    &[("count", c)],
+                ),
             };
             self.set_status(msg, now);
             return Some(Event::Files(dropped));
@@ -602,7 +827,13 @@ impl Collect {
         ui.horizontal_wrapped(|ui| {
             for (i, tag) in self.meta.tags.iter().enumerate() {
                 let chip = format!("{tag}  {}", crate::icons::X);
-                if ui.add(egui::Button::new(egui::RichText::new(chip).size(12.0)).corner_radius(CornerRadius::same(10))).clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new(chip).size(12.0))
+                            .corner_radius(CornerRadius::same(10)),
+                    )
+                    .clicked()
+                {
                     gone = Some(i);
                 }
             }
@@ -610,7 +841,11 @@ impl Collect {
         if let Some(i) = gone {
             self.meta.tags.remove(i);
         }
-        let resp = ui.add(egui::TextEdit::singleline(&mut self.tag_input).hint_text(tr("Add a tag")).desired_width(f32::INFINITY));
+        let resp = ui.add(
+            egui::TextEdit::singleline(&mut self.tag_input)
+                .hint_text(tr("Add a tag"))
+                .desired_width(f32::INFINITY),
+        );
         let comma = self.tag_input.contains(',');
         let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if comma || enter {
@@ -621,11 +856,25 @@ impl Collect {
                 resp.request_focus();
             }
         }
-        let picks = suggest(&self.tag_input, &pool.starred, &pool.history, &pool.all, &self.meta.tags);
+        let picks = suggest(
+            &self.tag_input,
+            &pool.starred,
+            &pool.history,
+            &pool.all,
+            &self.meta.tags,
+        );
         if !picks.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for tag in &picks {
-                    if ui.add(egui::Button::new(egui::RichText::new(tag).size(11.5).color(t::p().text_muted)).corner_radius(CornerRadius::same(10))).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(tag).size(11.5).color(t::p().text_muted),
+                            )
+                            .corner_radius(CornerRadius::same(10)),
+                        )
+                        .clicked()
+                    {
                         add_tag(&mut self.meta.tags, tag);
                         self.tag_input.clear();
                     }
@@ -642,7 +891,13 @@ pub struct State<'a> {
 }
 
 /// One selectable folder row, with a check mark when `checked`.
-fn folder_row(ui: &mut Ui, label: &str, depth: usize, selected: bool, checked: bool) -> egui::Response {
+fn folder_row(
+    ui: &mut Ui,
+    label: &str,
+    depth: usize,
+    selected: bool,
+    checked: bool,
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let fill = if selected {
         t::p().row_selected
@@ -653,11 +908,32 @@ fn folder_row(ui: &mut Ui, label: &str, depth: usize, selected: bool, checked: b
     };
     ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
     let x = rect.left() + 8.0 + depth as f32 * 14.0;
-    ui.painter().text(Pos2::new(x + 7.0, rect.center().y), Align2::CENTER_CENTER, crate::icons::FOLDER, font(14.0), t::p().text_muted);
-    let g = ui.painter().layout(label.to_string(), font(13.0), t::p().text, rect.right() - x - 44.0);
-    ui.painter().galley(Pos2::new(x + 20.0, rect.center().y - g.size().y / 2.0), g, t::p().text);
+    ui.painter().text(
+        Pos2::new(x + 7.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        crate::icons::FOLDER,
+        font(14.0),
+        t::p().text_muted,
+    );
+    let g = ui.painter().layout(
+        label.to_string(),
+        font(13.0),
+        t::p().text,
+        rect.right() - x - 44.0,
+    );
+    ui.painter().galley(
+        Pos2::new(x + 20.0, rect.center().y - g.size().y / 2.0),
+        g,
+        t::p().text,
+    );
     if checked {
-        ui.painter().text(Pos2::new(rect.right() - 14.0, rect.center().y), Align2::CENTER_CENTER, crate::icons::CHECK, font(13.0), t::p().primary);
+        ui.painter().text(
+            Pos2::new(rect.right() - 14.0, rect.center().y),
+            Align2::CENTER_CENTER,
+            crate::icons::CHECK,
+            font(13.0),
+            t::p().primary,
+        );
     }
     resp
 }
@@ -675,7 +951,18 @@ mod tests {
     }
 
     fn tree() -> Vec<Folder> {
-        vec![folder("A", "Art", vec![folder("B", "Brushes", vec![folder("C", "Charcoal", vec![])])]), folder("D", "Design", vec![])]
+        vec![
+            folder(
+                "A",
+                "Art",
+                vec![folder(
+                    "B",
+                    "Brushes",
+                    vec![folder("C", "Charcoal", vec![])],
+                )],
+            ),
+            folder("D", "Design", vec![]),
+        ]
     }
 
     #[test]
@@ -691,7 +978,11 @@ mod tests {
     #[test]
     fn search_matches_any_part_of_the_path() {
         let rows = flatten(&tree());
-        let hits: Vec<_> = rows.iter().filter(|r| matches(r, "brush")).map(|r| r.id.as_str()).collect();
+        let hits: Vec<_> = rows
+            .iter()
+            .filter(|r| matches(r, "brush"))
+            .map(|r| r.id.as_str())
+            .collect();
         assert_eq!(hits, ["B", "C"]);
         assert_eq!(rows.iter().filter(|r| matches(r, "  ")).count(), 4);
     }
@@ -703,7 +994,10 @@ mod tests {
     #[test]
     fn target_keeps_surviving_folders_in_order() {
         let rows = flatten(&tree());
-        assert_eq!(target(&rows, &ids(&["D", "gone", "A", "D"])), ids(&["D", "A"]));
+        assert_eq!(
+            target(&rows, &ids(&["D", "gone", "A", "D"])),
+            ids(&["D", "A"])
+        );
         assert!(target(&rows, &[]).is_empty());
     }
 
@@ -753,14 +1047,20 @@ mod tests {
     #[test]
     fn plain_tree_without_recent_or_selected() {
         let rows = flatten(&tree());
-        assert_eq!(kinds(&lines(&rows, &[], &["gone".into()], "")), ["none", "t:A", "t:B", "t:C", "t:D"]);
+        assert_eq!(
+            kinds(&lines(&rows, &[], &["gone".into()], "")),
+            ["none", "t:A", "t:B", "t:C", "t:D"]
+        );
     }
 
     #[test]
     fn recent_block_puts_selected_first_then_a_separator_and_the_tree() {
         let rows = flatten(&tree());
         let l = lines(&rows, &ids(&["D"]), &ids(&["B", "D", "A"]), "");
-        assert_eq!(kinds(&l), ["none", "r:D", "r:B", "r:A", "-", "t:A", "t:B", "t:C", "t:D"]);
+        assert_eq!(
+            kinds(&l),
+            ["none", "r:D", "r:B", "r:A", "-", "t:A", "t:B", "t:C", "t:D"]
+        );
         let Line::Recent(r) = &l[2] else { panic!() };
         assert_eq!(r.path, "Art / Brushes");
     }
@@ -781,7 +1081,11 @@ mod tests {
     #[test]
     fn create_row_unless_a_folder_has_that_exact_name() {
         let rows = flatten(&tree());
-        assert!(kinds(&lines(&rows, &[], &[], "Design")).iter().all(|k| !k.starts_with("new")));
+        assert!(
+            kinds(&lines(&rows, &[], &[], "Design"))
+                .iter()
+                .all(|k| !k.starts_with("new"))
+        );
         let l = lines(&rows, &[], &[], "  zzz ");
         assert_eq!(kinds(&l), ["new:zzz"]);
         assert_eq!(enter_creates(&l), Some("zzz"));
@@ -790,7 +1094,9 @@ mod tests {
 
     #[test]
     fn recent_block_is_capped_at_five_plus_selected() {
-        let many: Vec<Folder> = (0..12).map(|i| folder(&format!("f{i}"), &format!("F{i}"), vec![])).collect();
+        let many: Vec<Folder> = (0..12)
+            .map(|i| folder(&format!("f{i}"), &format!("F{i}"), vec![]))
+            .collect();
         let rows = flatten(&many);
         let recent: Vec<String> = (0..12).map(|i| format!("f{i}")).collect();
         let l = lines(&rows, &ids(&["f11"]), &recent, "");
@@ -804,7 +1110,13 @@ mod tests {
         assert!(!add_tag(&mut t, "sky"));
         assert!(!add_tag(&mut t, "  "));
         assert_eq!(t, ids(&["Sky"]));
-        let s = suggest("s", &ids(&["star"]), &ids(&["Sea", "star"]), &ids(&["sun", "Sea", "Sky", "x"]), &ids(&["Sky"]));
+        let s = suggest(
+            "s",
+            &ids(&["star"]),
+            &ids(&["Sea", "star"]),
+            &ids(&["sun", "Sea", "Sky", "x"]),
+            &ids(&["Sky"]),
+        );
         assert_eq!(s, ids(&["star", "Sea", "sun"]));
         assert!(suggest("", &ids(&["a"]), &[], &[], &[]).is_empty());
         let many: Vec<String> = (0..20).map(|i| format!("t{i}")).collect();
@@ -813,17 +1125,31 @@ mod tests {
 
     #[test]
     fn meta_goes_into_the_import_options() {
-        let m = Meta { name: " Cover ".into(), description: "A note".into(), tags: ids(&["a", "B"]) };
-        let mut o = ImportOptions { tags: ids(&["b"]), ..Default::default() };
+        let m = Meta {
+            name: " Cover ".into(),
+            description: "A note".into(),
+            tags: ids(&["a", "B"]),
+        };
+        let mut o = ImportOptions {
+            tags: ids(&["b"]),
+            ..Default::default()
+        };
         m.apply(&mut o, 1);
-        assert_eq!((o.tags.clone(), o.annotation.as_str(), o.name.as_deref()), (ids(&["b", "a"]), "A note", Some("Cover")));
+        assert_eq!(
+            (o.tags.clone(), o.annotation.as_str(), o.name.as_deref()),
+            (ids(&["b", "a"]), "A note", Some("Cover"))
+        );
         let mut o = ImportOptions::default();
         m.apply(&mut o, 2);
         assert_eq!(o.name, None, "the name is for one file only");
     }
 
     fn pending(name: &str, tags: &[&str]) -> Pending {
-        Pending { path: PathBuf::from(format!("/tmp/{name}.png")), name: name.into(), tags: tags.iter().map(|t| t.to_string()).collect() }
+        Pending {
+            path: PathBuf::from(format!("/tmp/{name}.png")),
+            name: name.into(),
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+        }
     }
 
     #[test]
@@ -836,7 +1162,10 @@ mod tests {
         assert_eq!(c.meta.tags, ["Screenshot"]);
         c.meta.name = "edited".into();
         c.ask(pending("two", &[]));
-        assert_eq!(c.meta.name, "edited", "a second ask leaves the fields alone");
+        assert_eq!(
+            c.meta.name, "edited",
+            "a second ask leaves the fields alone"
+        );
         assert_eq!(c.meta.tags, ["Screenshot"]);
     }
 

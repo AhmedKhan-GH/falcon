@@ -46,12 +46,33 @@ impl Clip {
     /// The file's bytes; `pixel(i, y)` is the RGB of row `y` (from the top)
     /// of frame `i`.
     pub fn avi(&self, pixel: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
-        let Clip { width: w, height: h, frames, fps, audio_rate } = *self;
+        let Clip {
+            width: w,
+            height: h,
+            frames,
+            fps,
+            audio_rate,
+        } = *self;
         let frame_bytes = w * h * 3;
         let streams = if audio_rate.is_some() { 2 } else { 1 };
 
         let mut avih = Vec::new();
-        for x in [1_000_000 / fps, 0, 0, 0x10, frames, 0, streams, frame_bytes, w, h, 0, 0, 0, 0] {
+        for x in [
+            1_000_000 / fps,
+            0,
+            0,
+            0x10,
+            frames,
+            0,
+            streams,
+            frame_bytes,
+            w,
+            h,
+            0,
+            0,
+            0,
+            0,
+        ] {
             le32(&mut avih, x);
         }
         let mut strh = b"vids".to_vec();
@@ -72,12 +93,26 @@ impl Clip {
             le32(&mut strf, x);
         }
         let mut hdrl = chunk(b"avih", &avih);
-        hdrl.extend(list(b"strl", &[chunk(b"strh", &strh), chunk(b"strf", &strf)].concat()));
+        hdrl.extend(list(
+            b"strl",
+            &[chunk(b"strh", &strh), chunk(b"strf", &strf)].concat(),
+        ));
         if let Some(rate) = audio_rate {
             let per_frame = rate / fps;
             let mut ah = b"auds".to_vec();
             ah.extend_from_slice(&[0; 4]);
-            for x in [0u32, 0, 0, 4, rate * 4, 0, per_frame * frames, per_frame * 4, u32::MAX, 4] {
+            for x in [
+                0u32,
+                0,
+                0,
+                4,
+                rate * 4,
+                0,
+                per_frame * frames,
+                per_frame * 4,
+                u32::MAX,
+                4,
+            ] {
                 le32(&mut ah, x);
             }
             ah.extend_from_slice(&[0; 8]);
@@ -89,7 +124,10 @@ impl Clip {
             le16(&mut af, 4);
             le16(&mut af, 16);
             le16(&mut af, 0);
-            hdrl.extend(list(b"strl", &[chunk(b"strh", &ah), chunk(b"strf", &af)].concat()));
+            hdrl.extend(list(
+                b"strl",
+                &[chunk(b"strh", &ah), chunk(b"strf", &af)].concat(),
+            ));
         }
 
         let mut movi = Vec::new();
@@ -137,14 +175,26 @@ mod tests {
 
     #[test]
     fn avi_files_are_riff_with_an_index() {
-        let clip = Clip { width: 4, height: 2, frames: 3, fps: 10, audio_rate: Some(1000) };
+        let clip = Clip {
+            width: 4,
+            height: 2,
+            frames: 3,
+            fps: 10,
+            audio_rate: Some(1000),
+        };
         let bytes = clip.avi(|_, _| [1, 2, 3]);
         assert_eq!(&bytes[0..4], b"RIFF");
-        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize, bytes.len() - 8);
+        assert_eq!(
+            u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize,
+            bytes.len() - 8
+        );
         assert_eq!(&bytes[8..12], b"AVI ");
         assert!(bytes.windows(4).any(|w| w == b"idx1"));
         // 3 pictures of 24 bytes and 3 blocks of 100 samples × 4 bytes.
         assert_eq!(bytes.windows(4).filter(|w| *w == b"00db").count(), 3 + 3);
-        assert!(bytes.windows(3).any(|w| w == [3, 2, 1]), "pixels are stored BGR");
+        assert!(
+            bytes.windows(3).any(|w| w == [3, 2, 1]),
+            "pixels are stored BGR"
+        );
     }
 }

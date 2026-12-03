@@ -128,7 +128,9 @@ mod mac {
     /// Starts listening for links. Call it on the main thread before the
     /// event loop runs, so a link that launched the app is not missed.
     pub fn install() {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         HANDLER.with(|h| {
             let mut h = h.borrow_mut();
             if h.is_some() {
@@ -177,10 +179,19 @@ mod tests {
 
     #[test]
     fn reads_eagle_links() {
-        assert_eq!(parse("eagle://item/M3QSGJNQTC2DG"), Some(Link::Item("M3QSGJNQTC2DG".into())));
+        assert_eq!(
+            parse("eagle://item/M3QSGJNQTC2DG"),
+            Some(Link::Item("M3QSGJNQTC2DG".into()))
+        );
         assert_eq!(parse("eagle://folder/L1/"), Some(Link::Folder("L1".into())));
-        assert_eq!(parse("eagle://smart-folder/S1?x=1"), Some(Link::Smart("S1".into())));
-        assert_eq!(parse("eagle://openFolder/L2"), Some(Link::Folder("L2".into())));
+        assert_eq!(
+            parse("eagle://smart-folder/S1?x=1"),
+            Some(Link::Smart("S1".into()))
+        );
+        assert_eq!(
+            parse("eagle://openFolder/L2"),
+            Some(Link::Folder("L2".into()))
+        );
         assert_eq!(parse("eagle://item/"), None);
         assert_eq!(parse("eagle://plugin/X"), None);
         assert_eq!(parse("https://item/X"), None);
@@ -189,8 +200,17 @@ mod tests {
     #[test]
     fn writes_item_links() {
         assert_eq!(parse("eagle://item/A1"), Some(Link::Item("A1".into())));
-        assert_eq!(api_item_link(41600, "A1"), "http://localhost:41600/item?id=A1");
-        assert_eq!(api_folder_link(41600, "L1"), "http://localhost:41600/folder?id=L1");
-        assert_eq!(api_smart_link(41600, "S1"), "http://localhost:41600/smart-folder?id=S1");
+        assert_eq!(
+            api_item_link(41600, "A1"),
+            "http://localhost:41600/item?id=A1"
+        );
+        assert_eq!(
+            api_folder_link(41600, "L1"),
+            "http://localhost:41600/folder?id=L1"
+        );
+        assert_eq!(
+            api_smart_link(41600, "S1"),
+            "http://localhost:41600/smart-folder?id=S1"
+        );
     }
 }

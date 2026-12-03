@@ -7,7 +7,9 @@
 pub fn set(title: &str, percent: u8) -> bool {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSApplication;
-    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
     let app = NSApplication::sharedApplication(mtm);
     for window in app.windows().iter() {
         if window.title().to_string() == title {

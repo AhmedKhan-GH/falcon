@@ -24,7 +24,11 @@ pub fn dot(a: V3, b: V3) -> f32 {
 }
 
 pub fn cross(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 pub fn length(a: V3) -> f32 {
@@ -42,7 +46,10 @@ pub fn normalize(a: V3) -> V3 {
 pub fn rotate_about(p: V3, origin: V3, axis: V3, angle: f32) -> V3 {
     let v = sub(p, origin);
     let (s, c) = angle.sin_cos();
-    let r = add(add(scale(v, c), scale(cross(axis, v), s)), scale(axis, dot(axis, v) * (1.0 - c)));
+    let r = add(
+        add(scale(v, c), scale(cross(axis, v), s)),
+        scale(axis, dot(axis, v) * (1.0 - c)),
+    );
     add(origin, r)
 }
 
@@ -115,10 +122,20 @@ mod tests {
 
     #[test]
     fn rotation_turns_counter_clockwise() {
-        let p = rotate_about([1.0, 0.0, 0.0], [0.0; 3], [0.0, 0.0, 1.0], std::f32::consts::FRAC_PI_2);
+        let p = rotate_about(
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            std::f32::consts::FRAC_PI_2,
+        );
         assert!(close(p, [0.0, 1.0, 0.0]));
         // About an axis through another point.
-        let p = rotate_about([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], std::f32::consts::PI);
+        let p = rotate_about(
+            [2.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            std::f32::consts::PI,
+        );
         assert!(close(p, [0.0, 0.0, 0.0]));
     }
 
@@ -126,8 +143,14 @@ mod tests {
     fn look_at_puts_the_target_in_front() {
         let v = look_at([0.0, 0.0, 5.0], [0.0; 3], [0.0, 1.0, 0.0]);
         assert!(close(transform_point(&v, [0.0; 3]), [0.0, 0.0, -5.0]));
-        assert!(close(transform_point(&v, [0.0, 1.0, 0.0]), [0.0, 1.0, -5.0]));
-        assert!(close(transform_point(&v, [1.0, 0.0, 0.0]), [1.0, 0.0, -5.0]));
+        assert!(close(
+            transform_point(&v, [0.0, 1.0, 0.0]),
+            [0.0, 1.0, -5.0]
+        ));
+        assert!(close(
+            transform_point(&v, [1.0, 0.0, 0.0]),
+            [1.0, 0.0, -5.0]
+        ));
     }
 
     #[test]
@@ -139,9 +162,20 @@ mod tests {
         let y = (0.5f32).tan() * 10.0;
         assert!((transform_point(&p, [0.0, y, -10.0])[1] - 1.0).abs() < 1e-4);
         let o = orthographic(2.0, 2.0, 1.0, 9.0);
-        assert!(close(transform_point(&o, [4.0, 2.0, -1.0]), [1.0, 1.0, 0.0]));
+        assert!(close(
+            transform_point(&o, [4.0, 2.0, -1.0]),
+            [1.0, 1.0, 0.0]
+        ));
         assert!((transform_point(&o, [0.0, 0.0, -9.0])[2] - 1.0).abs() < 1e-5);
-        let id = mul(&o, &[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]);
+        let id = mul(
+            &o,
+            &[
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ],
+        );
         assert_eq!(id, o);
     }
 }

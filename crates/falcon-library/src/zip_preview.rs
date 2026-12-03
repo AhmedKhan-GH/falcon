@@ -50,7 +50,12 @@ fn is_picture(name: &str) -> bool {
 fn found(names: &[String], ext: &str) -> Vec<String> {
     let mut out: Vec<String> = match ext {
         "key" => {
-            const TAILS: [&str; 4] = ["preview.jpg", "preview.png", "quicklook/thumbnail.jpg", "quicklook/thumbnail.png"];
+            const TAILS: [&str; 4] = [
+                "preview.jpg",
+                "preview.png",
+                "quicklook/thumbnail.jpg",
+                "quicklook/thumbnail.png",
+            ];
             // The part of a name below an optional `<name>.key/` folder.
             let below = |l: &str| -> String {
                 match l.split_once('/') {
@@ -95,7 +100,10 @@ fn found(names: &[String], ext: &str) -> Vec<String> {
 
 /// The bytes of the file entry `name`; `None` when it is absent, a
 /// directory, or over [`MAX_ENTRY`].
-fn read_entry<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> Option<Vec<u8>> {
+fn read_entry<R: std::io::Read + std::io::Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    name: &str,
+) -> Option<Vec<u8>> {
     let entry = zip.by_name(name).ok()?;
     if entry.is_dir() || entry.size() > MAX_ENTRY {
         return None;
@@ -117,8 +125,15 @@ fn xmp_thumbnail(xml: &[u8]) -> Option<DynamicImage> {
     let start = text.find(OPEN)?.checked_add(OPEN.len())?;
     let body = text.get(start..)?;
     let body = body.get(..body.find(CLOSE)?)?;
-    let cleaned: String = body.replace("&#xA;", "").replace("&#xD;", "").chars().filter(|c| !c.is_whitespace()).collect();
-    let bytes = base64::engine::general_purpose::STANDARD.decode(cleaned.as_bytes()).ok()?;
+    let cleaned: String = body
+        .replace("&#xA;", "")
+        .replace("&#xD;", "")
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(cleaned.as_bytes())
+        .ok()?;
     decode(&bytes)
 }
 
@@ -127,8 +142,16 @@ fn xmp_thumbnail(xml: &[u8]) -> Option<DynamicImage> {
 pub fn preview(path: &Path, ext: &str) -> Option<DynamicImage> {
     let file = std::fs::File::open(path).ok()?;
     let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
-    let names: Vec<String> = zip.file_names().filter_map(Result::ok).map(std::borrow::Cow::into_owned).collect();
-    let tried: Vec<String> = entries(ext).iter().map(|n| (*n).to_owned()).chain(found(&names, ext)).collect();
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(Result::ok)
+        .map(std::borrow::Cow::into_owned)
+        .collect();
+    let tried: Vec<String> = entries(ext)
+        .iter()
+        .map(|n| (*n).to_owned())
+        .chain(found(&names, ext))
+        .collect();
     for name in &tried {
         if let Some(img) = read_entry(&mut zip, name).and_then(|bytes| decode(&bytes)) {
             return Some(img);
@@ -141,7 +164,9 @@ pub fn preview(path: &Path, ext: &str) -> Option<DynamicImage> {
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Option<DynamicImage> {
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
@@ -172,7 +197,10 @@ mod tests {
     fn jpeg(w: u32, h: u32) -> Vec<u8> {
         let mut out = Vec::new();
         DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([200, 20, 30])))
-            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg)
+            .write_to(
+                &mut std::io::Cursor::new(&mut out),
+                image::ImageFormat::Jpeg,
+            )
             .unwrap();
         out
     }
@@ -181,7 +209,8 @@ mod tests {
         let path = dir.join(file);
         let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
         for (name, data) in entries {
-            z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
             z.write_all(data).unwrap();
         }
         z.finish().unwrap();
@@ -191,13 +220,28 @@ mod tests {
     #[test]
     fn sketch_xmind_and_key_previews_are_read() {
         let dir = tempfile::tempdir().unwrap();
-        let p = make_zip(dir.path(), "a.sketch", &[("document.json", b"{}"), ("previews/preview.png", &png(30, 20))]);
+        let p = make_zip(
+            dir.path(),
+            "a.sketch",
+            &[
+                ("document.json", b"{}"),
+                ("previews/preview.png", &png(30, 20)),
+            ],
+        );
         assert_eq!(preview(&p, "sketch").unwrap().dimensions(), (30, 20));
-        let p = make_zip(dir.path(), "a.xmind", &[("Thumbnails/thumbnail.png", &png(8, 9))]);
+        let p = make_zip(
+            dir.path(),
+            "a.xmind",
+            &[("Thumbnails/thumbnail.png", &png(8, 9))],
+        );
         assert_eq!(preview(&p, "xmind").unwrap().dimensions(), (8, 9));
         let p = make_zip(dir.path(), "new.key", &[("preview.jpg", &jpeg(16, 12))]);
         assert_eq!(preview(&p, "key").unwrap().dimensions(), (16, 12));
-        let p = make_zip(dir.path(), "old.key", &[("QuickLook/Thumbnail.jpg", &jpeg(12, 16))]);
+        let p = make_zip(
+            dir.path(),
+            "old.key",
+            &[("QuickLook/Thumbnail.jpg", &jpeg(12, 16))],
+        );
         assert_eq!(preview(&p, "key").unwrap().dimensions(), (12, 16));
         // The wrong format's entry name is not used.
         assert!(preview(&p, "sketch").is_none());
@@ -206,15 +250,55 @@ mod tests {
     #[test]
     fn keynote_packages_and_idml_previews_are_found_by_name() {
         let dir = tempfile::tempdir().unwrap();
-        let p = make_zip(dir.path(), "pkg.key", &[("Presentation.key/Index.zip", b"x"), ("Presentation.key/preview.jpg", &jpeg(14, 10))]);
+        let p = make_zip(
+            dir.path(),
+            "pkg.key",
+            &[
+                ("Presentation.key/Index.zip", b"x"),
+                ("Presentation.key/preview.jpg", &jpeg(14, 10)),
+            ],
+        );
         assert_eq!(preview(&p, "key").unwrap().dimensions(), (14, 10));
-        let p = make_zip(dir.path(), "slides.key", &[("Data/st-b-2.jpg", &jpeg(9, 9)), ("Data/st-a-1.jpg", &jpeg(11, 7)), ("Data/other.jpg", &jpeg(5, 5))]);
-        assert_eq!(preview(&p, "key").unwrap().dimensions(), (11, 7), "the first slide picture by name");
-        let p = make_zip(dir.path(), "none.key", &[("Presentation.key/Index.zip", b"x"), ("Data/image.jpg", &jpeg(5, 5))]);
+        let p = make_zip(
+            dir.path(),
+            "slides.key",
+            &[
+                ("Data/st-b-2.jpg", &jpeg(9, 9)),
+                ("Data/st-a-1.jpg", &jpeg(11, 7)),
+                ("Data/other.jpg", &jpeg(5, 5)),
+            ],
+        );
+        assert_eq!(
+            preview(&p, "key").unwrap().dimensions(),
+            (11, 7),
+            "the first slide picture by name"
+        );
+        let p = make_zip(
+            dir.path(),
+            "none.key",
+            &[
+                ("Presentation.key/Index.zip", b"x"),
+                ("Data/image.jpg", &jpeg(5, 5)),
+            ],
+        );
         assert!(preview(&p, "key").is_none());
-        let p = make_zip(dir.path(), "a.idml", &[("designmap.xml", b"<x/>"), ("META-INF/Thumbnail.png", &png(33, 22))]);
+        let p = make_zip(
+            dir.path(),
+            "a.idml",
+            &[
+                ("designmap.xml", b"<x/>"),
+                ("META-INF/Thumbnail.png", &png(33, 22)),
+            ],
+        );
         assert_eq!(preview(&p, "idml").unwrap().dimensions(), (33, 22));
-        let p = make_zip(dir.path(), "none.idml", &[("designmap.xml", b"<x/>"), ("Resources/Graphic.xml", b"<x/>")]);
+        let p = make_zip(
+            dir.path(),
+            "none.idml",
+            &[
+                ("designmap.xml", b"<x/>"),
+                ("Resources/Graphic.xml", b"<x/>"),
+            ],
+        );
         assert!(preview(&p, "idml").is_none());
         let p = make_zip(dir.path(), "bad.idml", &[("preview.png", b"junk")]);
         assert!(preview(&p, "idml").is_none());
@@ -228,7 +312,11 @@ mod tests {
     fn b64_split(bytes: &[u8]) -> String {
         use base64::Engine;
         let s = base64::engine::general_purpose::STANDARD.encode(bytes);
-        s.as_bytes().chunks(76).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("&#xA;")
+        s.as_bytes()
+            .chunks(76)
+            .map(|c| std::str::from_utf8(c).unwrap())
+            .collect::<Vec<_>>()
+            .join("&#xA;")
     }
 
     #[test]
@@ -237,12 +325,23 @@ mod tests {
         let body = b64_split(&jpeg(40, 30));
         assert!(body.contains("&#xA;"));
         let m = xmp(&body);
-        let p = make_zip(dir.path(), "x.idml", &[("designmap.xml", b"<x/>"), ("META-INF/metadata.xml", &m)]);
+        let p = make_zip(
+            dir.path(),
+            "x.idml",
+            &[("designmap.xml", b"<x/>"), ("META-INF/metadata.xml", &m)],
+        );
         assert_eq!(preview(&p, "idml").unwrap().dimensions(), (40, 30));
         // Only IDML looks there.
         assert!(preview(&p, "skp").is_none());
         // A named picture wins over the metadata.
-        let p = make_zip(dir.path(), "y.idml", &[("META-INF/metadata.xml", &m), ("META-INF/Thumbnail.png", &png(7, 7))]);
+        let p = make_zip(
+            dir.path(),
+            "y.idml",
+            &[
+                ("META-INF/metadata.xml", &m),
+                ("META-INF/Thumbnail.png", &png(7, 7)),
+            ],
+        );
         assert_eq!(preview(&p, "idml").unwrap().dimensions(), (7, 7));
     }
 
@@ -266,20 +365,45 @@ mod tests {
             b"<xmpGImg:image>".to_vec(),
         ];
         for (i, m) in cases.iter().enumerate() {
-            let p = make_zip(dir.path(), &format!("m{i}.idml"), &[("META-INF/metadata.xml", m)]);
+            let p = make_zip(
+                dir.path(),
+                &format!("m{i}.idml"),
+                &[("META-INF/metadata.xml", m)],
+            );
             assert!(preview(&p, "idml").is_none(), "case {i}");
         }
     }
 
     #[test]
     fn found_matches_whole_path_components() {
-        let names: Vec<String> = ["mydata/st-1.jpg", "Data/st-2.jpg", "Data/sub/st-3.jpg", "Data/st-4.txt", "x/preview.jpg", "Pkg.key/Data/st-5.png"]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
-        assert_eq!(found(&names, "key"), ["Data/st-2.jpg", "Pkg.key/Data/st-5.png"]);
-        let names: Vec<String> = ["Pkg.key/preview.jpg", "preview.jpg", "other.key/x/preview.jpg"].iter().map(|s| (*s).to_owned()).collect();
-        assert_eq!(found(&names, "key"), ["Pkg.key/preview.jpg"], "the top-level one is in entries()");
+        let names: Vec<String> = [
+            "mydata/st-1.jpg",
+            "Data/st-2.jpg",
+            "Data/sub/st-3.jpg",
+            "Data/st-4.txt",
+            "x/preview.jpg",
+            "Pkg.key/Data/st-5.png",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        assert_eq!(
+            found(&names, "key"),
+            ["Data/st-2.jpg", "Pkg.key/Data/st-5.png"]
+        );
+        let names: Vec<String> = [
+            "Pkg.key/preview.jpg",
+            "preview.jpg",
+            "other.key/x/preview.jpg",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        assert_eq!(
+            found(&names, "key"),
+            ["Pkg.key/preview.jpg"],
+            "the top-level one is in entries()"
+        );
         let many: Vec<String> = (0..50).map(|i| format!("Data/st-{i:02}.jpg")).collect();
         assert_eq!(found(&many, "key").len(), MAX_FOUND);
     }
@@ -289,13 +413,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = make_zip(dir.path(), "none.sketch", &[("document.json", b"{}")]);
         assert!(preview(&p, "sketch").is_none());
-        let p = make_zip(dir.path(), "junk.sketch", &[("previews/preview.png", b"not a picture")]);
+        let p = make_zip(
+            dir.path(),
+            "junk.sketch",
+            &[("previews/preview.png", b"not a picture")],
+        );
         assert!(preview(&p, "sketch").is_none());
         let p = make_zip(dir.path(), "dir.sketch", &[("previews/preview.png/", b"")]);
         assert!(preview(&p, "sketch").is_none());
         // A truncated picture.
         let full = png(64, 64);
-        let p = make_zip(dir.path(), "cut.sketch", &[("previews/preview.png", &full[..full.len() / 2])]);
+        let p = make_zip(
+            dir.path(),
+            "cut.sketch",
+            &[("previews/preview.png", &full[..full.len() / 2])],
+        );
         assert!(preview(&p, "sketch").is_none());
         // Not a zip at all, empty, a missing file, and a cut-off zip.
         let junk = dir.path().join("junk2.xmind");
@@ -324,7 +456,11 @@ mod tests {
         let mut huge = png(4, 4);
         huge[16..20].copy_from_slice(&60_000u32.to_be_bytes());
         huge[20..24].copy_from_slice(&60_000u32.to_be_bytes());
-        let p = make_zip(dir.path(), "huge.sketch", &[("previews/preview.png", &huge)]);
+        let p = make_zip(
+            dir.path(),
+            "huge.sketch",
+            &[("previews/preview.png", &huge)],
+        );
         assert!(preview(&p, "sketch").is_none());
         // An end-of-directory record that claims 65535 entries.
         let mut eocd = b"PK\x05\x06\0\0\0\0".to_vec();

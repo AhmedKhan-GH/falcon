@@ -133,7 +133,10 @@ const WRITES: [Tool; 4] = [
 /// The tools a client sees.
 pub(super) fn list(allow_writes: bool) -> Vec<Value> {
     let reads = READS.iter().map(|t| definition(t, true));
-    let writes = WRITES.iter().filter(|_| allow_writes).map(|t| definition(t, false));
+    let writes = WRITES
+        .iter()
+        .filter(|_| allow_writes)
+        .map(|t| definition(t, false));
     reads.chain(writes).collect()
 }
 
@@ -179,7 +182,10 @@ fn no_args() -> Value {
 }
 
 fn id_schema() -> Value {
-    object(json!({"id": {"type": "string", "description": "The item's id."}}), &["id"])
+    object(
+        json!({"id": {"type": "string", "description": "The item's id."}}),
+        &["id"],
+    )
 }
 
 fn tags_schema() -> Value {
@@ -260,30 +266,47 @@ fn folder_schema() -> Value {
 }
 
 fn trash_schema() -> Value {
-    object(json!({"ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 200}}), &["ids"])
+    object(
+        json!({"ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 200}}),
+        &["ids"],
+    )
 }
 
 /// Checks arguments against a tool's schema: only what the schemas above use,
 /// and enough that the tools can trust the shape of what they read.
 fn validate(schema: &Value, args: &Args) -> Result<(), String> {
-    let properties = schema["properties"].as_object().ok_or("The tool has no schema.")?;
-    for key in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+    let properties = schema["properties"]
+        .as_object()
+        .ok_or("The tool has no schema.")?;
+    for key in schema["required"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
         if !args.contains_key(key) {
             return Err(format!("Missing argument: {key}."));
         }
     }
     for (key, value) in args {
-        let Some(rule) = properties.get(key) else { return Err(format!("Unknown argument: {key}.")) };
+        let Some(rule) = properties.get(key) else {
+            return Err(format!("Unknown argument: {key}."));
+        };
         let fits = match rule["type"].as_str() {
             Some("string") => value.is_string(),
             Some("boolean") => value.is_boolean(),
             Some("integer") => value.as_u64().is_some_and(|n| {
-                rule["minimum"].as_u64().is_none_or(|m| n >= m) && rule["maximum"].as_u64().is_none_or(|m| n <= m)
+                rule["minimum"].as_u64().is_none_or(|m| n >= m)
+                    && rule["maximum"].as_u64().is_none_or(|m| n <= m)
             }),
             Some("array") => value.as_array().is_some_and(|a| {
                 a.iter().all(Value::is_string)
-                    && rule["minItems"].as_u64().is_none_or(|m| a.len() as u64 >= m)
-                    && rule["maxItems"].as_u64().is_none_or(|m| a.len() as u64 <= m)
+                    && rule["minItems"]
+                        .as_u64()
+                        .is_none_or(|m| a.len() as u64 >= m)
+                    && rule["maxItems"]
+                        .as_u64()
+                        .is_none_or(|m| a.len() as u64 <= m)
             }),
             _ => true,
         };
@@ -300,7 +323,12 @@ fn text<'a>(args: &'a Args, key: &str) -> Option<&'a str> {
 }
 
 fn list_of(args: &Args, key: &str) -> Option<Vec<String>> {
-    args.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+    args.get(key).and_then(Value::as_array).map(|a| {
+        a.iter()
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .collect()
+    })
 }
 
 fn count(args: &Args, key: &str) -> Option<u64> {
@@ -341,12 +369,19 @@ fn no_item() -> String {
 
 /// An item a tool may use, or the same answer as for one that doesn't exist.
 fn visible_item(lib: &Library, id: &str) -> Result<Item, String> {
-    lib.item(id).filter(|i| !hidden(i, &locked_folders(lib))).cloned().ok_or_else(no_item)
+    lib.item(id)
+        .filter(|i| !hidden(i, &locked_folders(lib)))
+        .cloned()
+        .ok_or_else(no_item)
 }
 
 /// Whether `id` is a folder a tool may use.
 fn check_folder(lib: &Library, id: &str) -> Result<(), String> {
-    if lib.folder_ids().contains(id) && !locked_folders(lib).contains(id) { Ok(()) } else { Err("No folder has that id.".to_string()) }
+    if lib.folder_ids().contains(id) && !locked_folders(lib).contains(id) {
+        Ok(())
+    } else {
+        Err("No folder has that id.".to_string())
+    }
 }
 
 fn rating(item: &Item) -> u64 {
@@ -387,7 +422,11 @@ fn library_info(context: &Context, _: &Args) -> Result<Value, String> {
             tags.extend(i.tags.iter());
         }
     }
-    let name = lib.root().file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = lib
+        .root()
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     Ok(json!({
         "name": name,
         "path": lib.root().display().to_string(),
@@ -420,7 +459,11 @@ fn list_folders(context: &Context, _: &Args) -> Result<Value, String> {
     let lib = lock(&shared);
     let locked = locked_folders(&lib);
     let mut counts: HashMap<&str, u64> = HashMap::new();
-    for i in lib.items().iter().filter(|i| !i.is_deleted && !hidden(i, &locked)) {
+    for i in lib
+        .items()
+        .iter()
+        .filter(|i| !i.is_deleted && !hidden(i, &locked))
+    {
         for f in &i.folders {
             *counts.entry(f).or_default() += 1;
         }
@@ -433,16 +476,31 @@ fn list_tags(context: &Context, args: &Args) -> Result<Value, String> {
     let lib = lock(&shared);
     let locked = locked_folders(&lib);
     let mut counts: HashMap<&str, u64> = HashMap::new();
-    for i in lib.items().iter().filter(|i| !i.is_deleted && !hidden(i, &locked)) {
+    for i in lib
+        .items()
+        .iter()
+        .filter(|i| !i.is_deleted && !hidden(i, &locked))
+    {
         for t in &i.tags {
             *counts.entry(t).or_default() += 1;
         }
     }
     let needle = text(args, "query").map(str::to_lowercase);
-    let mut tags: Vec<(&str, u64)> = counts.into_iter().filter(|(t, _)| needle.as_ref().is_none_or(|n| t.to_lowercase().contains(n))).collect();
+    let mut tags: Vec<(&str, u64)> = counts
+        .into_iter()
+        .filter(|(t, _)| needle.as_ref().is_none_or(|n| t.to_lowercase().contains(n)))
+        .collect();
     tags.sort_by(|a, b| search::natural_cmp(a.0, b.0));
-    let (offset, limit) = (count(args, "offset").unwrap_or(0), count(args, "limit").unwrap_or(TAG_LIMIT));
-    let page: Vec<Value> = tags.iter().skip(offset as usize).take(limit as usize).map(|(name, n)| json!({"name": name, "itemCount": n})).collect();
+    let (offset, limit) = (
+        count(args, "offset").unwrap_or(0),
+        count(args, "limit").unwrap_or(TAG_LIMIT),
+    );
+    let page: Vec<Value> = tags
+        .iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .map(|(name, n)| json!({"name": name, "itemCount": n}))
+        .collect();
     Ok(json!({"total": tags.len(), "offset": offset, "limit": limit, "tags": page}))
 }
 
@@ -482,9 +540,15 @@ fn search_items(context: &Context, args: &Args) -> Result<Value, String> {
         "modified" => (OrderBy::Mtime, true),
         _ => (OrderBy::Import, true),
     };
-    let reversed = args.get("reverse").and_then(Value::as_bool).unwrap_or(false);
+    let reversed = args
+        .get("reverse")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     search::sort(&mut items, order, usual != reversed);
-    let (offset, limit) = (count(args, "offset").unwrap_or(0), count(args, "limit").unwrap_or(SEARCH_LIMIT));
+    let (offset, limit) = (
+        count(args, "offset").unwrap_or(0),
+        count(args, "limit").unwrap_or(SEARCH_LIMIT),
+    );
     let page: Vec<Value> = items
         .iter()
         .skip(offset as usize)
@@ -508,7 +572,12 @@ fn get_item(context: &Context, args: &Args) -> Result<Value, String> {
     v["createdAt"] = json!(item.btime);
     v["modifiedAt"] = json!(item.mtime);
     v["filePath"] = json!(item.original_path(lib.root()).display().to_string());
-    v["comments"] = item.extra.get("comments").filter(|c| !c.is_null()).cloned().unwrap_or(json!([]));
+    v["comments"] = item
+        .extra
+        .get("comments")
+        .filter(|c| !c.is_null())
+        .cloned()
+        .unwrap_or(json!([]));
     v["palettes"] = serde_json::to_value(&item.palettes).unwrap_or(json!([]));
     Ok(v)
 }
@@ -518,7 +587,8 @@ fn get_thumbnail(context: &Context, args: &Args) -> Result<Value, String> {
         let shared = context.library();
         let lib = lock(&shared);
         let item = visible_item(&lib, text(args, "id").unwrap_or(""))?;
-        item.thumbnail_path(lib.root()).unwrap_or_else(|| item.original_path(lib.root()))
+        item.thumbnail_path(lib.root())
+            .unwrap_or_else(|| item.original_path(lib.root()))
     };
     let size = count(args, "maxSize").map_or(THUMBNAIL_SIZE, |s| s as u32);
     let (bytes, mime) = encode_thumbnail(&path, size).ok_or("This item has no thumbnail.")?;
@@ -530,19 +600,29 @@ fn get_thumbnail(context: &Context, args: &Args) -> Result<Value, String> {
 /// transparent, else a JPEG, which is far smaller for a model to read.
 fn encode_thumbnail(path: &Path, size: u32) -> Option<(Vec<u8>, &'static str)> {
     // A small SVG keeps no thumbnail file, so `path` can be the drawing itself.
-    let img = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
+    let img = if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+    {
         thumbnail::render_svg(&std::fs::read(path).ok()?, Some(size)).ok()?
     } else {
         thumbnail::decode_for_display(path).ok()?
     };
-    let img = if img.width() > size || img.height() > size { img.thumbnail(size, size) } else { img };
+    let img = if img.width() > size || img.height() > size {
+        img.thumbnail(size, size)
+    } else {
+        img
+    };
     let rgba = img.to_rgba8();
     let mut out = std::io::Cursor::new(Vec::new());
     if rgba.pixels().any(|p| p.0[3] < 255) {
         rgba.write_to(&mut out, image::ImageFormat::Png).ok()?;
         Some((out.into_inner(), "image/png"))
     } else {
-        image::DynamicImage::ImageRgba8(rgba).to_rgb8().write_to(&mut out, image::ImageFormat::Jpeg).ok()?;
+        image::DynamicImage::ImageRgba8(rgba)
+            .to_rgb8()
+            .write_to(&mut out, image::ImageFormat::Jpeg)
+            .ok()?;
         Some((out.into_inner(), "image/jpeg"))
     }
 }
@@ -552,11 +632,20 @@ fn encode_thumbnail(path: &Path, size: u32) -> Option<(Vec<u8>, &'static str)> {
 
 /// Runs `edit` under the library lock as one undo step for the app. A step
 /// that failed part way still goes in, so what it did can be undone.
-fn write<T>(context: &Context, kind: WriteKind, lib: &mut Library, edit: impl FnOnce(&mut Library) -> Result<T, String>) -> Result<T, String> {
+fn write<T>(
+    context: &Context,
+    kind: WriteKind,
+    lib: &mut Library,
+    edit: impl FnOnce(&mut Library) -> Result<T, String>,
+) -> Result<T, String> {
     lib.begin_transaction(kind_label(kind));
     let out = edit(lib);
     if let Some(transaction) = lib.end_transaction().filter(|t| !t.irreversible) {
-        context.push_undo(UndoStep { root: lib.root().to_path_buf(), kind, transaction });
+        context.push_undo(UndoStep {
+            root: lib.root().to_path_buf(),
+            kind,
+            transaction,
+        });
     }
     out
 }
@@ -636,7 +725,10 @@ fn add_item(context: &Context, args: &Args) -> Result<Value, String> {
 
 fn update_item(context: &Context, args: &Args) -> Result<Value, String> {
     check_lengths(args)?;
-    if !["name", "tags", "note", "url", "rating"].iter().any(|k| args.contains_key(*k)) {
+    if !["name", "tags", "note", "url", "rating"]
+        .iter()
+        .any(|k| args.contains_key(*k))
+    {
         return Err("Nothing to change: give name, tags, note, url or rating.".to_string());
     }
     let shared = context.library();
@@ -685,9 +777,14 @@ fn move_to_trash(context: &Context, args: &Args) -> Result<Value, String> {
     let shared = context.library();
     let mut lib = lock(&shared);
     let locked = locked_folders(&lib);
-    let (found, missing): (Vec<String>, Vec<String>) =
-        list_of(args, "ids").unwrap_or_default().into_iter().partition(|id| lib.item(id).is_some_and(|i| !hidden(i, &locked)));
-    let fresh: Vec<String> = found.into_iter().filter(|id| lib.item(id).is_some_and(|i| !i.is_deleted)).collect();
+    let (found, missing): (Vec<String>, Vec<String>) = list_of(args, "ids")
+        .unwrap_or_default()
+        .into_iter()
+        .partition(|id| lib.item(id).is_some_and(|i| !hidden(i, &locked)));
+    let fresh: Vec<String> = found
+        .into_iter()
+        .filter(|id| lib.item(id).is_some_and(|i| !i.is_deleted))
+        .collect();
     write(context, WriteKind::MoveToTrash, &mut lib, |lib| {
         lib.set_trashed(&fresh, true).map_err(|e| e.to_string())?;
         Ok(json!({"moved": fresh, "notFound": missing}))
@@ -702,10 +799,28 @@ mod tests {
     fn arguments_are_checked_against_the_schema() {
         let schema = update_schema();
         let args = |v: Value| v.as_object().unwrap().clone();
-        assert!(validate(&schema, &args(json!({"id": "a", "rating": 5, "tags": ["x"]}))).is_ok());
-        assert_eq!(validate(&schema, &args(json!({"rating": 5}))).unwrap_err(), "Missing argument: id.");
-        assert_eq!(validate(&schema, &args(json!({"id": "a", "tag": "x"}))).unwrap_err(), "Unknown argument: tag.");
-        for bad in [json!({"id": 1}), json!({"id": "a", "rating": 6}), json!({"id": "a", "rating": -1}), json!({"id": "a", "tags": [1]}), json!({"id": "a", "tags": "x"})] {
+        assert!(
+            validate(
+                &schema,
+                &args(json!({"id": "a", "rating": 5, "tags": ["x"]}))
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            validate(&schema, &args(json!({"rating": 5}))).unwrap_err(),
+            "Missing argument: id."
+        );
+        assert_eq!(
+            validate(&schema, &args(json!({"id": "a", "tag": "x"}))).unwrap_err(),
+            "Unknown argument: tag."
+        );
+        for bad in [
+            json!({"id": 1}),
+            json!({"id": "a", "rating": 6}),
+            json!({"id": "a", "rating": -1}),
+            json!({"id": "a", "tags": [1]}),
+            json!({"id": "a", "tags": "x"}),
+        ] {
             assert!(validate(&schema, &args(bad)).is_err());
         }
         assert!(validate(&search_schema(), &args(json!({"orderBy": "name"}))).is_ok());
@@ -715,12 +830,24 @@ mod tests {
 
     #[test]
     fn write_tools_are_listed_only_when_allowed() {
-        let names = |on| list(on).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let names = |on| {
+            list(on)
+                .iter()
+                .map(|t| t["name"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(names(false).len(), READS.len());
         assert_eq!(names(true).len(), READS.len() + WRITES.len());
-        assert!(!names(false).iter().any(|n| WRITES.iter().any(|w| w.name == n)));
+        assert!(
+            !names(false)
+                .iter()
+                .any(|n| WRITES.iter().any(|w| w.name == n))
+        );
         for name in names(true) {
-            assert!(!name.contains("delete") && !name.contains("empty"), "nothing deletes for good: {name}");
+            assert!(
+                !name.contains("delete") && !name.contains("empty"),
+                "nothing deletes for good: {name}"
+            );
         }
     }
 }

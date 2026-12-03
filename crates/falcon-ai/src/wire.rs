@@ -38,7 +38,9 @@ fn path_part(id: &str) -> String {
     let mut out = String::new();
     for b in id.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b':' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b':' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -46,11 +48,22 @@ fn path_part(id: &str) -> String {
 }
 
 /// The path and body of a streamed chat request.
-pub(crate) fn chat_request(provider: ProviderId, model: &str, req: &Request, schema: Option<&Value>) -> (String, Value) {
+pub(crate) fn chat_request(
+    provider: ProviderId,
+    model: &str,
+    req: &Request,
+    schema: Option<&Value>,
+) -> (String, Value) {
     match dialect(provider) {
-        Dialect::OpenAi => ("/chat/completions".to_string(), openai_body(provider, model, req, schema)),
+        Dialect::OpenAi => (
+            "/chat/completions".to_string(),
+            openai_body(provider, model, req, schema),
+        ),
         Dialect::Anthropic => ("/messages".to_string(), anthropic_body(model, req, schema)),
-        Dialect::Google => (format!("/models/{}:streamGenerateContent?alt=sse", path_part(model)), google_body(req, schema)),
+        Dialect::Google => (
+            format!("/models/{}:streamGenerateContent?alt=sse", path_part(model)),
+            google_body(req, schema),
+        ),
     }
 }
 
@@ -67,7 +80,9 @@ fn openai_body(provider: ProviderId, model: &str, req: &Request, schema: Option<
         if !system.is_empty() {
             system.push_str("\n\n");
         }
-        system.push_str(&format!("Reply with one JSON object that fits this JSON schema, and nothing else: {s}"));
+        system.push_str(&format!(
+            "Reply with one JSON object that fits this JSON schema, and nothing else: {s}"
+        ));
     }
     if !system.is_empty() {
         messages.push(json!({"role":"system","content":system}));
@@ -96,7 +111,11 @@ fn openai_body(provider: ProviderId, model: &str, req: &Request, schema: Option<
     body.insert("stream".into(), true.into());
     body.insert("messages".into(), messages.into());
     if let Some(n) = req.max_tokens {
-        let key = if provider == ProviderId::OpenAi { "max_completion_tokens" } else { "max_tokens" };
+        let key = if provider == ProviderId::OpenAi {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        };
         body.insert(key.into(), n.into());
     }
     if let Some(t) = req.temperature {
@@ -108,7 +127,11 @@ fn openai_body(provider: ProviderId, model: &str, req: &Request, schema: Option<
         body.insert("reasoning_effort".into(), "none".into());
     }
     if let Some(s) = schema {
-        let format = if wants_json_object(provider) { json!({"type":"json_object"}) } else { json!({"type":"json_schema","json_schema":{"name":OUTPUT_TOOL,"strict":true,"schema":s}}) };
+        let format = if wants_json_object(provider) {
+            json!({"type":"json_object"})
+        } else {
+            json!({"type":"json_schema","json_schema":{"name":OUTPUT_TOOL,"strict":true,"schema":s}})
+        };
         body.insert("response_format".into(), format);
     }
     Value::Object(body)
@@ -137,7 +160,10 @@ fn anthropic_body(model: &str, req: &Request, schema: Option<&Value>) -> Value {
     let mut body = Map::new();
     body.insert("model".into(), model.into());
     body.insert("stream".into(), true.into());
-    body.insert("max_tokens".into(), req.max_tokens.unwrap_or(ANTHROPIC_MAX_TOKENS).into());
+    body.insert(
+        "max_tokens".into(),
+        req.max_tokens.unwrap_or(ANTHROPIC_MAX_TOKENS).into(),
+    );
     body.insert("messages".into(), messages.into());
     if let Some(s) = &req.system {
         body.insert("system".into(), s.clone().into());
@@ -148,8 +174,14 @@ fn anthropic_body(model: &str, req: &Request, schema: Option<&Value>) -> Value {
     if let Some(s) = schema {
         // The only tool, forced: its input is the structured reply. No other
         // tool exists, and nothing runs it.
-        body.insert("tools".into(), json!([{"name":OUTPUT_TOOL,"description":"Records the reply.","input_schema":s}]));
-        body.insert("tool_choice".into(), json!({"type":"tool","name":OUTPUT_TOOL}));
+        body.insert(
+            "tools".into(),
+            json!([{"name":OUTPUT_TOOL,"description":"Records the reply.","input_schema":s}]),
+        );
+        body.insert(
+            "tool_choice".into(),
+            json!({"type":"tool","name":OUTPUT_TOOL}),
+        );
     }
     Value::Object(body)
 }
@@ -157,15 +189,28 @@ fn anthropic_body(model: &str, req: &Request, schema: Option<&Value>) -> Value {
 /// Gemini's `responseSchema` is a subset of JSON Schema with upper-case
 /// types; other keywords are dropped (the reply is checked locally anyway).
 fn google_schema(s: &Value) -> Value {
-    let Some(map) = s.as_object() else { return s.clone() };
+    let Some(map) = s.as_object() else {
+        return s.clone();
+    };
     let mut out = Map::new();
     for (k, v) in map {
         match k.as_str() {
             "type" => {
-                out.insert(k.clone(), v.as_str().map_or_else(|| v.clone(), |t| t.to_uppercase().into()));
+                out.insert(
+                    k.clone(),
+                    v.as_str()
+                        .map_or_else(|| v.clone(), |t| t.to_uppercase().into()),
+                );
             }
             "properties" => {
-                let props = v.as_object().map(|p| p.iter().map(|(n, sub)| (n.clone(), google_schema(sub))).collect::<Map<_, _>>()).unwrap_or_default();
+                let props = v
+                    .as_object()
+                    .map(|p| {
+                        p.iter()
+                            .map(|(n, sub)| (n.clone(), google_schema(sub)))
+                            .collect::<Map<_, _>>()
+                    })
+                    .unwrap_or_default();
                 out.insert(k.clone(), Value::Object(props));
             }
             "items" => {
@@ -194,7 +239,9 @@ fn google_body(req: &Request, schema: Option<&Value>) -> Value {
                 .iter()
                 .map(|p| match p {
                     Part::Text(t) => json!({"text":t}),
-                    Part::Image { mime, data } => json!({"inlineData":{"mimeType":mime,"data":b64(data)}}),
+                    Part::Image { mime, data } => {
+                        json!({"inlineData":{"mimeType":mime,"data":b64(data)}})
+                    }
                 })
                 .collect();
             json!({"role":role,"parts":parts})
@@ -234,13 +281,26 @@ pub(crate) fn models_path(provider: ProviderId) -> &'static str {
 /// The model ids in a list reply, sorted. `None` when it isn't a list.
 pub(crate) fn parse_models(provider: ProviderId, v: &Value) -> Option<Vec<String>> {
     let mut ids: Vec<String> = match dialect(provider) {
-        Dialect::OpenAi | Dialect::Anthropic => v.get("data")?.as_array()?.iter().filter_map(|m| m.get("id")?.as_str().map(str::to_string)).collect(),
+        Dialect::OpenAi | Dialect::Anthropic => v
+            .get("data")?
+            .as_array()?
+            .iter()
+            .filter_map(|m| m.get("id")?.as_str().map(str::to_string))
+            .collect(),
         Dialect::Google => v
             .get("models")?
             .as_array()?
             .iter()
-            .filter(|m| m.get("supportedGenerationMethods").and_then(Value::as_array).is_none_or(|a| a.iter().any(|x| x == "generateContent")))
-            .filter_map(|m| m.get("name")?.as_str().map(|n| n.strip_prefix("models/").unwrap_or(n).to_string()))
+            .filter(|m| {
+                m.get("supportedGenerationMethods")
+                    .and_then(Value::as_array)
+                    .is_none_or(|a| a.iter().any(|x| x == "generateContent"))
+            })
+            .filter_map(|m| {
+                m.get("name")?
+                    .as_str()
+                    .map(|n| n.strip_prefix("models/").unwrap_or(n).to_string())
+            })
             .collect(),
     };
     ids.sort();
@@ -258,7 +318,13 @@ pub(crate) struct Reply {
 
 fn stream_error(v: &Value) -> Option<String> {
     let e = v.get("error")?;
-    Some(e.get("message").and_then(Value::as_str).or(e.as_str()).unwrap_or("error").to_string())
+    Some(
+        e.get("message")
+            .and_then(Value::as_str)
+            .or(e.as_str())
+            .unwrap_or("error")
+            .to_string(),
+    )
 }
 
 /// Takes one event of a streamed reply (or a whole reply, from a server
@@ -273,7 +339,12 @@ pub(crate) fn feed(provider: ProviderId, v: &Value, reply: &mut Reply) -> Result
             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
                 // `delta` when streamed, `message` from a whole reply. Reasoning
                 // fields are not part of the reply.
-                if let Some(t) = choice.get("delta").or(choice.get("message")).and_then(|d| d.get("content")).and_then(Value::as_str) {
+                if let Some(t) = choice
+                    .get("delta")
+                    .or(choice.get("message"))
+                    .and_then(|d| d.get("content"))
+                    .and_then(Value::as_str)
+                {
                     new.push_str(t);
                 }
                 if choice.get("finish_reason").and_then(Value::as_str) == Some("length") {
@@ -291,12 +362,21 @@ pub(crate) fn feed(provider: ProviderId, v: &Value, reply: &mut Reply) -> Result
                 }
             }
             Some("message_delta") => {
-                if v.get("delta").and_then(|d| d.get("stop_reason")).and_then(Value::as_str) == Some("max_tokens") {
+                if v.get("delta")
+                    .and_then(|d| d.get("stop_reason"))
+                    .and_then(Value::as_str)
+                    == Some("max_tokens")
+                {
                     reply.cut = true;
                 }
             }
             Some("message") => {
-                for block in v.get("content").and_then(Value::as_array).into_iter().flatten() {
+                for block in v
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     if let Some(t) = block.get("text").and_then(Value::as_str) {
                         new.push_str(t);
                     } else if let Some(input) = block.get("input") {
@@ -310,11 +390,21 @@ pub(crate) fn feed(provider: ProviderId, v: &Value, reply: &mut Reply) -> Result
             _ => {}
         },
         Dialect::Google => {
-            if let Some(why) = v.get("promptFeedback").and_then(|f| f.get("blockReason")).and_then(Value::as_str) {
+            if let Some(why) = v
+                .get("promptFeedback")
+                .and_then(|f| f.get("blockReason"))
+                .and_then(Value::as_str)
+            {
                 return Err(AiError::Provider(format!("The request was blocked: {why}")));
             }
             if let Some(c) = v.get("candidates").and_then(|c| c.get(0)) {
-                for part in c.get("content").and_then(|c| c.get("parts")).and_then(Value::as_array).into_iter().flatten() {
+                for part in c
+                    .get("content")
+                    .and_then(|c| c.get("parts"))
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     if let Some(t) = part.get("text").and_then(Value::as_str) {
                         new.push_str(t);
                     }
@@ -339,7 +429,13 @@ mod tests {
     fn request() -> Request {
         Request {
             system: Some("sys".into()),
-            messages: vec![Message::user(vec![Part::Text("hi".into()), Part::Image { mime: "image/jpeg".into(), data: Arc::new(vec![1, 2, 3]) }])],
+            messages: vec![Message::user(vec![
+                Part::Text("hi".into()),
+                Part::Image {
+                    mime: "image/jpeg".into(),
+                    data: Arc::new(vec![1, 2, 3]),
+                },
+            ])],
             max_tokens: Some(10),
             temperature: None,
         }
@@ -354,7 +450,10 @@ mod tests {
         let (path, b) = chat_request(ProviderId::OpenAi, "gpt", &request(), Some(&schema()));
         assert_eq!(path, "/chat/completions");
         assert_eq!(b["messages"][0], json!({"role":"system","content":"sys"}));
-        assert_eq!(b["messages"][1]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,AQID");
+        assert_eq!(
+            b["messages"][1]["content"][1]["image_url"]["url"],
+            "data:image/jpeg;base64,AQID"
+        );
         assert_eq!(b["max_completion_tokens"], 10);
         assert_eq!(b["response_format"]["json_schema"]["schema"], schema());
         assert!(b.get("reasoning_effort").is_none());
@@ -365,7 +464,12 @@ mod tests {
         for p in [ProviderId::DeepSeek, ProviderId::Tongyi] {
             let (_, b) = chat_request(p, "m", &request(), Some(&schema()));
             assert_eq!(b["response_format"], json!({"type":"json_object"}));
-            assert!(b["messages"][0]["content"].as_str().unwrap().contains("JSON schema"));
+            assert!(
+                b["messages"][0]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains("JSON schema")
+            );
             assert_eq!(b["max_tokens"], 10);
         }
     }
@@ -386,7 +490,11 @@ mod tests {
         assert_eq!(b["system"], "sys");
         assert_eq!(b["max_tokens"], 4096);
         assert_eq!(b["messages"][0]["content"][1]["source"]["data"], "AQID");
-        assert_eq!(b["tools"].as_array().unwrap().len(), 1, "the output tool only");
+        assert_eq!(
+            b["tools"].as_array().unwrap().len(),
+            1,
+            "the output tool only"
+        );
         assert_eq!(b["tool_choice"]["name"], "output");
     }
 
@@ -394,7 +502,10 @@ mod tests {
     fn google_shape() {
         let (path, b) = chat_request(ProviderId::Google, "gemini x", &request(), Some(&schema()));
         assert_eq!(path, "/models/gemini%20x:streamGenerateContent?alt=sse");
-        assert!(!path.to_lowercase().contains("key="), "the key goes in a header");
+        assert!(
+            !path.to_lowercase().contains("key="),
+            "the key goes in a header"
+        );
         assert_eq!(b["systemInstruction"]["parts"][0]["text"], "sys");
         assert_eq!(b["contents"][0]["parts"][1]["inlineData"]["data"], "AQID");
         let rs = &b["generationConfig"]["responseSchema"];
@@ -405,8 +516,18 @@ mod tests {
 
     #[test]
     fn model_lists() {
-        assert_eq!(parse_models(ProviderId::Ollama, &json!({"data":[{"id":"b"},{"id":"a"},{"id":"a"}]})).unwrap(), ["a", "b"]);
-        assert_eq!(parse_models(ProviderId::Anthropic, &json!({"data":[{"id":"c"}]})).unwrap(), ["c"]);
+        assert_eq!(
+            parse_models(
+                ProviderId::Ollama,
+                &json!({"data":[{"id":"b"},{"id":"a"},{"id":"a"}]})
+            )
+            .unwrap(),
+            ["a", "b"]
+        );
+        assert_eq!(
+            parse_models(ProviderId::Anthropic, &json!({"data":[{"id":"c"}]})).unwrap(),
+            ["c"]
+        );
         let g = json!({"models":[{"name":"models/g1","supportedGenerationMethods":["generateContent"]},{"name":"models/e","supportedGenerationMethods":["embedContent"]}]});
         assert_eq!(parse_models(ProviderId::Google, &g).unwrap(), ["g1"]);
         assert_eq!(parse_models(ProviderId::OpenAi, &json!({"nope":1})), None);
@@ -415,23 +536,72 @@ mod tests {
     #[test]
     fn events_add_up() {
         let mut r = Reply::default();
-        assert_eq!(feed(ProviderId::Ollama, &json!({"choices":[{"delta":{"reasoning":"hmm"}}]}), &mut r).unwrap(), "");
-        feed(ProviderId::Ollama, &json!({"choices":[{"delta":{"content":"a"}}]}), &mut r).unwrap();
-        feed(ProviderId::Ollama, &json!({"choices":[{"delta":{},"finish_reason":"length"}]}), &mut r).unwrap();
-        assert_eq!(r, Reply { text: "a".into(), cut: true });
+        assert_eq!(
+            feed(
+                ProviderId::Ollama,
+                &json!({"choices":[{"delta":{"reasoning":"hmm"}}]}),
+                &mut r
+            )
+            .unwrap(),
+            ""
+        );
+        feed(
+            ProviderId::Ollama,
+            &json!({"choices":[{"delta":{"content":"a"}}]}),
+            &mut r,
+        )
+        .unwrap();
+        feed(
+            ProviderId::Ollama,
+            &json!({"choices":[{"delta":{},"finish_reason":"length"}]}),
+            &mut r,
+        )
+        .unwrap();
+        assert_eq!(
+            r,
+            Reply {
+                text: "a".into(),
+                cut: true
+            }
+        );
         let mut r = Reply::default();
         feed(ProviderId::Anthropic, &json!({"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"a\""}}), &mut r).unwrap();
-        feed(ProviderId::Anthropic, &json!({"type":"content_block_delta","delta":{"type":"text_delta","text":":1}"}}), &mut r).unwrap();
+        feed(
+            ProviderId::Anthropic,
+            &json!({"type":"content_block_delta","delta":{"type":"text_delta","text":":1}"}}),
+            &mut r,
+        )
+        .unwrap();
         assert_eq!(r.text, "{\"a\":1}");
         let mut r = Reply::default();
         feed(ProviderId::Google, &json!({"candidates":[{"content":{"parts":[{"text":"x"},{"text":"y"}]},"finishReason":"MAX_TOKENS"}]}), &mut r).unwrap();
-        assert_eq!(r, Reply { text: "xy".into(), cut: true });
+        assert_eq!(
+            r,
+            Reply {
+                text: "xy".into(),
+                cut: true
+            }
+        );
     }
 
     #[test]
     fn errors_inside_a_stream_stop_it() {
         let mut r = Reply::default();
-        assert_eq!(feed(ProviderId::OpenAi, &json!({"error":{"message":"overloaded"}}), &mut r), Err(AiError::Provider("overloaded".into())));
-        assert!(matches!(feed(ProviderId::Google, &json!({"promptFeedback":{"blockReason":"SAFETY"}}), &mut r), Err(AiError::Provider(_))));
+        assert_eq!(
+            feed(
+                ProviderId::OpenAi,
+                &json!({"error":{"message":"overloaded"}}),
+                &mut r
+            ),
+            Err(AiError::Provider("overloaded".into()))
+        );
+        assert!(matches!(
+            feed(
+                ProviderId::Google,
+                &json!({"promptFeedback":{"blockReason":"SAFETY"}}),
+                &mut r
+            ),
+            Err(AiError::Provider(_))
+        ));
     }
 }

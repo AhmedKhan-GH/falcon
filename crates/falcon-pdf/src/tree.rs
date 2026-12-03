@@ -29,9 +29,15 @@ pub enum OrderItem {
 pub enum LayerNode {
     /// A switch: the group's index in [`crate::Document::layers`], and the
     /// rows nested under it.
-    Layer { index: usize, children: Vec<LayerNode> },
+    Layer {
+        index: usize,
+        children: Vec<LayerNode>,
+    },
     /// A heading with no switch.
-    Label { text: String, children: Vec<LayerNode> },
+    Label {
+        text: String,
+        children: Vec<LayerNode>,
+    },
     /// The heading for the groups `/Order` leaves out; its wording is the
     /// reader's.
     Additional(Vec<LayerNode>),
@@ -45,7 +51,13 @@ const MAX_LEVELS: usize = 10;
 pub fn layer_tree(order: &[OrderItem], groups: usize) -> Vec<LayerNode> {
     let mut seen = vec![false; groups];
     let mut tree = level(order, 0, &mut seen);
-    let rest: Vec<LayerNode> = (0..groups).filter(|&i| !seen[i]).map(|index| LayerNode::Layer { index, children: Vec::new() }).collect();
+    let rest: Vec<LayerNode> = (0..groups)
+        .filter(|&i| !seen[i])
+        .map(|index| LayerNode::Layer {
+            index,
+            children: Vec::new(),
+        })
+        .collect();
     if !rest.is_empty() {
         tree.push(LayerNode::Additional(rest));
     }
@@ -64,20 +76,28 @@ fn level(items: &[OrderItem], depth: usize, seen: &mut [bool]) -> Vec<LayerNode>
         match item {
             OrderItem::Group(i) if *i < seen.len() => {
                 seen[*i] = true;
-                out.push(LayerNode::Layer { index: *i, children: Vec::new() });
+                out.push(LayerNode::Layer {
+                    index: *i,
+                    children: Vec::new(),
+                });
                 group = true;
             }
             OrderItem::Array(inner) => match inner.first() {
                 Some(OrderItem::Text(text)) => {
                     let children = level(&inner[1..], depth + 1, seen);
                     if !children.is_empty() {
-                        out.push(LayerNode::Label { text: text.clone(), children });
+                        out.push(LayerNode::Label {
+                            text: text.clone(),
+                            children,
+                        });
                     }
                 }
                 _ => {
                     let nested = level(inner, depth + 1, seen);
                     match out.last_mut() {
-                        Some(LayerNode::Layer { children, .. }) if after_group => children.extend(nested),
+                        Some(LayerNode::Layer { children, .. }) if after_group => {
+                            children.extend(nested)
+                        }
                         _ => out.extend(nested),
                     }
                 }
@@ -99,40 +119,73 @@ mod tests {
     }
 
     fn label(text: &str, children: Vec<LayerNode>) -> LayerNode {
-        LayerNode::Label { text: text.into(), children }
+        LayerNode::Label {
+            text: text.into(),
+            children,
+        }
     }
 
     #[test]
     fn groups_labels_and_children_nest() {
-        let order = [Group(0), Array(vec![Group(1), Group(2)]), Array(vec![Text("Notes".into()), Group(3)])];
-        assert_eq!(layer_tree(&order, 4), vec![layer(0, vec![layer(1, vec![]), layer(2, vec![])]), label("Notes", vec![layer(3, vec![])])]);
+        let order = [
+            Group(0),
+            Array(vec![Group(1), Group(2)]),
+            Array(vec![Text("Notes".into()), Group(3)]),
+        ];
+        assert_eq!(
+            layer_tree(&order, 4),
+            vec![
+                layer(0, vec![layer(1, vec![]), layer(2, vec![])]),
+                label("Notes", vec![layer(3, vec![])])
+            ]
+        );
     }
 
     #[test]
     fn groups_left_out_go_last_and_unknown_ones_are_skipped() {
         let order = [Group(2), Group(9), Other, Array(vec![Text("Empty".into())])];
-        assert_eq!(layer_tree(&order, 3), vec![layer(2, vec![]), LayerNode::Additional(vec![layer(0, vec![]), layer(1, vec![])])]);
+        assert_eq!(
+            layer_tree(&order, 3),
+            vec![
+                layer(2, vec![]),
+                LayerNode::Additional(vec![layer(0, vec![]), layer(1, vec![])])
+            ]
+        );
         assert!(layer_tree(&[], 0).is_empty());
     }
 
     #[test]
     fn an_array_after_something_skipped_is_not_its_children() {
         let order = [Group(0), Other, Array(vec![Group(1)])];
-        assert_eq!(layer_tree(&order, 2), vec![layer(0, vec![]), layer(1, vec![])]);
+        assert_eq!(
+            layer_tree(&order, 2),
+            vec![layer(0, vec![]), layer(1, vec![])]
+        );
         // With no group before it at all.
-        assert_eq!(layer_tree(&[Array(vec![Group(1)])], 2), vec![layer(1, vec![]), LayerNode::Additional(vec![layer(0, vec![])])]);
+        assert_eq!(
+            layer_tree(&[Array(vec![Group(1)])], 2),
+            vec![
+                layer(1, vec![]),
+                LayerNode::Additional(vec![layer(0, vec![])])
+            ]
+        );
     }
 
     #[test]
     fn a_group_listed_twice_is_shown_twice() {
-        assert_eq!(layer_tree(&[Group(0), Array(vec![Text("Again".into()), Group(0)])], 1), vec![layer(0, vec![]), label("Again", vec![layer(0, vec![])])]);
+        assert_eq!(
+            layer_tree(&[Group(0), Array(vec![Text("Again".into()), Group(0)])], 1),
+            vec![layer(0, vec![]), label("Again", vec![layer(0, vec![])])]
+        );
     }
 
     #[test]
     fn nesting_stops_at_pdf_js_limit() {
         let mut deep = vec![Group(1)];
         for _ in 0..30 {
-            deep = vec![Array(vec![Text("L".into())].into_iter().chain(deep).collect())];
+            deep = vec![Array(
+                vec![Text("L".into())].into_iter().chain(deep).collect(),
+            )];
         }
         let tree = layer_tree(&deep, 2);
         let mut depth = 0;
@@ -141,10 +194,19 @@ mod tests {
             depth += 1;
             at = children;
         }
-        assert!(depth == 0, "past the limit nothing is kept, got {depth} levels");
+        assert!(
+            depth == 0,
+            "past the limit nothing is kept, got {depth} levels"
+        );
         // Group 1 was dropped with it, so it lands in the additional layers.
-        assert!(tree.iter().any(|n| matches!(n, LayerNode::Additional(c) if c.contains(&layer(1, vec![])))));
+        assert!(
+            tree.iter()
+                .any(|n| matches!(n, LayerNode::Additional(c) if c.contains(&layer(1, vec![]))))
+        );
         let shallow = vec![Array(vec![Text("L".into()), Group(0)])];
-        assert_eq!(layer_tree(&shallow, 1), vec![label("L", vec![layer(0, vec![])])]);
+        assert_eq!(
+            layer_tree(&shallow, 1),
+            vec![label("L", vec![layer(0, vec![])])]
+        );
     }
 }

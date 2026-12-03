@@ -63,7 +63,10 @@ impl Library {
     /// backup doesn't parse as a library `metadata.json`.
     pub fn restore_metadata_from_backup(&mut self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
-        let metadata = parse_backup(path).ok_or_else(|| Error::Import { path: path.to_path_buf(), reason: "not a usable metadata.json backup".into() })?;
+        let metadata = parse_backup(path).ok_or_else(|| Error::Import {
+            path: path.to_path_buf(),
+            reason: "not a usable metadata.json backup".into(),
+        })?;
         replace_metadata(self.root(), path)?;
         self.metadata = metadata;
         // The file on disk is now the backup: nothing pending, and undo
@@ -83,15 +86,20 @@ impl Library {
 
     /// [`Library::open_or_restore`] with [`Library::open_with_progress`]'s
     /// progress calls.
-    pub fn open_or_restore_with_progress(path: impl AsRef<Path>, progress: &dyn Fn(usize, usize)) -> Result<(Library, Option<PathBuf>)> {
+    pub fn open_or_restore_with_progress(
+        path: impl AsRef<Path>,
+        progress: &dyn Fn(usize, usize),
+    ) -> Result<(Library, Option<PathBuf>)> {
         let root = path.as_ref();
         let metadata = root.join(METADATA);
         match Library::open_with_progress(root, progress) {
             Ok(lib) => Ok((lib, None)),
-            Err(Error::Json { path, .. } | Error::Io { path, .. }) if path == metadata => match restore_newest(root)? {
-                Some(used) => Ok((Library::open_with_progress(root, progress)?, Some(used))),
-                None => Library::open_with_progress(root, progress).map(|lib| (lib, None)),
-            },
+            Err(Error::Json { path, .. } | Error::Io { path, .. }) if path == metadata => {
+                match restore_newest(root)? {
+                    Some(used) => Ok((Library::open_with_progress(root, progress)?, Some(used))),
+                    None => Library::open_with_progress(root, progress).map(|lib| (lib, None)),
+                }
+            }
             Err(e) => Err(e),
         }
     }
@@ -122,7 +130,8 @@ fn fnv1a_hex(s: &str) -> String {
 pub fn backup_library_with(root: &Path, app_backups: Option<&Path>) -> Result<Option<PathBuf>> {
     let made = backup_library(root)?;
     if let (Some(made), Some(dir)) = (&made, app_backups) {
-        let _ = fs::create_dir_all(dir).and_then(|()| write_atomic(&dir.join(app_data_backup_name(root)), &fs::read(made)?));
+        let _ = fs::create_dir_all(dir)
+            .and_then(|()| write_atomic(&dir.join(app_data_backup_name(root)), &fs::read(made)?));
     }
     Ok(made)
 }
@@ -156,7 +165,9 @@ pub(crate) fn backup_at(root: &Path, now: NaiveDateTime) -> Result<Option<PathBu
     fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
 
     let text = fs::read(&current).map_err(|e| Error::io(&current, e))?;
-    let healthy = serde_json::from_slice::<Value>(&text).ok().is_some_and(|v| truthy(v.get("applicationVersion")));
+    let healthy = serde_json::from_slice::<Value>(&text)
+        .ok()
+        .is_some_and(|v| truthy(v.get("applicationVersion")));
     if !healthy {
         return Ok(None);
     }
@@ -196,7 +207,8 @@ fn list(dir: &Path) -> Result<Vec<PathBuf>> {
 /// Restores `metadata.json` from the newest usable backup; returns it.
 fn restore_newest(root: &Path) -> Result<Option<PathBuf>> {
     for candidate in list(&root.join(BACKUP_DIR))? {
-        if fs::metadata(&candidate).is_ok_and(|m| m.len() > 0) && parse_backup(&candidate).is_some() {
+        if fs::metadata(&candidate).is_ok_and(|m| m.len() > 0) && parse_backup(&candidate).is_some()
+        {
             replace_metadata(root, &candidate)?;
             return Ok(Some(candidate));
         }
@@ -220,7 +232,9 @@ fn replace_metadata(root: &Path, backup: &Path) -> Result<()> {
     if current.exists() {
         let dir = root.join(BACKUP_DIR);
         fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
-        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
         let damaged = dir.join(format!("{METADATA}.damaged-{ms}"));
         let _ = fs::copy(&current, damaged);
     }
@@ -245,7 +259,10 @@ mod tests {
     use chrono::NaiveDate;
 
     fn at(h: u32, m: u32, s: u32, ms: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 10, 26).unwrap().and_hms_milli_opt(h, m, s, ms).unwrap()
+        NaiveDate::from_ymd_opt(2026, 10, 26)
+            .unwrap()
+            .and_hms_milli_opt(h, m, s, ms)
+            .unwrap()
     }
 
     fn temp_library() -> (tempfile::TempDir, Library) {
@@ -263,8 +280,14 @@ mod tests {
         // Code units, not bytes: one unit per BMP character, two for others.
         assert_ne!(fnv1a_hex("é"), fnv1a_hex("\u{c3}\u{a9}"));
         let p = Path::new("/Users/me/Pictures/Books.library");
-        assert_eq!(app_data_backup_name(p), format!("{}.json", fnv1a_hex("/Users/me/Pictures/Books.library")));
-        assert_eq!(app_data_backup_name(Path::new("/Users/me/Pictures/Books.library/")), app_data_backup_name(p));
+        assert_eq!(
+            app_data_backup_name(p),
+            format!("{}.json", fnv1a_hex("/Users/me/Pictures/Books.library"))
+        );
+        assert_eq!(
+            app_data_backup_name(Path::new("/Users/me/Pictures/Books.library/")),
+            app_data_backup_name(p)
+        );
     }
 
     #[test]
@@ -272,12 +295,26 @@ mod tests {
         let (d, mut lib) = temp_library();
         let app = d.path().join("app/eagle-backup");
         let copy = app.join(app_data_backup_name(lib.root()));
-        backup_library_with(lib.root(), Some(&app)).unwrap().unwrap();
-        assert_eq!(fs::read(&copy).unwrap(), fs::read(lib.root().join(METADATA)).unwrap());
+        backup_library_with(lib.root(), Some(&app))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            fs::read(&copy).unwrap(),
+            fs::read(lib.root().join(METADATA)).unwrap()
+        );
         lib.create_folder(None, "Changed").unwrap();
-        backup_library_with(lib.root(), Some(&app)).unwrap().unwrap();
-        assert_eq!(fs::read(&copy).unwrap(), fs::read(lib.root().join(METADATA)).unwrap());
-        assert_eq!(fs::read_dir(&app).unwrap().count(), 1, "one copy per library, no temp files left");
+        backup_library_with(lib.root(), Some(&app))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            fs::read(&copy).unwrap(),
+            fs::read(lib.root().join(METADATA)).unwrap()
+        );
+        assert_eq!(
+            fs::read_dir(&app).unwrap().count(),
+            1,
+            "one copy per library, no temp files left"
+        );
     }
 
     #[test]
@@ -286,21 +323,33 @@ mod tests {
         let root = lib.root().to_path_buf();
         drop(lib);
         fs::remove_dir_all(&root).unwrap();
-        assert_eq!(backup_library_with(&root, Some(&d.path().join("app"))).unwrap(), None);
+        assert_eq!(
+            backup_library_with(&root, Some(&d.path().join("app"))).unwrap(),
+            None
+        );
         assert!(!root.exists());
     }
 
     #[test]
     fn name_matches_eagle() {
-        assert_eq!(backup_name(at(2, 15, 25, 310)), "backup-2026-10-26 02.15.25.310.json");
-        assert_eq!(backup_name(at(14, 5, 7, 9)), "backup-2026-10-26 14.05.07.009.json");
+        assert_eq!(
+            backup_name(at(2, 15, 25, 310)),
+            "backup-2026-10-26 02.15.25.310.json"
+        );
+        assert_eq!(
+            backup_name(at(14, 5, 7, 9)),
+            "backup-2026-10-26 14.05.07.009.json"
+        );
     }
 
     #[test]
     fn skips_when_newest_has_same_size() {
         let (_d, mut lib) = temp_library();
         let first = backup_at(lib.root(), at(1, 0, 0, 0)).unwrap().unwrap();
-        assert_eq!(fs::read(&first).unwrap(), fs::read(lib.root().join(METADATA)).unwrap());
+        assert_eq!(
+            fs::read(&first).unwrap(),
+            fs::read(lib.root().join(METADATA)).unwrap()
+        );
         assert_eq!(backup_at(lib.root(), at(1, 0, 1, 0)).unwrap(), None);
         lib.create_folder(None, "Longer metadata now").unwrap();
         let second = backup_at(lib.root(), at(1, 0, 2, 0)).unwrap().unwrap();
@@ -344,11 +393,18 @@ mod tests {
         assert_eq!(lib.metadata.folders.len(), 1);
         lib.restore_metadata_from_backup(&before).unwrap();
         assert!(lib.metadata.folders.is_empty());
-        assert_eq!(fs::read(lib.root().join(METADATA)).unwrap(), fs::read(&before).unwrap());
+        assert_eq!(
+            fs::read(lib.root().join(METADATA)).unwrap(),
+            fs::read(&before).unwrap()
+        );
         let damaged = fs::read_dir(lib.root().join(BACKUP_DIR))
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with("metadata.json.damaged-"))
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("metadata.json.damaged-")
+            })
             .count();
         assert_eq!(damaged, 1);
         let bad = lib.root().join(BACKUP_DIR).join("backup-bad.json");

@@ -23,7 +23,10 @@ pub const ALIASES: [(&str, &str); 9] = [
 /// is not an alias.
 pub fn canonical(ext: &str) -> String {
     let lower = ext.to_ascii_lowercase();
-    ALIASES.iter().find(|(a, _)| *a == lower).map_or(lower, |(_, c)| (*c).to_string())
+    ALIASES
+        .iter()
+        .find(|(a, _)| *a == lower)
+        .map_or(lower, |(_, c)| (*c).to_string())
 }
 
 /// Whether `ext` is one of the alias names.
@@ -52,10 +55,20 @@ pub fn renamed(path: &Path) -> Option<Renamed> {
     if !is_alias(ext) {
         return None;
     }
-    let dir = tempfile::Builder::new().prefix("falcon-alias-").tempdir().ok()?;
-    let target = dir.path().join(Path::new(path.file_stem()?).with_extension(canonical(ext)));
-    std::fs::hard_link(path, &target).or_else(|_| std::fs::copy(path, &target).map(|_| ())).ok()?;
-    Some(Renamed { _dir: dir, path: target })
+    let dir = tempfile::Builder::new()
+        .prefix("falcon-alias-")
+        .tempdir()
+        .ok()?;
+    let target = dir
+        .path()
+        .join(Path::new(path.file_stem()?).with_extension(canonical(ext)));
+    std::fs::hard_link(path, &target)
+        .or_else(|_| std::fs::copy(path, &target).map(|_| ()))
+        .ok()?;
+    Some(Renamed {
+        _dir: dir,
+        path: target,
+    })
 }
 
 #[cfg(test)]

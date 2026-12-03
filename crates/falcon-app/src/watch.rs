@@ -60,7 +60,13 @@ impl Drop for Watcher {
     }
 }
 
-fn run(root: PathBuf, period: Duration, tx: Sender<Change>, stop: Arc<AtomicBool>, wake: impl Fn()) {
+fn run(
+    root: PathBuf,
+    period: Duration,
+    tx: Sender<Change>,
+    stop: Arc<AtomicBool>,
+    wake: impl Fn(),
+) {
     let mut seen = Probe::of(&root);
     let mut missing_sent = false;
     let step = Duration::from_millis(100).min(period);
@@ -132,7 +138,10 @@ mod tests {
         assert!(w.drain().is_empty(), "nothing changed yet");
         std::thread::sleep(Duration::from_millis(20));
         lib.create_folder(None, "New").unwrap();
-        assert!(wait_for(&w, |c| matches!(c, Change::Metadata(m) if m.folders.len() == 1)));
+        assert!(wait_for(
+            &w,
+            |c| matches!(c, Change::Metadata(m) if m.folders.len() == 1)
+        ));
         drop(lib);
         std::fs::remove_dir_all(&root).unwrap();
         assert!(wait_for(&w, |c| matches!(c, Change::Missing)));

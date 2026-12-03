@@ -3,20 +3,20 @@
 //! family of dialogs or menus, as `impl App` blocks over the state in
 //! `crate::app` and the feature modules at the crate root.
 
-pub(crate) mod widgets;
-pub(crate) mod date_picker;
-pub(crate) mod color_picker;
 pub(crate) mod capture_notice;
-pub(crate) mod toast;
-pub(crate) mod organize;
-pub(crate) mod emoji_menu;
-pub(crate) mod sidebar;
-pub(crate) mod inspector;
-pub(crate) mod viewer;
-pub(crate) mod grid;
+pub(crate) mod color_picker;
+pub(crate) mod date_picker;
+pub(crate) mod dialogs;
 pub(crate) mod drop_hint;
 pub(crate) mod drop_unlock;
-pub(crate) mod toolbar;
+pub(crate) mod emoji_menu;
 pub(crate) mod filter_bar;
-pub(crate) mod dialogs;
+pub(crate) mod grid;
+pub(crate) mod inspector;
 pub(crate) mod menus;
+pub(crate) mod organize;
+pub(crate) mod sidebar;
+pub(crate) mod toast;
+pub(crate) mod toolbar;
+pub(crate) mod viewer;
+pub(crate) mod widgets;

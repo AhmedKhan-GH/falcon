@@ -16,7 +16,9 @@ const MAX_FIELD: usize = 200;
 /// dropped, the rest are split on `;`, and duplicates and empty parts are
 /// removed.
 pub fn read(path: &Path, ext: &str) -> Vec<String> {
-    let Ok(data) = std::fs::read(path) else { return Vec::new() };
+    let Ok(data) = std::fs::read(path) else {
+        return Vec::new();
+    };
     let (iptc, xmp) = match crate::alias::canonical(ext).as_str() {
         "jpg" | "jpeg" => jpeg_blocks(&data),
         "png" => (None, png_xmp(&data)),
@@ -24,7 +26,10 @@ pub fn read(path: &Path, ext: &str) -> Vec<String> {
         _ => (None, None),
     };
     let mut fields = iptc.map(|b| iim_keywords(&b)).unwrap_or_default();
-    fields.extend(xmp.map(|x| xmp_subjects(&String::from_utf8_lossy(&x))).unwrap_or_default());
+    fields.extend(
+        xmp.map(|x| xmp_subjects(&String::from_utf8_lossy(&x)))
+            .unwrap_or_default(),
+    );
     split_fields(fields)
 }
 
@@ -32,7 +37,10 @@ pub fn read(path: &Path, ext: &str) -> Vec<String> {
 /// `;`, drop empty parts and repeats.
 pub fn split_fields(fields: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for f in fields.iter().filter(|f| f.encode_utf16().count() <= MAX_FIELD) {
+    for f in fields
+        .iter()
+        .filter(|f| f.encode_utf16().count() <= MAX_FIELD)
+    {
         for part in f.split(';') {
             if !part.is_empty() && !out.iter().any(|o| o == part) {
                 out.push(part.to_string());
@@ -56,7 +64,9 @@ pub fn jpeg_blocks(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
             break;
         }
         let len = usize::from(u16::from_be_bytes([data[at + 2], data[at + 3]]));
-        let Some(body) = data.get(at + 4..at + 2 + len) else { break };
+        let Some(body) = data.get(at + 4..at + 2 + len) else {
+            break;
+        };
         if marker == 0xED && iptc.is_none() {
             iptc = photoshop_iptc(body);
         } else if marker == 0xE1 && xmp.is_none() && body.starts_with(XMP_APP1) {
@@ -108,11 +118,15 @@ pub fn iim_keywords(block: &[u8]) -> Vec<String> {
         if len & 0x8000 != 0 {
             // Extended length: the low bits say how many bytes hold it.
             let n = len & 0x7FFF;
-            let Some(bytes) = block.get(start..start + n) else { break };
+            let Some(bytes) = block.get(start..start + n) else {
+                break;
+            };
             len = bytes.iter().fold(0usize, |a, &b| (a << 8) | usize::from(b));
             start += n;
         }
-        let Some(value) = block.get(start..start + len) else { break };
+        let Some(value) = block.get(start..start + len) else {
+            break;
+        };
         if record == 2 && dataset == 25 {
             out.push(String::from_utf8_lossy(value).into_owned());
         }
@@ -139,7 +153,11 @@ pub fn png_xmp(data: &[u8]) -> Option<Vec<u8>> {
             let rest = &rest[lang_end + 1..];
             let kw_end = rest.iter().position(|&b| b == 0)?;
             let text = &rest[kw_end + 1..];
-            return if compressed { miniz_oxide::inflate::decompress_to_vec_zlib(text).ok() } else { Some(text.to_vec()) };
+            return if compressed {
+                miniz_oxide::inflate::decompress_to_vec_zlib(text).ok()
+            } else {
+                Some(text.to_vec())
+            };
         }
         if kind == b"IEND" {
             break;
@@ -156,19 +174,35 @@ pub fn tiff_blocks(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
         Some(b"MM\0*") => false,
         _ => return (None, None),
     };
-    let u16_at = |o: usize| data.get(o..o + 2).map(|b| if le { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) });
+    let u16_at = |o: usize| {
+        data.get(o..o + 2).map(|b| {
+            if le {
+                u16::from_le_bytes([b[0], b[1]])
+            } else {
+                u16::from_be_bytes([b[0], b[1]])
+            }
+        })
+    };
     let u32_at = |o: usize| {
         data.get(o..o + 4).map(|b| {
             let a = [b[0], b[1], b[2], b[3]];
-            if le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) }
+            if le {
+                u32::from_le_bytes(a)
+            } else {
+                u32::from_be_bytes(a)
+            }
         })
     };
     let (mut iptc, mut xmp) = (None, None);
-    let Some(ifd) = u32_at(4).map(|o| o as usize) else { return (None, None) };
+    let Some(ifd) = u32_at(4).map(|o| o as usize) else {
+        return (None, None);
+    };
     let count = u16_at(ifd).unwrap_or(0);
     for i in 0..usize::from(count) {
         let e = ifd + 2 + i * 12;
-        let (Some(tag), Some(typ), Some(n)) = (u16_at(e), u16_at(e + 2), u32_at(e + 4)) else { break };
+        let (Some(tag), Some(typ), Some(n)) = (u16_at(e), u16_at(e + 2), u32_at(e + 4)) else {
+            break;
+        };
         let unit = match typ {
             1 | 2 | 6 | 7 => 1,
             3 | 8 => 2,
@@ -176,8 +210,14 @@ pub fn tiff_blocks(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
             _ => continue,
         };
         let size = n as usize * unit;
-        let start = if size <= 4 { e + 8 } else { u32_at(e + 8).unwrap_or(0) as usize };
-        let Some(bytes) = data.get(start..start.saturating_add(size)) else { continue };
+        let start = if size <= 4 {
+            e + 8
+        } else {
+            u32_at(e + 8).unwrap_or(0) as usize
+        };
+        let Some(bytes) = data.get(start..start.saturating_add(size)) else {
+            continue;
+        };
         match tag {
             33723 => iptc = Some(bytes.to_vec()),
             700 => xmp = Some(bytes.to_vec()),
@@ -189,20 +229,26 @@ pub fn tiff_blocks(data: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
 
 /// The `rdf:li` items of an XMP packet's `dc:subject`.
 pub fn xmp_subjects(xmp: &str) -> Vec<String> {
-    let Some(start) = xmp.find("<dc:subject") else { return Vec::new() };
+    let Some(start) = xmp.find("<dc:subject") else {
+        return Vec::new();
+    };
     let rest = &xmp[start..];
     let end = rest.find("</dc:subject>").unwrap_or(rest.len());
     let mut body = &rest[..end];
     let mut out = Vec::new();
     while let Some(i) = body.find("<rdf:li") {
         body = &body[i..];
-        let Some(open_end) = body.find('>') else { break };
+        let Some(open_end) = body.find('>') else {
+            break;
+        };
         if body[..open_end].ends_with('/') {
             body = &body[open_end + 1..];
             continue;
         }
         body = &body[open_end + 1..];
-        let Some(close) = body.find("</rdf:li>") else { break };
+        let Some(close) = body.find("</rdf:li>") else {
+            break;
+        };
         let text = unescape(body[..close].trim());
         if !text.is_empty() {
             out.push(text);
@@ -298,11 +344,15 @@ pub(crate) mod tests {
     pub(crate) fn png_with_xmp(compressed: bool) -> Vec<u8> {
         let img = image::RgbImage::from_pixel(2, 2, image::Rgb([200, 30, 30]));
         let mut png = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
         let mut body = XMP_PNG.to_vec();
         body.extend_from_slice(&[0, u8::from(compressed), 0, 0, 0]);
         if compressed {
-            body.extend(miniz_oxide::deflate::compress_to_vec_zlib(XMP.as_bytes(), 6));
+            body.extend(miniz_oxide::deflate::compress_to_vec_zlib(
+                XMP.as_bytes(),
+                6,
+            ));
         } else {
             body.extend_from_slice(XMP.as_bytes());
         }
@@ -326,7 +376,12 @@ pub(crate) mod tests {
     #[test]
     fn png_keywords() {
         for compressed in [false, true] {
-            assert_eq!(xmp_subjects(&String::from_utf8(png_xmp(&png_with_xmp(compressed)).unwrap()).unwrap()), ["sunset", "sea & sky", "beach"]);
+            assert_eq!(
+                xmp_subjects(
+                    &String::from_utf8(png_xmp(&png_with_xmp(compressed)).unwrap()).unwrap()
+                ),
+                ["sunset", "sea & sky", "beach"]
+            );
         }
     }
 
@@ -336,7 +391,10 @@ pub(crate) mod tests {
         let mut t = b"II*\0\x08\0\0\0".to_vec();
         t.extend_from_slice(&2u16.to_le_bytes());
         let data_at = 8 + 2 + 24 + 4;
-        for (tag, typ, n, off) in [(700u16, 1u16, XMP.len() as u32, data_at as u32), (33723, 7, block.len() as u32, (data_at + XMP.len()) as u32)] {
+        for (tag, typ, n, off) in [
+            (700u16, 1u16, XMP.len() as u32, data_at as u32),
+            (33723, 7, block.len() as u32, (data_at + XMP.len()) as u32),
+        ] {
             t.extend_from_slice(&tag.to_le_bytes());
             t.extend_from_slice(&typ.to_le_bytes());
             t.extend_from_slice(&n.to_le_bytes());
@@ -347,13 +405,19 @@ pub(crate) mod tests {
         t.extend_from_slice(&block);
         let (iptc, xmp) = tiff_blocks(&t);
         assert_eq!(iim_keywords(&iptc.unwrap()), ["red"]);
-        assert_eq!(xmp_subjects(&String::from_utf8(xmp.unwrap()).unwrap()).len(), 3);
+        assert_eq!(
+            xmp_subjects(&String::from_utf8(xmp.unwrap()).unwrap()).len(),
+            3
+        );
     }
 
     #[test]
     fn field_rules() {
         let long = "x".repeat(201);
-        assert_eq!(split_fields(vec![long, "a;;b".into(), "b".into()]), ["a", "b"]);
+        assert_eq!(
+            split_fields(vec![long, "a;;b".into(), "b".into()]),
+            ["a", "b"]
+        );
         assert_eq!(unescape("&#x41;&#66;&bogus &lt;"), "AB&bogus <");
     }
 }

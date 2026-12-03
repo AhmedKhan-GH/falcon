@@ -10,39 +10,53 @@ use falcon_library::Library;
 use falcon_library::model::Item;
 
 use crate::app::{Action, App};
-use crate::loader::Tier;
-use crate::ui::widgets::{icon, icon_button};
 use crate::icloud::FetchState;
 use crate::icons as ic;
+use crate::loader::Tier;
 use crate::locale::{tr, tr_n, trf};
 use crate::open_with;
 use crate::shortcuts::{self, Command};
 use crate::theme::{self as t, font};
+use crate::ui::widgets::{icon, icon_button};
 
 const CARET: &str = ic::CARET_DOWN;
 
 /// The originals of `ids`, in order, skipping ids not in the library.
 pub(crate) fn originals(lib: &Library, ids: &[String]) -> Vec<PathBuf> {
-    ids.iter().filter_map(|id| lib.item(id)).map(|i| i.original_path(lib.root())).collect()
+    ids.iter()
+        .filter_map(|id| lib.item(id))
+        .map(|i| i.original_path(lib.root()))
+        .collect()
 }
 
 impl App {
     pub(crate) fn shortcut_text(&self, ctx: &egui::Context, cmd: Command) -> String {
-        self.shortcuts.binding(cmd).map(|c| shortcuts::display(ctx, &c)).unwrap_or_default()
+        self.shortcuts
+            .binding(cmd)
+            .map(|c| shortcuts::display(ctx, &c))
+            .unwrap_or_default()
     }
 
     /// Menu entries for `files`: Open in Default App (every file), Open
     /// With (one file, as in Eagle) and Show in Finder.
     pub(crate) fn open_menu(&mut self, ui: &mut Ui, files: &[PathBuf]) {
         let def = self.shortcut_text(ui.ctx(), Command::OpenDefault);
-        if ui.add(egui::Button::new(tr("Open in Default App")).shortcut_text(def)).clicked() {
+        if ui
+            .add(egui::Button::new(tr("Open in Default App")).shortcut_text(def))
+            .clicked()
+        {
             self.open_files(files, true);
         }
         if let [file] = files {
-            crate::ui::menus::search::submenu(ui, tr("Open With"), |ui| self.open_with_list(ui, file));
+            crate::ui::menus::search::submenu(ui, tr("Open With"), |ui| {
+                self.open_with_list(ui, file)
+            });
         }
         let reveal = self.shortcut_text(ui.ctx(), Command::RevealInFinder);
-        if ui.add(egui::Button::new(tr("Show in Finder")).shortcut_text(reveal)).clicked() {
+        if ui
+            .add(egui::Button::new(tr("Show in Finder")).shortcut_text(reveal))
+            .clicked()
+        {
             self.open_files(files, false);
         }
     }
@@ -66,7 +80,9 @@ impl App {
     /// Shows the selected items' originals in Quick Look (Space, when
     /// Preferences says so).
     pub(crate) fn quick_look(&mut self) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let files = originals(&crate::app::lock(&shared), &self.ws.selected);
         open_with::quick_look(&files);
     }
@@ -74,7 +90,9 @@ impl App {
     /// View ▸ Open With Another App: asks for an app, then opens the
     /// viewer's item (or the first selected one, as Eagle does) with it.
     pub(crate) fn open_with_other(&mut self) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let file = {
             let lib = crate::app::lock(&shared);
             let ids = match &self.ws.viewer {
@@ -88,7 +106,11 @@ impl App {
             self.used(&[file]);
             return;
         }
-        let picked = crate::dialog_owner::file_dialog().set_title(tr("Choose an App to Open With")).set_directory("/Applications").add_filter(tr("Applications"), &["app"]).pick_file();
+        let picked = crate::dialog_owner::file_dialog()
+            .set_title(tr("Choose an App to Open With"))
+            .set_directory("/Applications")
+            .add_filter(tr("Applications"), &["app"])
+            .pick_file();
         if let Some(app) = picked {
             open_with::open_in(&app, std::slice::from_ref(&file));
             self.used(&[file]);
@@ -96,7 +118,9 @@ impl App {
     }
 
     pub(crate) fn open_keys(&mut self, default: bool) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let files = {
             let lib = crate::app::lock(&shared);
             match &self.ws.viewer {
@@ -116,9 +140,16 @@ impl App {
         let ok: Vec<String> = ids
             .iter()
             .filter(|id| {
-                let Some(item) = lib.item(id) else { return false };
-                let files = std::iter::once(item.original_path(lib.root())).chain(item.thumbnail_path(lib.root()));
-                let local = files.map(|f| self.fetches.prefetch(&ctx, &f).is_local()).filter(|l| !l).count() == 0;
+                let Some(item) = lib.item(id) else {
+                    return false;
+                };
+                let files = std::iter::once(item.original_path(lib.root()))
+                    .chain(item.thumbnail_path(lib.root()));
+                let local = files
+                    .map(|f| self.fetches.prefetch(&ctx, &f).is_local())
+                    .filter(|l| !l)
+                    .count()
+                    == 0;
                 waiting += usize::from(!local);
                 local
             })
@@ -136,7 +167,8 @@ impl App {
         let apps = self.open_apps.get(file).to_vec();
         if apps.is_empty() {
             if open_with::SYSTEM_CHOOSER {
-                if ui.button(tr("Open With Another App…")).clicked() && open_with::choose_app(file) {
+                if ui.button(tr("Open With Another App…")).clicked() && open_with::choose_app(file)
+                {
                     self.used(&[file.to_path_buf()]);
                 }
             } else {
@@ -144,7 +176,11 @@ impl App {
             }
         }
         for e in &apps {
-            if ui.button(e.label()).on_hover_text(e.app.path.display().to_string()).clicked() {
+            if ui
+                .button(e.label())
+                .on_hover_text(e.app.path.display().to_string())
+                .clicked()
+            {
                 open_with::open_in(&e.app.path, &[file.to_path_buf()]);
                 self.used(&[file.to_path_buf()]);
             }
@@ -158,16 +194,34 @@ impl App {
     /// (image, audio, video, font, PDF): the icon opens `file` in its
     /// default app and the caret beside it lists Open With. `right` is the
     /// button's right edge; returns the left edge of what it drew.
-    pub(crate) fn viewer_open_button(&mut self, ui: &mut Ui, right: f32, cy: f32, file: &Path) -> f32 {
+    pub(crate) fn viewer_open_button(
+        &mut self,
+        ui: &mut Ui,
+        right: f32,
+        cy: f32,
+        file: &Path,
+    ) -> f32 {
         let def = self.shortcut_text(ui.ctx(), Command::OpenDefault);
         let caret_x = right - 9.0;
-        let caret = ui.interact(Rect::from_center_size(Pos2::new(caret_x, cy), vec2(16.0, 26.0)), ui.scope_id().with("viewer-open-with"), Sense::click());
-        let color = if caret.hovered() { t::p().text } else { t::p().text_value };
+        let caret = ui.interact(
+            Rect::from_center_size(Pos2::new(caret_x, cy), vec2(16.0, 26.0)),
+            ui.scope_id().with("viewer-open-with"),
+            Sense::click(),
+        );
+        let color = if caret.hovered() {
+            t::p().text
+        } else {
+            t::p().text_value
+        };
         icon(ui, Pos2::new(caret_x, cy), CARET, 11.0, color);
         let caret = caret.on_hover_text(tr("Open With"));
         egui::Popup::menu(&caret).show(|ui| self.open_with_list(ui, file));
         let x = caret_x - 20.0;
-        let tip = if def.is_empty() { tr("Open in Default App").to_string() } else { trf("Open in Default App ({shortcut})", &[("shortcut", &def)]) };
+        let tip = if def.is_empty() {
+            tr("Open in Default App").to_string()
+        } else {
+            trf("Open in Default App ({shortcut})", &[("shortcut", &def)])
+        };
         if icon_button(ui, Pos2::new(x, cy), ic::ARROW_SQUARE_OUT, 16.0, true, &tip).clicked() {
             open_with::open_default(&[file.to_path_buf()]);
             self.used(&[file.to_path_buf()]);
@@ -178,7 +232,13 @@ impl App {
     /// The viewer's screen while `item`'s original is still in iCloud: the
     /// preview (if cached) dimmed, a line of state and a bar. Returns true
     /// while it shows, so nothing reads the original on this thread.
-    pub(crate) fn icloud_viewer(&mut self, parent: &mut Ui, lib: &Library, item: &Item, screen: Rect) -> bool {
+    pub(crate) fn icloud_viewer(
+        &mut self,
+        parent: &mut Ui,
+        lib: &Library,
+        item: &Item,
+        screen: Rect,
+    ) -> bool {
         let ctx = &parent.ctx().clone();
         let path = item.original_path(lib.root());
         let state = self.fetches.ensure(ctx, &path);
@@ -195,12 +255,22 @@ impl App {
             ui.interact(area, ui.scope_id().with("icloud-bg"), Sense::click());
             if let Some(tex) = preview {
                 let size = tex.size_vec2();
-                let fit = ((area.width() - 80.0) / size.x).min((area.height() - 80.0) / size.y).clamp(0.01, 1.0);
+                let fit = ((area.width() - 80.0) / size.x)
+                    .min((area.height() - 80.0) / size.y)
+                    .clamp(0.01, 1.0);
                 let r = Rect::from_center_size(area.center(), size * fit);
-                egui::Image::new((tex.id(), r.size())).tint(egui::Color32::from_white_alpha(70)).paint_at(ui, r);
+                egui::Image::new((tex.id(), r.size()))
+                    .tint(egui::Color32::from_white_alpha(70))
+                    .paint_at(ui, r);
             }
             let c = area.center();
-            p.text(c - vec2(0.0, 14.0), Align2::CENTER_CENTER, state.message(), font(14.0), t::p().text);
+            p.text(
+                c - vec2(0.0, 14.0),
+                Align2::CENTER_CENTER,
+                state.message(),
+                font(14.0),
+                t::p().text,
+            );
             let track = Rect::from_center_size(c + vec2(0.0, 12.0), vec2(220.0, 4.0));
             match &state {
                 FetchState::Downloading { progress } => {
@@ -213,12 +283,17 @@ impl App {
                             (s * 0.75, s * 0.75 + 0.25)
                         }
                     };
-                    let seg = Rect::from_min_max(Pos2::new(track.left() + track.width() * a, track.top()), Pos2::new(track.left() + track.width() * b, track.bottom()));
+                    let seg = Rect::from_min_max(
+                        Pos2::new(track.left() + track.width() * a, track.top()),
+                        Pos2::new(track.left() + track.width() * b, track.bottom()),
+                    );
                     p.rect_filled(seg, CornerRadius::same(2), t::p().primary);
                     ctx.request_repaint_after(std::time::Duration::from_millis(33));
                 }
                 FetchState::Failed(_) => {
-                    let mut b = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(c + vec2(0.0, 22.0), vec2(120.0, 26.0))));
+                    let mut b = ui.new_child(egui::UiBuilder::new().max_rect(
+                        Rect::from_center_size(c + vec2(0.0, 22.0), vec2(120.0, 26.0)),
+                    ));
                     if b.button(tr("Try Again")).clicked() {
                         self.fetches.retry(&path);
                     }
@@ -233,7 +308,11 @@ impl App {
 
 /// The status line when an action skipped items still in iCloud.
 pub(crate) fn waiting_message(n: usize) -> String {
-    tr_n(n, "Downloading {n} item from iCloud; try again once it is local", "Downloading {n} items from iCloud; try again once they are local")
+    tr_n(
+        n,
+        "Downloading {n} item from iCloud; try again once it is local",
+        "Downloading {n} items from iCloud; try again once they are local",
+    )
 }
 
 #[cfg(test)]
@@ -242,14 +321,21 @@ mod tests {
 
     #[test]
     fn waiting_messages() {
-        assert_eq!(waiting_message(1), "Downloading 1 item from iCloud; try again once it is local");
-        assert_eq!(waiting_message(3), "Downloading 3 items from iCloud; try again once they are local");
+        assert_eq!(
+            waiting_message(1),
+            "Downloading 1 item from iCloud; try again once it is local"
+        );
+        assert_eq!(
+            waiting_message(3),
+            "Downloading 3 items from iCloud; try again once they are local"
+        );
     }
 
     #[test]
     fn the_open_icon_is_in_the_icon_font() {
         use skrifa::MetadataProvider;
-        let font = skrifa::FontRef::new(include_bytes!("../../../assets/Phosphor-Light.ttf")).unwrap();
+        let font =
+            skrifa::FontRef::new(include_bytes!("../../../assets/Phosphor-Light.ttf")).unwrap();
         let ch = ic::ARROW_SQUARE_OUT.chars().next().unwrap();
         let gid = font.charmap().map(ch).expect("glyph");
         assert_ne!(gid, skrifa::GlyphId::NOTDEF);
@@ -257,9 +343,18 @@ mod tests {
 
     #[test]
     fn originals_follow_the_ids() {
-        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/Assets.library");
-        let Ok(lib) = Library::open(&fixture) else { return };
-        let ids: Vec<String> = lib.items().iter().take(2).map(|i| i.id.clone()).chain(["missing".to_string()]).collect();
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/Assets.library");
+        let Ok(lib) = Library::open(&fixture) else {
+            return;
+        };
+        let ids: Vec<String> = lib
+            .items()
+            .iter()
+            .take(2)
+            .map(|i| i.id.clone())
+            .chain(["missing".to_string()])
+            .collect();
         let files = originals(&lib, &ids);
         assert_eq!(files.len(), ids.len() - 1);
         assert!(files.iter().all(|f| f.starts_with(lib.root())));

@@ -70,32 +70,70 @@ pub struct AddPlan {
 impl AddPlan {
     /// Selected items.
     pub fn items(source: &Library, target: &Path, ids: Vec<String>) -> AddPlan {
-        AddPlan { source: source.root().to_path_buf(), target: target.to_path_buf(), items: ids, extra: Extra::None, now: crate::edit::now_ms() }
+        AddPlan {
+            source: source.root().to_path_buf(),
+            target: target.to_path_buf(),
+            items: ids,
+            extra: Extra::None,
+            now: crate::edit::now_ms(),
+        }
     }
 
     /// Folder `id` with its subfolders, and the items in any of them, as
     /// Eagle takes them (trashed items left out). None if there is no such
     /// folder.
     pub fn folder(source: &Library, target: &Path, id: &str) -> Option<AddPlan> {
-        let folder = source.all_folders().into_iter().find(|f| f.id == id)?.clone();
+        let folder = source
+            .all_folders()
+            .into_iter()
+            .find(|f| f.id == id)?
+            .clone();
         let mut ids = HashSet::new();
         folder.walk(&mut |f| {
             ids.insert(f.id.clone());
         });
-        let items = source.items().iter().filter(|i| !i.is_deleted && i.folders.iter().any(|f| ids.contains(f))).map(|i| i.id.clone()).collect();
-        Some(AddPlan { source: source.root().to_path_buf(), target: target.to_path_buf(), items, extra: Extra::Folder(Box::new(folder)), now: crate::edit::now_ms() })
+        let items = source
+            .items()
+            .iter()
+            .filter(|i| !i.is_deleted && i.folders.iter().any(|f| ids.contains(f)))
+            .map(|i| i.id.clone())
+            .collect();
+        Some(AddPlan {
+            source: source.root().to_path_buf(),
+            target: target.to_path_buf(),
+            items,
+            extra: Extra::Folder(Box::new(folder)),
+            now: crate::edit::now_ms(),
+        })
     }
 
     /// Smart folder `id`'s definition. None if there is no such smart folder.
     pub fn smart_folder(source: &Library, target: &Path, id: &str) -> Option<AddPlan> {
         let def = find_smart(&source.metadata.smart_folders, id)?.clone();
-        Some(AddPlan { source: source.root().to_path_buf(), target: target.to_path_buf(), items: Vec::new(), extra: Extra::SmartFolder(def), now: crate::edit::now_ms() })
+        Some(AddPlan {
+            source: source.root().to_path_buf(),
+            target: target.to_path_buf(),
+            items: Vec::new(),
+            extra: Extra::SmartFolder(def),
+            now: crate::edit::now_ms(),
+        })
     }
 
     /// Tag group `id`. None if there is no such group.
     pub fn tag_group(source: &Library, target: &Path, id: &str) -> Option<AddPlan> {
-        let group = source.metadata.tags_groups.iter().find(|g| g.id == id)?.clone();
-        Some(AddPlan { source: source.root().to_path_buf(), target: target.to_path_buf(), items: Vec::new(), extra: Extra::TagGroup(group), now: crate::edit::now_ms() })
+        let group = source
+            .metadata
+            .tags_groups
+            .iter()
+            .find(|g| g.id == id)?
+            .clone();
+        Some(AddPlan {
+            source: source.root().to_path_buf(),
+            target: target.to_path_buf(),
+            items: Vec::new(),
+            extra: Extra::TagGroup(group),
+            now: crate::edit::now_ms(),
+        })
     }
 
     /// Whether copied items keep their `folders` and (in a folder sorted by
@@ -113,7 +151,11 @@ fn find_smart<'a>(list: &'a [serde_json::Value], id: &str) -> Option<&'a serde_j
         if v.get("id").and_then(|i| i.as_str()) == Some(id) {
             return Some(v);
         }
-        if let Some(found) = v.get("children").and_then(|c| c.as_array()).and_then(|c| find_smart(c, id)) {
+        if let Some(found) = v
+            .get("children")
+            .and_then(|c| c.as_array())
+            .and_then(|c| find_smart(c, id))
+        {
             return Some(found);
         }
     }
@@ -135,7 +177,8 @@ pub enum AddRefusal {
 /// `current`, holding `metadata.json` and `images/`, and not made by a
 /// newer Eagle.
 pub fn check_target(current: &Path, target: &Path) -> std::result::Result<(), AddRefusal> {
-    let same = current == target || matches!((current.canonicalize(), target.canonicalize()), (Ok(x), Ok(y)) if x == y);
+    let same = current == target
+        || matches!((current.canonicalize(), target.canonicalize()), (Ok(x), Ok(y)) if x == y);
     if same {
         return Err(AddRefusal::SameLibrary);
     }
@@ -151,7 +194,11 @@ pub fn check_target(current: &Path, target: &Path) -> std::result::Result<(), Ad
     let bytes = fs::read(&meta).map_err(|e| Error::io(&meta, e))?;
     let v: Version = serde_json::from_slice(&bytes).map_err(|_| AddRefusal::NotALibrary)?;
     if crate::library::is_newer_than_app(&v.application_version) {
-        return Err(Error::NewerLibrary { path: target.to_path_buf(), version: v.application_version }.into());
+        return Err(Error::NewerLibrary {
+            path: target.to_path_buf(),
+            version: v.application_version,
+        }
+        .into());
     }
     Ok(())
 }
@@ -171,7 +218,11 @@ pub struct Copied {
 /// rewriting each copy's `metadata.json` as Eagle does before it is renamed
 /// into place. Calls `progress(done, total)` after each item and stops early
 /// when `cancel` is set (what was copied stays). Needs no library lock.
-pub fn copy_items(plan: &AddPlan, cancel: &AtomicBool, mut progress: impl FnMut(usize, usize)) -> Copied {
+pub fn copy_items(
+    plan: &AddPlan,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(usize, usize),
+) -> Copied {
     let mut out = Copied::default();
     let images = plan.target.join("images");
     let total = plan.items.len();
@@ -191,7 +242,15 @@ pub fn copy_items(plan: &AddPlan, cancel: &AtomicBool, mut progress: impl FnMut(
             let src = plan.source.join("images").join(&name);
             let done = copy_dir(&src, &tmp)
                 .map_err(|e| e.to_string())
-                .and_then(|()| restamp(&tmp.join("metadata.json"), id, folder.is_some(), manual, plan.now + index as u64))
+                .and_then(|()| {
+                    restamp(
+                        &tmp.join("metadata.json"),
+                        id,
+                        folder.is_some(),
+                        manual,
+                        plan.now + index as u64,
+                    )
+                })
                 .and_then(|()| fs::rename(&tmp, &target).map_err(|e| e.to_string()));
             match done {
                 Ok(()) => out.copied.push(id.clone()),
@@ -209,9 +268,16 @@ pub fn copy_items(plan: &AddPlan, cancel: &AtomicBool, mut progress: impl FnMut(
 /// Rewrites a copied item's `metadata.json`: without a folder its `folders`
 /// go; unless it came from a folder sorted by hand its `modificationTime`
 /// becomes `stamp`. Everything else is written back as read.
-fn restamp(file: &Path, id: &str, keep_folders: bool, manual: bool, stamp: u64) -> std::result::Result<(), String> {
+fn restamp(
+    file: &Path,
+    id: &str,
+    keep_folders: bool,
+    manual: bool,
+    stamp: u64,
+) -> std::result::Result<(), String> {
     let text = fs::read_to_string(file).map_err(|e| e.to_string())?;
-    let mut item = Item::from_json_str(&text).map_err(|e| format!("its metadata.json can't be read ({e})"))?;
+    let mut item =
+        Item::from_json_str(&text).map_err(|e| format!("its metadata.json can't be read ({e})"))?;
     if item.id != id {
         return Err("its metadata.json names another item".into());
     }
@@ -234,7 +300,10 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
         } else {
             fs::copy(entry.path(), &to)?;
             if let Ok(meta) = entry.metadata() {
-                let _ = filetime::set_file_mtime(&to, filetime::FileTime::from_last_modification_time(&meta));
+                let _ = filetime::set_file_mtime(
+                    &to,
+                    filetime::FileTime::from_last_modification_time(&meta),
+                );
             }
         }
     }
@@ -261,12 +330,23 @@ impl Library {
         match &plan.extra {
             Extra::None => {}
             Extra::Folder(folder) => {
-                let mut known: HashSet<String> = self.folder_ids().into_iter().map(String::from).collect();
+                let mut known: HashSet<String> =
+                    self.folder_ids().into_iter().map(String::from).collect();
                 if !known.contains(&folder.id) {
                     let before = self.metadata.folders.len();
-                    crate::library_merge::merge_folder_into(&mut self.metadata.folders, (**folder).clone(), &mut known);
+                    crate::library_merge::merge_folder_into(
+                        &mut self.metadata.folders,
+                        (**folder).clone(),
+                        &mut known,
+                    );
                     // Eagle puts the new folder at the top of the tree.
-                    if let Some(pos) = self.metadata.folders.iter().skip(before).position(|f| f.id == folder.id) {
+                    if let Some(pos) = self
+                        .metadata
+                        .folders
+                        .iter()
+                        .skip(before)
+                        .position(|f| f.id == folder.id)
+                    {
                         let f = self.metadata.folders.remove(before + pos);
                         self.metadata.folders.insert(0, f);
                     }
@@ -292,8 +372,17 @@ impl Library {
         let folders: HashSet<String> = self.folder_ids().into_iter().map(String::from).collect();
         let with_folder = plan.with_folder().is_some();
         for id in copied {
-            let file = self.root().join("images").join(format!("{id}.info")).join("metadata.json");
-            let Ok(mut item) = fs::read_to_string(&file).map_err(|_| ()).and_then(|t| Item::from_json_str(&t).map_err(|_| ())) else { continue };
+            let file = self
+                .root()
+                .join("images")
+                .join(format!("{id}.info"))
+                .join("metadata.json");
+            let Ok(mut item) = fs::read_to_string(&file)
+                .map_err(|_| ())
+                .and_then(|t| Item::from_json_str(&t).map_err(|_| ()))
+            else {
+                continue;
+            };
             if item.id != *id || self.item(id).is_some() {
                 continue;
             }
@@ -338,7 +427,14 @@ mod tests {
     fn import(lib: &mut Library, file: &str, folders: Vec<String>) -> String {
         let src = lib.root().parent().unwrap().join(file);
         fs::write(&src, file.as_bytes()).unwrap();
-        lib.import_file(&src, &ImportOptions { folders, ..Default::default() }).unwrap()
+        lib.import_file(
+            &src,
+            &ImportOptions {
+                folders,
+                ..Default::default()
+            },
+        )
+        .unwrap()
     }
 
     fn run(plan: &AddPlan, target: &mut Library) -> (Copied, AddReport) {
@@ -352,9 +448,15 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let a = library(d.path(), "A.library");
         let _b = library(d.path(), "B.library");
-        assert!(matches!(check_target(a.root(), a.root()), Err(AddRefusal::SameLibrary)));
+        assert!(matches!(
+            check_target(a.root(), a.root()),
+            Err(AddRefusal::SameLibrary)
+        ));
         fs::create_dir_all(d.path().join("Plain")).unwrap();
-        assert!(matches!(check_target(a.root(), &d.path().join("Plain")), Err(AddRefusal::NotALibrary)));
+        assert!(matches!(
+            check_target(a.root(), &d.path().join("Plain")),
+            Err(AddRefusal::NotALibrary)
+        ));
         assert!(check_target(a.root(), &d.path().join("B.library")).is_ok());
     }
 
@@ -366,7 +468,9 @@ mod tests {
         let f = a.create_folder(None, "F").unwrap();
         let one = import(&mut a, "one.txt", vec![f.clone()]);
         let two = import(&mut a, "two.txt", vec![]);
-        let before = fs::read_dir(a.root().join("images").join(format!("{one}.info"))).unwrap().count();
+        let before = fs::read_dir(a.root().join("images").join(format!("{one}.info")))
+            .unwrap()
+            .count();
         let mut plan = AddPlan::items(&a, b.root(), vec![two.clone(), one.clone()]);
         plan.now = 1_000;
         let (copied, report) = run(&plan, &mut b);
@@ -376,7 +480,12 @@ mod tests {
         assert!(got.folders.is_empty());
         assert_eq!(got.modification_time, 1_001);
         assert_eq!(b.item(&two).unwrap().modification_time, 1_000);
-        assert_eq!(fs::read_dir(b.root().join("images").join(format!("{one}.info"))).unwrap().count(), before);
+        assert_eq!(
+            fs::read_dir(b.root().join("images").join(format!("{one}.info")))
+                .unwrap()
+                .count(),
+            before
+        );
         // The source is untouched.
         assert_eq!(a.item(&one).unwrap().folders, [f]);
         // Reopened from disk, the other library has the same items.
@@ -384,7 +493,13 @@ mod tests {
         assert_eq!(reopened.items().len(), 2);
         assert!(reopened.item(&one).unwrap().folders.is_empty());
         // No temporary folders are left.
-        assert!(fs::read_dir(b.root().join("images")).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with('.')));
+        assert!(
+            fs::read_dir(b.root().join("images")).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with('.'))
+        );
     }
 
     #[test]
@@ -423,7 +538,14 @@ mod tests {
         let mut a = library(d.path(), "A.library");
         let mut b = library(d.path(), "B.library");
         let one = import(&mut a, "one.txt", vec![]);
-        fs::write(a.root().join("images").join(format!("{one}.info")).join("metadata.json"), b"{").unwrap();
+        fs::write(
+            a.root()
+                .join("images")
+                .join(format!("{one}.info"))
+                .join("metadata.json"),
+            b"{",
+        )
+        .unwrap();
         let plan = AddPlan::items(&a, b.root(), vec![one.clone()]);
         let (copied, report) = run(&plan, &mut b);
         assert_eq!(copied.failed.len(), 1);
@@ -487,12 +609,26 @@ mod tests {
         let a = {
             let mut a = library(d.path(), "A.library");
             a.metadata.smart_folders.push(serde_json::json!({"id": "S1", "name": "Big", "conditions": [], "children": [{"id": "S2", "name": "Kid", "conditions": [], "children": []}]}));
-            a.metadata.tags_groups.push(TagGroup { id: "G1".into(), name: "Group".into(), tags: vec!["x".into()], color: None, description: None, extra: Default::default() });
+            a.metadata.tags_groups.push(TagGroup {
+                id: "G1".into(),
+                name: "Group".into(),
+                tags: vec!["x".into()],
+                color: None,
+                description: None,
+                extra: Default::default(),
+            });
             a.save_metadata().unwrap();
             a
         };
         let mut b = library(d.path(), "B.library");
-        b.metadata.tags_groups.push(TagGroup { id: "G0".into(), name: "Mine".into(), tags: vec![], color: None, description: None, extra: Default::default() });
+        b.metadata.tags_groups.push(TagGroup {
+            id: "G0".into(),
+            name: "Mine".into(),
+            tags: vec![],
+            color: None,
+            description: None,
+            extra: Default::default(),
+        });
         b.save_metadata().unwrap();
         let plan = AddPlan::smart_folder(&a, b.root(), "S1").unwrap();
         assert!(run(&plan, &mut b).1.definition);

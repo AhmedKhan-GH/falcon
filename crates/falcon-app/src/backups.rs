@@ -31,7 +31,11 @@ pub struct Schedule {
 
 impl Schedule {
     pub fn new(now: Instant) -> Self {
-        Schedule { pending: None, periodic: now + PERIOD, running: Arc::new(AtomicBool::new(false)) }
+        Schedule {
+            pending: None,
+            periodic: now + PERIOD,
+            running: Arc::new(AtomicBool::new(false)),
+        }
     }
 
     /// A write to `mtime.json` or `metadata.json` happened at `now`: back
@@ -99,7 +103,9 @@ pub fn backup_now(root: &std::path::Path) {
 /// Backs up the library at `root` on a background thread.
 pub fn spawn(root: PathBuf, running: Running) {
     std::thread::spawn(move || {
-        if let Err(e) = falcon_library::backup::backup_library_with(&root, app_backup_dir().as_deref()) {
+        if let Err(e) =
+            falcon_library::backup::backup_library_with(&root, app_backup_dir().as_deref())
+        {
             eprintln!("falcon: metadata backup of {} failed: {e}", root.display());
         }
         drop(running);
@@ -136,7 +142,10 @@ mod tests {
         // The period restarts from the last backup, including one after a write.
         assert!(s.start(t0 + PERIOD + DEBOUNCE).is_none());
         s.changed(t0 + PERIOD * 3 / 2);
-        drop(s.start(t0 + PERIOD * 3 / 2 + DEBOUNCE).expect("debounced backup"));
+        drop(
+            s.start(t0 + PERIOD * 3 / 2 + DEBOUNCE)
+                .expect("debounced backup"),
+        );
         assert_eq!(s.wait(t0 + PERIOD * 3 / 2 + DEBOUNCE), PERIOD);
     }
 
@@ -167,9 +176,17 @@ mod tests {
     fn backup_library_copies_metadata() {
         let tmp = tempfile::tempdir().unwrap();
         let lib = falcon_library::Library::create(tmp.path().join("T.library")).unwrap();
-        let made = falcon_library::backup::backup_library(lib.root()).unwrap().expect("first backup");
-        assert_eq!(std::fs::read(made).unwrap(), std::fs::read(lib.root().join("metadata.json")).unwrap());
+        let made = falcon_library::backup::backup_library(lib.root())
+            .unwrap()
+            .expect("first backup");
+        assert_eq!(
+            std::fs::read(made).unwrap(),
+            std::fs::read(lib.root().join("metadata.json")).unwrap()
+        );
         // Unchanged size: skipped.
-        assert_eq!(falcon_library::backup::backup_library(lib.root()).unwrap(), None);
+        assert_eq!(
+            falcon_library::backup::backup_library(lib.root()).unwrap(),
+            None
+        );
     }
 }

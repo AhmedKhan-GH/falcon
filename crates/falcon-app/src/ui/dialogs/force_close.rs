@@ -34,7 +34,9 @@ pub(crate) struct Counts {
 
 impl Counts {
     pub fn running(&self) -> bool {
-        (self.import_total > 0 && self.import_done < self.import_total) || self.op_working || self.ai_working
+        (self.import_total > 0 && self.import_done < self.import_total)
+            || self.op_working
+            || self.ai_working
     }
 }
 
@@ -60,7 +62,10 @@ pub(crate) fn step(stopping: bool, running: bool) -> Step {
 
 /// The dialog's text.
 pub(crate) fn body(library: &str) -> String {
-    trf("Tasks are still running in {library}. Closing it stops them. Work already done is kept.", &[("library", &library)])
+    trf(
+        "Tasks are still running in {library}. Closing it stops them. Work already done is kept.",
+        &[("library", &library)],
+    )
 }
 
 /// Whether imports, a long operation, an export or an AI run are running in `ws`,
@@ -70,7 +75,13 @@ pub(crate) fn tasks_running(ws: &Workspace) -> bool {
         let p = ws.progress.lock().unwrap_or_else(|p| p.into_inner());
         (p.total, p.done)
     };
-    Counts { import_total, import_done, op_working: ws.op.working(), ai_working: ws.ai_run.as_ref().is_some_and(|r| r.working()) }.running()
+    Counts {
+        import_total,
+        import_done,
+        op_working: ws.op.working(),
+        ai_working: ws.ai_run.as_ref().is_some_and(|r| r.working()),
+    }
+    .running()
 }
 
 pub(crate) fn stop_tasks(ws: &Workspace) {
@@ -85,23 +96,35 @@ impl App {
     /// The sidebar's close button: closes at once, or asks first when the
     /// library has tasks running.
     pub(crate) fn request_close(&mut self, i: usize) {
-        let Some(ws) = self.others.iter(&self.ws).nth(i) else { return };
+        let Some(ws) = self.others.iter(&self.ws).nth(i) else {
+            return;
+        };
         match (&ws.root, tasks_running(ws)) {
-            (Some(root), true) => self.force_close = Some(Pending { root: root.clone(), stopping: false }),
+            (Some(root), true) => {
+                self.force_close = Some(Pending {
+                    root: root.clone(),
+                    stopping: false,
+                })
+            }
             _ => self.close_workspace(i),
         }
     }
 
     /// Draws the question, and closes the library once its tasks have stopped.
     pub(crate) fn force_close_dialog(&mut self, ctx: &egui::Context) {
-        let Some(pending) = &self.force_close else { return };
+        let Some(pending) = &self.force_close else {
+            return;
+        };
         let (root, stopping) = (pending.root.clone(), pending.stopping);
         let Some(i) = self.position_of(&root) else {
             self.force_close = None;
             return;
         };
         let running = self.others.iter(&self.ws).nth(i).is_some_and(tasks_running);
-        let name = root.file_stem().map_or_else(|| root.display().to_string(), |s| s.to_string_lossy().into_owned());
+        let name = root.file_stem().map_or_else(
+            || root.display().to_string(),
+            |s| s.to_string_lossy().into_owned(),
+        );
         match step(stopping, running) {
             Step::Close => {
                 self.force_close = None;
@@ -125,7 +148,12 @@ impl App {
                     ui.label(RichText::new(body(&name)).color(t::p().text_muted));
                     ui.add_space(10.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(RichText::new(tr("Stop Tasks and Close")).color(t::p().icon_red)).clicked() {
+                        if ui
+                            .button(
+                                RichText::new(tr("Stop Tasks and Close")).color(t::p().icon_red),
+                            )
+                            .clicked()
+                        {
                             answer = Some(true);
                         }
                         if ui.button(tr("Cancel")).clicked() {
@@ -161,10 +189,36 @@ mod tests {
     #[test]
     fn counts_say_whether_anything_runs() {
         assert!(!Counts::default().running());
-        assert!(Counts { import_total: 5, import_done: 2, ..Default::default() }.running());
-        assert!(!Counts { import_total: 5, import_done: 5, ..Default::default() }.running());
-        assert!(Counts { op_working: true, ..Default::default() }.running());
-        assert!(Counts { ai_working: true, ..Default::default() }.running());
+        assert!(
+            Counts {
+                import_total: 5,
+                import_done: 2,
+                ..Default::default()
+            }
+            .running()
+        );
+        assert!(
+            !Counts {
+                import_total: 5,
+                import_done: 5,
+                ..Default::default()
+            }
+            .running()
+        );
+        assert!(
+            Counts {
+                op_working: true,
+                ..Default::default()
+            }
+            .running()
+        );
+        assert!(
+            Counts {
+                ai_working: true,
+                ..Default::default()
+            }
+            .running()
+        );
     }
 
     #[test]

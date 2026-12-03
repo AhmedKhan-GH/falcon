@@ -36,19 +36,24 @@ pub fn pinned_at(item: &Item, folder: &str) -> Option<f64> {
 /// Whether every item is pinned in `folder` (Eagle then offers Unpin
 /// instead of Pin; it looks at the first 100 of the selection).
 pub fn all_pinned<'a>(items: impl IntoIterator<Item = &'a Item>, folder: &str) -> bool {
-    items.into_iter().take(100).all(|i| pinned_at(i, folder).is_some())
+    items
+        .into_iter()
+        .take(100)
+        .all(|i| pinned_at(i, folder).is_some())
 }
 
 /// Moves the items pinned in `folder` to the front, the most recently
 /// pinned first; the rest keep their order. Eagle does this inside a folder
 /// unless the folder is sorted at random.
 pub fn pinned_first(order: &mut [usize], items: &[Item], folder: &str) {
-    order.sort_by(|&a, &b| match (pinned_at(&items[a], folder), pinned_at(&items[b], folder)) {
-        (Some(x), Some(y)) => y.total_cmp(&x),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
-    });
+    order.sort_by(
+        |&a, &b| match (pinned_at(&items[a], folder), pinned_at(&items[b], folder)) {
+            (Some(x), Some(y)) => y.total_cmp(&x),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        },
+    );
 }
 
 /// Why an extension typed into the Change Extension dialog is refused.
@@ -87,7 +92,11 @@ pub fn check_extension(text: &str) -> std::result::Result<String, ExtensionError
 
 /// The original's file name with another extension.
 fn file_name(name: &str, ext: &str) -> String {
-    let file = if ext.is_empty() { name.to_string() } else { format!("{name}.{ext}") };
+    let file = if ext.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name}.{ext}")
+    };
     crate::disk_name::on_disk(&file).into_owned()
 }
 
@@ -103,7 +112,12 @@ fn copy_synced(src: &Path, dest: &Path) -> Result<()> {
     fs::copy(src, dest).map_err(|e| Error::io(dest, e))?;
     crate::disk_name::make_writable(dest).map_err(|e| Error::io(dest, e))?;
     // Windows only flushes a file opened for writing.
-    fs::OpenOptions::new().read(true).write(cfg!(windows)).open(dest).and_then(|f| f.sync_all()).map_err(|e| Error::io(dest, e))
+    fs::OpenOptions::new()
+        .read(true)
+        .write(cfg!(windows))
+        .open(dest)
+        .and_then(|f| f.sync_all())
+        .map_err(|e| Error::io(dest, e))
 }
 
 /// Puts `staged` (a finished file in the same folder) where `old` was,
@@ -131,10 +145,19 @@ impl Library {
     /// the copy keeps the name, tags, folders, dates and everything else.
     /// Returns the new id.
     pub fn duplicate_item(&mut self, id: &str) -> Result<String> {
-        let item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         let from = item.info_dir(self.root());
         let mut new_id = ids::new_id();
-        while self.root().join("images").join(format!("{new_id}.info")).exists() || self.item(&new_id).is_some() {
+        while self
+            .root()
+            .join("images")
+            .join(format!("{new_id}.info"))
+            .exists()
+            || self.item(&new_id).is_some()
+        {
             new_id = ids::new_id();
         }
         let mut copy = item;
@@ -161,11 +184,22 @@ impl Library {
     /// stamped `now - n` for the `n`th item, so they keep their order at
     /// the top; unpinning the last folder removes the `pinned` key.
     /// Returns how many items changed.
-    pub fn set_pinned(&mut self, ids: &[String], folders: &[String], pin: bool, now: u64) -> Result<usize> {
+    pub fn set_pinned(
+        &mut self,
+        ids: &[String],
+        folders: &[String],
+        pin: bool,
+        now: u64,
+    ) -> Result<usize> {
         let mut changed = 0;
         for (n, id) in ids.iter().enumerate() {
-            let Some(mut item) = self.item(id).cloned() else { continue };
-            let targets: Vec<&String> = folders.iter().filter(|f| item.folders.contains(f)).collect();
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
+            let targets: Vec<&String> = folders
+                .iter()
+                .filter(|f| item.folders.contains(f))
+                .collect();
             if targets.is_empty() {
                 continue;
             }
@@ -187,7 +221,8 @@ impl Library {
             if map.is_empty() {
                 item.extra.shift_remove(PINNED_KEY);
             } else {
-                item.extra.insert(PINNED_KEY.into(), serde_json::Value::Object(map));
+                item.extra
+                    .insert(PINNED_KEY.into(), serde_json::Value::Object(map));
             }
             self.update_item(item)?;
             changed += 1;
@@ -199,8 +234,13 @@ impl Library {
     /// (Eagle's "Set as Primary Color"). Like Eagle, unmarking writes
     /// `marked: false` rather than dropping the key.
     pub fn set_palette_marked(&mut self, id: &str, index: usize, marked: bool) -> Result<()> {
-        let mut item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
-        let Some(p) = item.palettes.get_mut(index) else { return Err(self.invalid("no such palette colour")) };
+        let mut item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let Some(p) = item.palettes.get_mut(index) else {
+            return Err(self.invalid("no such palette colour"));
+        };
         p.extra.insert(MARKED_KEY.into(), marked.into());
         self.update_item(item)
     }
@@ -211,7 +251,10 @@ impl Library {
     /// name is already in the `.info` folder.
     pub fn set_extension(&mut self, id: &str, ext: &str) -> Result<()> {
         let ext = check_extension(ext).map_err(|e| self.invalid(e.to_string()))?;
-        let mut item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let mut item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         if ext == item.ext {
             return Ok(());
         }
@@ -238,11 +281,21 @@ impl Library {
     /// Size, dates and dimensions are read again and the thumbnail and
     /// palette redrawn, except that a custom thumbnail is kept.
     pub fn replace_original(&mut self, id: &str, src: &Path) -> Result<()> {
-        let mut item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let mut item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         if !src.is_file() {
-            return Err(Error::Import { path: src.to_path_buf(), reason: "not a file".into() });
+            return Err(Error::Import {
+                path: src.to_path_buf(),
+                reason: "not a file".into(),
+            });
         }
-        let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).filter(|e| !e.is_empty()).unwrap_or_else(|| "unknown".into());
+        let ext = src
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .filter(|e| !e.is_empty())
+            .unwrap_or_else(|| "unknown".into());
         let dir = item.info_dir(self.root());
         let old = item.original_path(self.root());
         let new = dir.join(file_name(&item.name, &ext));
@@ -301,14 +354,21 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
             } else {
                 fs::copy(&src, &dest).map_err(|e| Error::io(&dest, e))?;
                 if let Ok(m) = fs::metadata(&src) {
-                    let _ = filetime::set_file_times(&dest, filetime::FileTime::from_last_access_time(&m), filetime::FileTime::from_last_modification_time(&m));
+                    let _ = filetime::set_file_times(
+                        &dest,
+                        filetime::FileTime::from_last_access_time(&m),
+                        filetime::FileTime::from_last_modification_time(&m),
+                    );
                 }
             }
         }
         Ok(())
     }
     if to.exists() {
-        return Err(Error::Import { path: to.to_path_buf(), reason: "already exists".into() });
+        return Err(Error::Import {
+            path: to.to_path_buf(),
+            reason: "already exists".into(),
+        });
     }
     go(from, to, true)
 }

@@ -72,7 +72,10 @@ pub fn skip(name: &str, size: u64) -> Option<Skip> {
     if name.starts_with('.') {
         return Some(Skip::Hidden);
     }
-    let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if ext.is_empty() {
         return Some(Skip::NoExtension);
     }
@@ -92,8 +95,15 @@ pub struct Sig {
 
 impl Sig {
     pub fn of(meta: &std::fs::Metadata) -> Sig {
-        let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
-        Sig { size: meta.len(), mtime }
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis() as u64);
+        Sig {
+            size: meta.len(),
+            mtime,
+        }
     }
 }
 
@@ -157,7 +167,11 @@ impl Imported {
 
     /// The version of `path` that was handed over, if it was.
     pub fn sig(&self, path: &Path) -> Option<Sig> {
-        self.0.iter().rev().find(|(p, _)| p == path).map(|(_, s)| *s)
+        self.0
+            .iter()
+            .rev()
+            .find(|(p, _)| p == path)
+            .map(|(_, s)| *s)
     }
 
     /// Forgets `path`, once it has left the folder, so a file dropped
@@ -178,7 +192,12 @@ impl Imported {
 
 /// One look at the folder: the files ready to import now, which are noted
 /// as imported. A missing or unreadable folder yields nothing.
-pub fn scan(dir: &Path, settle: &mut Settle, imported: &Mutex<Imported>, now: Instant) -> Vec<PathBuf> {
+pub fn scan(
+    dir: &Path,
+    settle: &mut Settle,
+    imported: &Mutex<Imported>,
+    now: Instant,
+) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         settle.keep_only(&HashSet::new());
         return Vec::new();
@@ -188,12 +207,18 @@ pub fn scan(dir: &Path, settle: &mut Settle, imported: &Mutex<Imported>, now: In
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
         if !meta.is_file() || skip(&name, meta.len()).is_some() {
             continue;
         }
         let sig = Sig::of(&meta);
-        if imported.lock().unwrap_or_else(|p| p.into_inner()).contains(&path, sig) {
+        if imported
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&path, sig)
+        {
             continue;
         }
         if settle.observe(&path, sig, now) {
@@ -235,14 +260,27 @@ pub enum After {
 /// - it is still the version that was handed over (same size and
 ///   modification time), so a file replaced since is kept and imported
 ///   in turn.
-pub fn may_remove(file: &Path, watched: &Path, expected: Option<Sig>, committed: Option<&Path>) -> bool {
-    let Some(original) = committed else { return false };
-    let Ok(meta) = std::fs::symlink_metadata(file) else { return false };
+pub fn may_remove(
+    file: &Path,
+    watched: &Path,
+    expected: Option<Sig>,
+    committed: Option<&Path>,
+) -> bool {
+    let Some(original) = committed else {
+        return false;
+    };
+    let Ok(meta) = std::fs::symlink_metadata(file) else {
+        return false;
+    };
     if !meta.file_type().is_file() || expected != Some(Sig::of(&meta)) {
         return false;
     }
-    let (Some(parent), Some(_)) = (file.parent(), file.file_name()) else { return false };
-    let (Ok(parent), Ok(watched)) = (parent.canonicalize(), watched.canonicalize()) else { return false };
+    let (Some(parent), Some(_)) = (file.parent(), file.file_name()) else {
+        return false;
+    };
+    let (Ok(parent), Ok(watched)) = (parent.canonicalize(), watched.canonicalize()) else {
+        return false;
+    };
     if parent != watched {
         return false;
     }
@@ -255,7 +293,14 @@ pub fn may_remove(file: &Path, watched: &Path, expected: Option<Sig>, committed:
 /// After a watched file's import: when `delete` is on and [`may_remove`]
 /// allows it, hands the file to `trash` (the app passes [`trash`]; tests
 /// pass their own). A trash failure keeps the file.
-pub fn after_import(file: &Path, watched: &Path, delete: bool, expected: Option<Sig>, committed: Option<&Path>, trash: impl FnOnce(&Path) -> io::Result<()>) -> After {
+pub fn after_import(
+    file: &Path,
+    watched: &Path,
+    delete: bool,
+    expected: Option<Sig>,
+    committed: Option<&Path>,
+    trash: impl FnOnce(&Path) -> io::Result<()>,
+) -> After {
     if !delete || !may_remove(file, watched, expected, committed) {
         return After::Kept;
     }
@@ -278,11 +323,23 @@ impl Removal {
     /// [`after_import`] for `file`, with the version handed over taken from
     /// the list. A trashed file is forgotten, so the same file dropped in
     /// again later imports again (the duplicate check then applies).
-    pub fn finish(&self, file: &Path, committed: Option<&Path>, trash: impl FnOnce(&Path) -> io::Result<()>) -> After {
-        let expected = self.imported.lock().unwrap_or_else(|p| p.into_inner()).sig(file);
+    pub fn finish(
+        &self,
+        file: &Path,
+        committed: Option<&Path>,
+        trash: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> After {
+        let expected = self
+            .imported
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .sig(file);
         let after = after_import(file, &self.watched, true, expected, committed, trash);
         if after == After::Trashed {
-            self.imported.lock().unwrap_or_else(|p| p.into_inner()).forget(file);
+            self.imported
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .forget(file);
         }
         after
     }
@@ -337,7 +394,11 @@ impl Watcher {
     /// `dir`, which exists (falcon doesn't make `dir` the way Eagle does;
     /// it only reads the chosen folder), so `dir` appearing later is seen
     /// too. Never starts under the test harness.
-    pub fn start(dir: PathBuf, imported: Arc<Mutex<Imported>>, wake: impl Fn() + Send + 'static) -> Option<Watcher> {
+    pub fn start(
+        dir: PathBuf,
+        imported: Arc<Mutex<Imported>>,
+        wake: impl Fn() + Send + 'static,
+    ) -> Option<Watcher> {
         if cfg!(test) {
             return None;
         }
@@ -345,7 +406,10 @@ impl Watcher {
         let source = match crate::fsevents::watch(root, LATENCY) {
             Some((stream, rx)) => Wake::Events(rx, Some(stream)),
             None => {
-                crate::errlog::error(&format!("auto-import: no file events for {}, listing it every 2 seconds", root.display()));
+                crate::errlog::error(&format!(
+                    "auto-import: no file events for {}, listing it every 2 seconds",
+                    root.display()
+                ));
                 Wake::Poll
             }
         };
@@ -354,7 +418,12 @@ impl Watcher {
 
     /// [`Watcher::start`] with the wake-ups given (the tests inject their
     /// own events).
-    pub fn start_with(dir: PathBuf, imported: Arc<Mutex<Imported>>, wake: impl Fn() + Send + 'static, source: Wake) -> Option<Watcher> {
+    pub fn start_with(
+        dir: PathBuf,
+        imported: Arc<Mutex<Imported>>,
+        wake: impl Fn() + Send + 'static,
+        source: Wake,
+    ) -> Option<Watcher> {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, batches): (Sender<Vec<PathBuf>>, _) = channel();
         let (flag, at) = (stop.clone(), dir.clone());
@@ -383,7 +452,9 @@ impl Watcher {
                     }
                     let due = next_look(rx.is_some(), settle.pending(), last);
                     let step = Duration::from_millis(100);
-                    let wait = due.map_or(step, |d| d.saturating_duration_since(Instant::now()).min(step));
+                    let wait = due.map_or(step, |d| {
+                        d.saturating_duration_since(Instant::now()).min(step)
+                    });
                     look = match &rx {
                         Some(r) => match r.recv_timeout(wait) {
                             Ok(()) => {
@@ -424,7 +495,10 @@ impl Drop for Watcher {
 
 /// The folder a library watches inside the chosen folder.
 pub fn watch_dir(chosen: &Path, library_root: &Path) -> PathBuf {
-    let name = library_root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = library_root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     chosen.join(name.strip_suffix(".library").unwrap_or(&name))
 }
 
@@ -448,7 +522,9 @@ mod platform {
 
     pub fn trash(path: &Path) -> std::io::Result<()> {
         let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-        NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| std::io::Error::other(e.localizedDescription().to_string()))
+        NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&url, None)
+            .map_err(|e| std::io::Error::other(e.localizedDescription().to_string()))
     }
 
     pub fn is_remote(path: &Path) -> bool {
@@ -482,7 +558,11 @@ mod tests {
     fn eagles_skip_rules() {
         assert_eq!(skip("photo.jpg", 5000), None);
         assert_eq!(skip("photo.jpg.tmp", 5000), Some(Skip::Temporary));
-        assert_eq!(skip("a.tmp.png", 5000), Some(Skip::Temporary), "Eagle looks for .tmp anywhere in the name");
+        assert_eq!(
+            skip("a.tmp.png", 5000),
+            Some(Skip::Temporary),
+            "Eagle looks for .tmp anywhere in the name"
+        );
         assert_eq!(skip(".DS_Store", 9000), Some(Skip::Hidden));
         assert_eq!(skip("README", 5000), Some(Skip::NoExtension));
         assert_eq!(skip("link.url", 5000), Some(Skip::Unsupported));
@@ -491,7 +571,11 @@ mod tests {
         assert_eq!(skip("small.png", 1001), None);
         assert_eq!(skip("icon.svg", 1), Some(Skip::TooSmall));
         assert_eq!(skip("icon.svg", 2), None);
-        assert_eq!(skip("model.XYZ", 5000), None, "any other format imports, as dropped files do");
+        assert_eq!(
+            skip("model.XYZ", 5000),
+            None,
+            "any other format imports, as dropped files do"
+        );
     }
 
     #[test]
@@ -515,12 +599,18 @@ mod tests {
         let sig = Sig { size: 1, mtime: 1 };
         list.add("/w/a".into(), sig);
         assert!(list.contains(Path::new("/w/a"), sig));
-        assert!(!list.contains(Path::new("/w/a"), Sig { size: 2, mtime: 1 }), "a changed file imports again");
+        assert!(
+            !list.contains(Path::new("/w/a"), Sig { size: 2, mtime: 1 }),
+            "a changed file imports again"
+        );
         for n in 0..REMEMBERED + 10 {
             list.add(format!("/w/{n}").into(), sig);
         }
         assert_eq!(list.0.len(), REMEMBERED);
-        assert!(!list.contains(Path::new("/w/a"), sig), "the oldest go first");
+        assert!(
+            !list.contains(Path::new("/w/a"), sig),
+            "the oldest go first"
+        );
     }
 
     #[test]
@@ -567,9 +657,21 @@ mod tests {
         std::fs::write(&file, vec![1u8; 4000]).unwrap();
         std::fs::write(&original, vec![1u8; 4000]).unwrap();
         let imported: Arc<Mutex<Imported>> = Arc::default();
-        imported.lock().unwrap().add(file.clone(), Sig::of(&std::fs::metadata(&file).unwrap()));
-        let removal = Removal { watched: watched.clone(), imported };
-        Setup { _tmp: tmp, watched, file, original, removal }
+        imported
+            .lock()
+            .unwrap()
+            .add(file.clone(), Sig::of(&std::fs::metadata(&file).unwrap()));
+        let removal = Removal {
+            watched: watched.clone(),
+            imported,
+        };
+        Setup {
+            _tmp: tmp,
+            watched,
+            file,
+            original,
+            removal,
+        }
     }
 
     /// A stand-in for the Trash that deletes and records what it was given.
@@ -584,22 +686,47 @@ mod tests {
     fn a_committed_import_removes_the_file() {
         let s = setup();
         let log = Mutex::new(Vec::new());
-        assert_eq!(s.removal.finish(&s.file, Some(&s.original), bin(&log)), After::Trashed);
+        assert_eq!(
+            s.removal.finish(&s.file, Some(&s.original), bin(&log)),
+            After::Trashed
+        );
         assert_eq!(*log.lock().unwrap(), std::slice::from_ref(&s.file));
-        assert!(!s.file.exists() && s.original.exists(), "only the watched copy goes");
-        assert_eq!(s.removal.imported.lock().unwrap().sig(&s.file), None, "forgotten, so the same file dropped again imports again");
+        assert!(
+            !s.file.exists() && s.original.exists(),
+            "only the watched copy goes"
+        );
+        assert_eq!(
+            s.removal.imported.lock().unwrap().sig(&s.file),
+            None,
+            "forgotten, so the same file dropped again imports again"
+        );
     }
 
     #[test]
     fn a_failed_or_held_import_keeps_the_file() {
         let s = setup();
         let log = Mutex::new(Vec::new());
-        assert_eq!(s.removal.finish(&s.file, None, bin(&log)), After::Kept, "failed, or held for the duplicate dialog");
+        assert_eq!(
+            s.removal.finish(&s.file, None, bin(&log)),
+            After::Kept,
+            "failed, or held for the duplicate dialog"
+        );
         let gone = s.original.with_file_name("missing.png");
-        assert_eq!(s.removal.finish(&s.file, Some(&gone), bin(&log)), After::Kept, "the original isn't in the library");
-        assert_eq!(s.removal.finish(&s.file, Some(&s.file), bin(&log)), After::Kept, "the original can't be the file itself");
+        assert_eq!(
+            s.removal.finish(&s.file, Some(&gone), bin(&log)),
+            After::Kept,
+            "the original isn't in the library"
+        );
+        assert_eq!(
+            s.removal.finish(&s.file, Some(&s.file), bin(&log)),
+            After::Kept,
+            "the original can't be the file itself"
+        );
         assert!(log.lock().unwrap().is_empty() && s.file.exists());
-        assert!(s.removal.imported.lock().unwrap().sig(&s.file).is_some(), "still remembered, so it isn't imported again");
+        assert!(
+            s.removal.imported.lock().unwrap().sig(&s.file).is_some(),
+            "still remembered, so it isn't imported again"
+        );
     }
 
     #[test]
@@ -607,9 +734,22 @@ mod tests {
         let s = setup();
         let sig = s.removal.imported.lock().unwrap().sig(&s.file);
         let log = Mutex::new(Vec::new());
-        assert_eq!(after_import(&s.file, &s.watched, false, sig, Some(&s.original), bin(&log)), After::Kept);
+        assert_eq!(
+            after_import(
+                &s.file,
+                &s.watched,
+                false,
+                sig,
+                Some(&s.original),
+                bin(&log)
+            ),
+            After::Kept
+        );
         assert!(log.lock().unwrap().is_empty() && s.file.exists());
-        assert_eq!(after_import(&s.file, &s.watched, true, sig, Some(&s.original), bin(&log)), After::Trashed);
+        assert_eq!(
+            after_import(&s.file, &s.watched, true, sig, Some(&s.original), bin(&log)),
+            After::Trashed
+        );
     }
 
     #[test]
@@ -645,7 +785,17 @@ mod tests {
                 assert!(!may_remove(&link, &s.watched, sig, Some(&s.original)));
             }
         }
-        assert_eq!(after_import(&outside, &s.watched, true, sig, Some(&s.original), bin(&log)), After::Kept);
+        assert_eq!(
+            after_import(
+                &outside,
+                &s.watched,
+                true,
+                sig,
+                Some(&s.original),
+                bin(&log)
+            ),
+            After::Kept
+        );
         assert!(log.lock().unwrap().is_empty() && outside.exists() && nested.exists());
     }
 
@@ -654,10 +804,17 @@ mod tests {
         let s = setup();
         std::fs::write(&s.file, vec![3u8; 9000]).unwrap();
         let log = Mutex::new(Vec::new());
-        assert_eq!(s.removal.finish(&s.file, Some(&s.original), bin(&log)), After::Kept);
+        assert_eq!(
+            s.removal.finish(&s.file, Some(&s.original), bin(&log)),
+            After::Kept
+        );
         let other = s.watched.join("never-handed-over.png");
         std::fs::write(&other, vec![1u8; 4000]).unwrap();
-        assert_eq!(s.removal.finish(&other, Some(&s.original), bin(&log)), After::Kept, "not in the list");
+        assert_eq!(
+            s.removal.finish(&other, Some(&s.original), bin(&log)),
+            After::Kept,
+            "not in the list"
+        );
         assert!(log.lock().unwrap().is_empty() && s.file.exists());
     }
 
@@ -672,7 +829,11 @@ mod tests {
         std::fs::write(&file, "x").unwrap();
         trash(&file).unwrap();
         assert!(!file.exists());
-        let folder = tmp.path().canonicalize().unwrap().join("Falcon Test.library");
+        let folder = tmp
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join("Falcon Test.library");
         std::fs::create_dir_all(folder.join("images")).unwrap();
         std::fs::write(folder.join("metadata.json"), "{}").unwrap();
         trash(&folder).unwrap();
@@ -682,10 +843,15 @@ mod tests {
     #[test]
     fn a_trash_failure_keeps_the_file() {
         let s = setup();
-        let after = s.removal.finish(&s.file, Some(&s.original), |_: &Path| Err(io::Error::other("no")));
+        let after = s.removal.finish(&s.file, Some(&s.original), |_: &Path| {
+            Err(io::Error::other("no"))
+        });
         assert_eq!(after, After::TrashFailed);
         assert!(s.file.exists());
-        assert!(s.removal.imported.lock().unwrap().sig(&s.file).is_some(), "still remembered, so it isn't imported in a loop");
+        assert!(
+            s.removal.imported.lock().unwrap().sig(&s.file).is_some(),
+            "still remembered, so it isn't imported in a loop"
+        );
     }
 
     #[test]
@@ -697,10 +863,22 @@ mod tests {
     #[test]
     fn when_a_watcher_looks_again() {
         let t0 = Instant::now();
-        assert_eq!(next_look(false, false, t0), Some(t0 + POLL), "polling lists every two seconds");
+        assert_eq!(
+            next_look(false, false, t0),
+            Some(t0 + POLL),
+            "polling lists every two seconds"
+        );
         assert_eq!(next_look(false, true, t0), Some(t0 + POLL));
-        assert_eq!(next_look(true, true, t0), Some(t0 + RECHECK), "files settling are checked again");
-        assert_eq!(next_look(true, false, t0), None, "otherwise only an event wakes it");
+        assert_eq!(
+            next_look(true, true, t0),
+            Some(t0 + RECHECK),
+            "files settling are checked again"
+        );
+        assert_eq!(
+            next_look(true, false, t0),
+            None,
+            "otherwise only an event wakes it"
+        );
     }
 
     /// Waits up to `secs` for a batch from `w`.
@@ -721,7 +899,8 @@ mod tests {
         let dir = tmp.path().join("Books");
         std::fs::create_dir(&dir).unwrap();
         let (tx, rx) = channel();
-        let w = Watcher::start_with(dir.clone(), Arc::default(), || {}, Wake::Events(rx, None)).unwrap();
+        let w = Watcher::start_with(dir.clone(), Arc::default(), || {}, Wake::Events(rx, None))
+            .unwrap();
         // Nothing there yet: no batch, and no event means no more looks.
         std::thread::sleep(Duration::from_millis(300));
         assert!(w.take().is_empty());
@@ -743,7 +922,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().to_path_buf();
         let (tx, rx) = channel::<()>();
-        let w = Watcher::start_with(dir.clone(), Arc::default(), || {}, Wake::Events(rx, None)).unwrap();
+        let w = Watcher::start_with(dir.clone(), Arc::default(), || {}, Wake::Events(rx, None))
+            .unwrap();
         drop(tx);
         std::thread::sleep(Duration::from_millis(200));
         // No event will ever come, yet the file is found by listing.
@@ -754,8 +934,14 @@ mod tests {
     #[test]
     fn each_library_watches_a_folder_named_after_it() {
         let chosen = Path::new("/Users/me/Drop");
-        assert_eq!(watch_dir(chosen, Path::new("/x/Books.library")), Path::new("/Users/me/Drop/Books"));
-        assert_eq!(watch_dir(chosen, Path::new("/x/Plain")), Path::new("/Users/me/Drop/Plain"));
+        assert_eq!(
+            watch_dir(chosen, Path::new("/x/Books.library")),
+            Path::new("/Users/me/Drop/Books")
+        );
+        assert_eq!(
+            watch_dir(chosen, Path::new("/x/Plain")),
+            Path::new("/Users/me/Drop/Plain")
+        );
     }
 
     #[test]

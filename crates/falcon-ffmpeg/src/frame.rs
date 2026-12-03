@@ -13,7 +13,12 @@ impl Frame {
     /// The RGBA of the pixel at `(x, y)`.
     pub fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
         let i = (y * self.width + x) * 4;
-        [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2], self.rgba[i + 3]]
+        [
+            self.rgba[i],
+            self.rgba[i + 1],
+            self.rgba[i + 2],
+            self.rgba[i + 3],
+        ]
     }
 
     /// The average RGB over the whole picture.
@@ -36,7 +41,13 @@ impl Frame {
             return false;
         }
         // A dark frame with something bright in it (stars, a logo) counts.
-        let bright = self.rgba.as_chunks::<4>().0.iter().filter(|p| p[0].max(p[1]).max(p[2]) > BLACK_PIXEL).count();
+        let bright = self
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[0].max(p[1]).max(p[2]) > BLACK_PIXEL)
+            .count();
         bright * 100 < self.width * self.height
     }
 
@@ -59,7 +70,11 @@ impl Frame {
                 rgba[d..d + 4].copy_from_slice(&self.rgba[s..s + 4]);
             }
         }
-        Frame { width: ow, height: oh, rgba }
+        Frame {
+            width: ow,
+            height: oh,
+            rgba,
+        }
     }
 }
 
@@ -73,7 +88,11 @@ mod tests {
     use super::*;
 
     fn solid(w: usize, h: usize, v: u8) -> Frame {
-        Frame { width: w, height: h, rgba: [v, v, v, 255].repeat(w * h) }
+        Frame {
+            width: w,
+            height: h,
+            rgba: [v, v, v, 255].repeat(w * h),
+        }
     }
 
     #[test]
@@ -94,8 +113,19 @@ mod tests {
         // 0 1 2   once:  3 0
         // 3 4 5          4 1
         //                5 2
-        let f = Frame { width: 3, height: 2, rgba: (0..6u8).flat_map(|n| [n, 0, 0, 255]).collect() };
-        let reds = |f: &Frame| f.rgba.as_chunks::<4>().0.iter().map(|p| p[0]).collect::<Vec<_>>();
+        let f = Frame {
+            width: 3,
+            height: 2,
+            rgba: (0..6u8).flat_map(|n| [n, 0, 0, 255]).collect(),
+        };
+        let reds = |f: &Frame| {
+            f.rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| p[0])
+                .collect::<Vec<_>>()
+        };
         let once = f.clone().turned(1);
         assert_eq!((once.width, once.height), (2, 3));
         assert_eq!(reds(&once), vec![3, 0, 4, 1, 5, 2]);

@@ -171,7 +171,9 @@ impl<'a> Lexer<'a> {
     /// The next token, `None` at the end of the input.
     fn next(&mut self) -> Result<Option<Tok>> {
         self.skip_space()?;
-        let Some(&c) = self.b.get(self.i) else { return Ok(None) };
+        let Some(&c) = self.b.get(self.i) else {
+            return Ok(None);
+        };
         let start = self.i;
         self.i += 1;
         let t = match c {
@@ -195,8 +197,14 @@ impl<'a> Lexer<'a> {
                 self.i += 1;
                 Tok::Binary(s)
             }
-            b'.' if self.b.get(self.i).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') => {
-                let s = self.take_while(|c| c.is_ascii_alphanumeric() || c == b'_').to_ascii_uppercase();
+            b'.' if self
+                .b
+                .get(self.i)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') =>
+            {
+                let s = self
+                    .take_while(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    .to_ascii_uppercase();
                 if self.b.get(self.i) != Some(&b'.') {
                     return Err(err("unterminated enumeration"));
                 }
@@ -205,7 +213,9 @@ impl<'a> Lexer<'a> {
             }
             b'+' | b'-' | b'0'..=b'9' | b'.' => {
                 self.i = start;
-                let s = self.take_while(|c| c.is_ascii_digit() || matches!(c, b'+' | b'-' | b'.' | b'e' | b'E'));
+                let s = self.take_while(|c| {
+                    c.is_ascii_digit() || matches!(c, b'+' | b'-' | b'.' | b'e' | b'E')
+                });
                 if s.contains(['.', 'e', 'E']) {
                     Tok::Real(s.parse().map_err(|_| err("bad number"))?)
                 } else {
@@ -214,7 +224,9 @@ impl<'a> Lexer<'a> {
             }
             c if c.is_ascii_alphabetic() || c == b'_' || c == b'!' => {
                 self.i = start;
-                let s = self.take_while(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-' || c == b'!');
+                let s = self.take_while(|c| {
+                    c.is_ascii_alphanumeric() || c == b'_' || c == b'-' || c == b'!'
+                });
                 Tok::Keyword(s.to_ascii_uppercase())
             }
             _ => return Err(err("unexpected character")),
@@ -235,7 +247,9 @@ impl<'a> Lexer<'a> {
     fn string(&mut self) -> Result<String> {
         let mut raw = Vec::new();
         loop {
-            let Some(&c) = self.b.get(self.i) else { return Err(err("unterminated string")) };
+            let Some(&c) = self.b.get(self.i) else {
+                return Err(err("unterminated string"));
+            };
             self.i += 1;
             if c == b'\'' {
                 if self.b.get(self.i) == Some(&b'\'') {
@@ -263,7 +277,11 @@ pub fn decode_string(raw: &[u8]) -> String {
         out.push_str(&String::from_utf8_lossy(plain));
         plain.clear();
     };
-    let hex = |s: &[u8]| std::str::from_utf8(s).ok().and_then(|s| u32::from_str_radix(s, 16).ok());
+    let hex = |s: &[u8]| {
+        std::str::from_utf8(s)
+            .ok()
+            .and_then(|s| u32::from_str_radix(s, 16).ok())
+    };
     let mut i = 0;
     while i < raw.len() {
         let rest = &raw[i..];
@@ -272,7 +290,10 @@ pub fn decode_string(raw: &[u8]) -> String {
             i += 2;
         } else if rest.starts_with(b"\\X2\\") || rest.starts_with(b"\\X4\\") {
             let width = if rest[2] == b'2' { 4 } else { 8 };
-            let end = rest[4..].windows(4).position(|w| w == b"\\X0\\").map(|p| p + 4);
+            let end = rest[4..]
+                .windows(4)
+                .position(|w| w == b"\\X0\\")
+                .map(|p| p + 4);
             let Some(end) = end else {
                 plain.extend_from_slice(rest);
                 break;
@@ -319,10 +340,15 @@ struct Frame {
 /// Reads one parameter list after its opening `(`, up to and including
 /// the matching `)`, without recursion.
 fn read_list(lx: &mut Lexer) -> Result<Vec<Value>> {
-    let mut stack = vec![Frame { typed: None, values: Vec::new() }];
+    let mut stack = vec![Frame {
+        typed: None,
+        values: Vec::new(),
+    }];
     let mut pending: Option<String> = None;
     loop {
-        let Some(t) = lx.next()? else { return Err(err("the file is truncated")) };
+        let Some(t) = lx.next()? else {
+            return Err(err("the file is truncated"));
+        };
         if pending.is_some() && t != Tok::Open {
             return Err(err("a typed value without its parameters"));
         }
@@ -331,7 +357,10 @@ fn read_list(lx: &mut Lexer) -> Result<Vec<Value>> {
                 if stack.len() >= MAX_DEPTH {
                     return Err(err("lists are nested too deeply"));
                 }
-                stack.push(Frame { typed: pending.take(), values: Vec::new() });
+                stack.push(Frame {
+                    typed: pending.take(),
+                    values: Vec::new(),
+                });
                 continue;
             }
             Tok::Close => {
@@ -346,7 +375,9 @@ fn read_list(lx: &mut Lexer) -> Result<Vec<Value>> {
                         continue;
                     }
                     None => {
-                        let Value::List(values) = v else { unreachable!("the outer frame is untyped") };
+                        let Value::List(values) = v else {
+                            unreachable!("the outer frame is untyped")
+                        };
                         return Ok(values);
                     }
                 }
@@ -384,11 +415,17 @@ fn read_record(lx: &mut Lexer) -> Result<Entity> {
     let e = match lx.next()? {
         Some(Tok::Keyword(name)) => {
             expect(lx, Tok::Open)?;
-            Entity { name, args: read_list(lx)? }
+            Entity {
+                name,
+                args: read_list(lx)?,
+            }
         }
         Some(Tok::Open) => {
             let parts = read_list(lx)?;
-            Entity { name: String::new(), args: parts }
+            Entity {
+                name: String::new(),
+                args: parts,
+            }
         }
         Some(_) => return Err(err("unexpected token")),
         None => return Err(err("the file is truncated")),
@@ -422,8 +459,12 @@ pub fn parse(bytes: &[u8]) -> Result<StepFile> {
                             let args = read_list(&mut lx)?;
                             expect(&mut lx, Tok::Semi)?;
                             if k == "FILE_SCHEMA" {
-                                let names = args.first().and_then(Value::as_list).unwrap_or_default();
-                                file.schemas = names.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+                                let names =
+                                    args.first().and_then(Value::as_list).unwrap_or_default();
+                                file.schemas = names
+                                    .iter()
+                                    .filter_map(|v| v.as_str().map(str::to_string))
+                                    .collect();
                             }
                         }
                         Some(_) => return Err(err("unexpected token in the header")),
@@ -493,14 +534,23 @@ mod tests {
         assert_eq!(f.schemas, ["IFC4"]);
         let p = f.get(1).unwrap();
         assert_eq!(p.name, "IFCCARTESIANPOINT");
-        assert_eq!(p.args[0], Value::List(vec![Value::Real(1.0), Value::Real(-25.0), Value::Int(3)]));
+        assert_eq!(
+            p.args[0],
+            Value::List(vec![Value::Real(1.0), Value::Real(-25.0), Value::Int(3)])
+        );
         let x = f.get(2).unwrap();
         assert_eq!(x.args[0], Value::Null);
         assert_eq!(x.args[1], Value::Derived);
         assert_eq!(x.args[2], Value::Enum("T".into()));
         assert_eq!(x.args[3].as_str(), Some("it's"));
         assert_eq!(x.args[4], Value::Ref(1));
-        assert_eq!(x.args[5], Value::List(vec![Value::Ref(1), Value::List(vec![Value::Int(1), Value::Int(2)])]));
+        assert_eq!(
+            x.args[5],
+            Value::List(vec![
+                Value::Ref(1),
+                Value::List(vec![Value::Int(1), Value::Int(2)])
+            ])
+        );
         assert_eq!(x.args[6].as_str(), Some("a"));
         assert_eq!(x.args[7], Value::Binary("0F".into()));
         assert_eq!(f.get(3).unwrap().name, "");
@@ -546,12 +596,20 @@ mod tests {
     #[test]
     fn deep_nesting_is_refused_without_recursion() {
         let depth = 200_000;
-        let src = format!("ISO-10303-21;HEADER;ENDSEC;DATA;#1=IFCX({}1{});ENDSEC;", "(".repeat(depth), ")".repeat(depth));
+        let src = format!(
+            "ISO-10303-21;HEADER;ENDSEC;DATA;#1=IFCX({}1{});ENDSEC;",
+            "(".repeat(depth),
+            ")".repeat(depth)
+        );
         let e = parse(src.as_bytes()).unwrap_err();
         assert!(e.0.contains("nested"), "{e}");
         // Up to the limit is fine.
         let ok = MAX_DEPTH - 1;
-        let src = format!("ISO-10303-21;HEADER;ENDSEC;DATA;#1=IFCX({}1{});ENDSEC;", "(".repeat(ok - 1), ")".repeat(ok - 1));
+        let src = format!(
+            "ISO-10303-21;HEADER;ENDSEC;DATA;#1=IFCX({}1{});ENDSEC;",
+            "(".repeat(ok - 1),
+            ")".repeat(ok - 1)
+        );
         assert!(parse(src.as_bytes()).is_ok());
     }
 }

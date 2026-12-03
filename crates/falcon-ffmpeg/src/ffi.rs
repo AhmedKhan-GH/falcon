@@ -66,7 +66,12 @@ pub struct AVChannelLayout {
 
 impl Default for AVChannelLayout {
     fn default() -> Self {
-        AVChannelLayout { order: 0, nb_channels: 0, u: 0, opaque: std::ptr::null_mut() }
+        AVChannelLayout {
+            order: 0,
+            nb_channels: 0,
+            u: 0,
+            opaque: std::ptr::null_mut(),
+        }
     }
 }
 
@@ -250,8 +255,10 @@ pub struct Api {
     // libavcodec
     pub avcodec_alloc_context3: unsafe extern "C" fn(*const AVCodec) -> *mut AVCodecContext,
     pub avcodec_free_context: unsafe extern "C" fn(*mut *mut AVCodecContext),
-    pub avcodec_parameters_to_context: unsafe extern "C" fn(*mut AVCodecContext, *const AVCodecParameters) -> c_int,
-    pub avcodec_open2: unsafe extern "C" fn(*mut AVCodecContext, *const AVCodec, *mut *mut c_void) -> c_int,
+    pub avcodec_parameters_to_context:
+        unsafe extern "C" fn(*mut AVCodecContext, *const AVCodecParameters) -> c_int,
+    pub avcodec_open2:
+        unsafe extern "C" fn(*mut AVCodecContext, *const AVCodec, *mut *mut c_void) -> c_int,
     pub avcodec_send_packet: unsafe extern "C" fn(*mut AVCodecContext, *const AVPacket) -> c_int,
     pub avcodec_receive_frame: unsafe extern "C" fn(*mut AVCodecContext, *mut AVFrame) -> c_int,
     pub avcodec_flush_buffers: unsafe extern "C" fn(*mut AVCodecContext),
@@ -259,11 +266,25 @@ pub struct Api {
     pub av_packet_alloc: unsafe extern "C" fn() -> *mut AVPacket,
     pub av_packet_free: unsafe extern "C" fn(*mut *mut AVPacket),
     pub av_packet_unref: unsafe extern "C" fn(*mut AVPacket),
-    pub av_packet_side_data_get: unsafe extern "C" fn(*const AVPacketSideData, c_int, c_int) -> *const AVPacketSideData,
+    pub av_packet_side_data_get:
+        unsafe extern "C" fn(*const AVPacketSideData, c_int, c_int) -> *const AVPacketSideData,
     // libavformat
-    pub avformat_open_input: unsafe extern "C" fn(*mut *mut AVFormatContext, *const c_char, *const c_void, *mut *mut c_void) -> c_int,
-    pub avformat_find_stream_info: unsafe extern "C" fn(*mut AVFormatContext, *mut *mut c_void) -> c_int,
-    pub av_find_best_stream: unsafe extern "C" fn(*mut AVFormatContext, c_int, c_int, c_int, *mut *const AVCodec, c_int) -> c_int,
+    pub avformat_open_input: unsafe extern "C" fn(
+        *mut *mut AVFormatContext,
+        *const c_char,
+        *const c_void,
+        *mut *mut c_void,
+    ) -> c_int,
+    pub avformat_find_stream_info:
+        unsafe extern "C" fn(*mut AVFormatContext, *mut *mut c_void) -> c_int,
+    pub av_find_best_stream: unsafe extern "C" fn(
+        *mut AVFormatContext,
+        c_int,
+        c_int,
+        c_int,
+        *mut *const AVCodec,
+        c_int,
+    ) -> c_int,
     pub av_read_frame: unsafe extern "C" fn(*mut AVFormatContext, *mut AVPacket) -> c_int,
     pub av_seek_frame: unsafe extern "C" fn(*mut AVFormatContext, c_int, i64, c_int) -> c_int,
     pub avformat_close_input: unsafe extern "C" fn(*mut *mut AVFormatContext),
@@ -281,7 +302,15 @@ pub struct Api {
         *mut c_void,
         *const c_double,
     ) -> *mut SwsContext,
-    pub sws_scale: unsafe extern "C" fn(*mut SwsContext, *const *const u8, *const c_int, c_int, c_int, *const *mut u8, *const c_int) -> c_int,
+    pub sws_scale: unsafe extern "C" fn(
+        *mut SwsContext,
+        *const *const u8,
+        *const c_int,
+        c_int,
+        c_int,
+        *const *mut u8,
+        *const c_int,
+    ) -> c_int,
     pub sws_free_context: unsafe extern "C" fn(*mut SwsContext),
     // libswresample
     pub swr_alloc_set_opts2: unsafe extern "C" fn(
@@ -296,16 +325,29 @@ pub struct Api {
         *mut c_void,
     ) -> c_int,
     pub swr_init: unsafe extern "C" fn(*mut SwrContext) -> c_int,
-    pub swr_convert: unsafe extern "C" fn(*mut SwrContext, *const *mut u8, c_int, *const *const u8, c_int) -> c_int,
+    pub swr_convert: unsafe extern "C" fn(
+        *mut SwrContext,
+        *const *mut u8,
+        c_int,
+        *const *const u8,
+        c_int,
+    ) -> c_int,
     pub swr_get_out_samples: unsafe extern "C" fn(*mut SwrContext, c_int) -> c_int,
     pub swr_free: unsafe extern "C" fn(*mut *mut SwrContext),
     // libavfilter
     pub avfilter_graph_alloc: unsafe extern "C" fn() -> *mut AVFilterGraph,
     pub avfilter_graph_free: unsafe extern "C" fn(*mut *mut AVFilterGraph),
     pub avfilter_get_by_name: unsafe extern "C" fn(*const c_char) -> *const AVFilter,
-    pub avfilter_graph_create_filter:
-        unsafe extern "C" fn(*mut *mut AVFilterContext, *const AVFilter, *const c_char, *const c_char, *mut c_void, *mut AVFilterGraph) -> c_int,
-    pub avfilter_link: unsafe extern "C" fn(*mut AVFilterContext, c_uint, *mut AVFilterContext, c_uint) -> c_int,
+    pub avfilter_graph_create_filter: unsafe extern "C" fn(
+        *mut *mut AVFilterContext,
+        *const AVFilter,
+        *const c_char,
+        *const c_char,
+        *mut c_void,
+        *mut AVFilterGraph,
+    ) -> c_int,
+    pub avfilter_link:
+        unsafe extern "C" fn(*mut AVFilterContext, c_uint, *mut AVFilterContext, c_uint) -> c_int,
     pub avfilter_graph_config: unsafe extern "C" fn(*mut AVFilterGraph, *mut c_void) -> c_int,
     pub av_buffersrc_add_frame: unsafe extern "C" fn(*mut AVFilterContext, *mut AVFrame) -> c_int,
     pub av_buffersink_get_frame: unsafe extern "C" fn(*mut AVFilterContext, *mut AVFrame) -> c_int,
@@ -328,7 +370,11 @@ impl std::fmt::Display for LoadError {
         match self {
             LoadError::Missing(dirs) => {
                 let dirs: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
-                write!(f, "FFmpeg libraries not found (looked in {})", dirs.join(", "))
+                write!(
+                    f,
+                    "FFmpeg libraries not found (looked in {})",
+                    dirs.join(", ")
+                )
             }
             LoadError::Unusable(why) => write!(f, "FFmpeg can't be used: {why}"),
         }
@@ -355,7 +401,10 @@ pub fn search_dirs() -> Vec<PathBuf> {
     if let Some(d) = std::env::var_os("FALCON_FFMPEG_DIR") {
         dirs.push(PathBuf::from(d));
     }
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
         if cfg!(target_os = "macos") {
             dirs.push(exe_dir.join("../Frameworks"));
         } else if cfg!(windows) {
@@ -375,7 +424,10 @@ static API: OnceLock<Result<Api, LoadError>> = OnceLock::new();
 pub fn api() -> Result<&'static Api, LoadError> {
     API.get_or_init(|| {
         let dirs = search_dirs();
-        let Some(dir) = dirs.iter().find(|d| d.join(file_name("avformat", AVFORMAT_MAJOR)).is_file()) else {
+        let Some(dir) = dirs
+            .iter()
+            .find(|d| d.join(file_name("avformat", AVFORMAT_MAJOR)).is_file())
+        else {
             return Err(LoadError::Missing(dirs));
         };
         load(dir)
@@ -402,11 +454,19 @@ fn open_library(path: &Path) -> Result<libloading::Library, libloading::Error> {
 /// a same-named DLL could be picked up.
 #[cfg(windows)]
 fn open_library(path: &Path) -> Result<libloading::Library, libloading::Error> {
-    use libloading::os::windows::{LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
+    use libloading::os::windows::{
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, Library,
+    };
     // The flag that searches the DLL's folder needs an absolute path.
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     // SAFETY: as off Windows.
-    unsafe { Library::load_with_flags(path, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) }.map(Into::into)
+    unsafe {
+        Library::load_with_flags(
+            path,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
+        )
+    }
+    .map(Into::into)
 }
 
 /// Opens the six libraries in `dir` and resolves every function.
@@ -428,7 +488,8 @@ fn load(dir: &Path) -> Result<Api, LoadError> {
         let cname = format!("{name}\0");
         // SAFETY: each call site names the type FFmpeg 7.1 declares for the
         // symbol, and the major-version checks below reject other ABIs.
-        unsafe { lib.get::<T>(cname.as_bytes()).map(|s| *s) }.map_err(|e| unusable(format!("{name}: {e}")))
+        unsafe { lib.get::<T>(cname.as_bytes()).map(|s| *s) }
+            .map_err(|e| unusable(format!("{name}: {e}")))
     }
 
     type Version = unsafe extern "C" fn() -> c_uint;
@@ -447,17 +508,28 @@ fn load(dir: &Path) -> Result<Api, LoadError> {
         // SAFETY: both take nothing and return a constant.
         let (v, l) = unsafe { (version(), license()) };
         if v >> 16 != major {
-            return Err(unusable(format!("lib{name} is version {}, falcon needs {major}", v >> 16)));
+            return Err(unusable(format!(
+                "lib{name} is version {}, falcon needs {major}",
+                v >> 16
+            )));
         }
         // SAFETY: FFmpeg returns a static NUL-terminated string.
-        let l = if l.is_null() { String::new() } else { unsafe { CStr::from_ptr(l) }.to_string_lossy().into_owned() };
+        let l = if l.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(l) }.to_string_lossy().into_owned()
+        };
         if !license_ok(&l) {
-            return Err(unusable(format!("lib{name} is licensed \"{l}\"; falcon only loads an LGPL build")));
+            return Err(unusable(format!(
+                "lib{name} is licensed \"{l}\"; falcon only loads an LGPL build"
+            )));
         }
     }
     let info: License = sym(&avutil, "av_version_info")?;
     // SAFETY: as for the licence string.
-    let version = unsafe { CStr::from_ptr(info()) }.to_string_lossy().into_owned();
+    let version = unsafe { CStr::from_ptr(info()) }
+        .to_string_lossy()
+        .into_owned();
 
     let api = Api {
         version,
@@ -517,7 +589,9 @@ fn load(dir: &Path) -> Result<Api, LoadError> {
 /// Whether the loaded FFmpeg has the decoder called `name` (FFmpeg's
 /// short name, such as `libdav1d` for AV1).
 pub fn has_decoder(api: &Api, name: &str) -> bool {
-    let Ok(name) = std::ffi::CString::new(name) else { return false };
+    let Ok(name) = std::ffi::CString::new(name) else {
+        return false;
+    };
     // SAFETY: a NUL-terminated name; FFmpeg returns a static codec or null.
     !unsafe { (api.avcodec_find_decoder_by_name)(name.as_ptr()) }.is_null()
 }
@@ -557,7 +631,11 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_looks_beside_the_exe_then_in_its_lib_folder() {
-        let exe_dir = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+        let exe_dir = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
         let dirs = search_dirs();
         let beside = dirs.iter().position(|d| *d == exe_dir).unwrap();
         assert_eq!(dirs[beside + 1], exe_dir.join("lib"));
@@ -572,13 +650,22 @@ mod tests {
     #[test]
     fn error_codes_match_ffmpeg() {
         // MKTAG('E','O','F',' ') = 'E' | 'O' << 8 | 'F' << 16 | ' ' << 24.
-        let tag = i32::from(b'E') | i32::from(b'O') << 8 | i32::from(b'F') << 16 | i32::from(b' ') << 24;
+        let tag =
+            i32::from(b'E') | i32::from(b'O') << 8 | i32::from(b'F') << 16 | i32::from(b' ') << 24;
         assert_eq!(AVERROR_EOF, -tag);
     }
 
     #[test]
     fn rationals() {
-        assert_eq!(AVRational { num: 30000, den: 1001 }.value().map(|v| (v * 1000.0).round()), Some(29970.0));
+        assert_eq!(
+            AVRational {
+                num: 30000,
+                den: 1001
+            }
+            .value()
+            .map(|v| (v * 1000.0).round()),
+            Some(29970.0)
+        );
         assert_eq!(AVRational { num: 0, den: 1 }.value(), None);
         assert_eq!(AVRational { num: 1, den: 0 }.value(), None);
     }

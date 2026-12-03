@@ -129,7 +129,11 @@ impl Vertices {
         for f in floats {
             bytes.extend_from_slice(&f.to_ne_bytes());
         }
-        Vertices { generation: generation(), bytes: Arc::new(bytes), count: (floats.len() / VERTEX_FLOATS) as u32 }
+        Vertices {
+            generation: generation(),
+            bytes: Arc::new(bytes),
+            count: (floats.len() / VERTEX_FLOATS) as u32,
+        }
     }
 }
 
@@ -190,7 +194,13 @@ impl Look {
                 _ => false,
             }
         }
-        tex(&self.base, &o.base) && tex(&self.normal, &o.normal) && tex(&self.bump, &o.bump) && tex(&self.emissive_map, &o.emissive_map) && self.emissive == o.emissive && self.opacity == o.opacity && self.blend == o.blend
+        tex(&self.base, &o.base)
+            && tex(&self.normal, &o.normal)
+            && tex(&self.bump, &o.bump)
+            && tex(&self.emissive_map, &o.emissive_map)
+            && self.emissive == o.emissive
+            && self.opacity == o.opacity
+            && self.blend == o.blend
     }
 }
 
@@ -212,7 +222,10 @@ impl Looks {
                 list.push(look);
             }
         }
-        Looks { generation: generation(), list: Arc::new(list) }
+        Looks {
+            generation: generation(),
+            list: Arc::new(list),
+        }
     }
 }
 
@@ -228,7 +241,12 @@ pub(crate) struct MeshData {
 /// with a normal and colour per corner: vertex colours first, then the
 /// material's, then `default_color`. Meshes marked in `hidden` are left out.
 #[cfg(test)]
-pub(crate) fn mesh_vertices(model: &Model, shading: Shading, default_color: V3, hidden: &[bool]) -> Vec<f32> {
+pub(crate) fn mesh_vertices(
+    model: &Model,
+    shading: Shading,
+    default_color: V3,
+    hidden: &[bool],
+) -> Vec<f32> {
     mesh_data(model, shading, default_color, hidden, &[]).0
 }
 
@@ -236,7 +254,13 @@ pub(crate) fn mesh_vertices(model: &Model, shading: Shading, default_color: V3, 
 /// `looks` carries its coordinates and, when it has a picture, as its
 /// colour the texture's tint times any vertex colours, which the shader
 /// multiplies with the picture.
-pub(crate) fn mesh_data(model: &Model, shading: Shading, default_color: V3, hidden: &[bool], looks: &[Look]) -> (Vec<f32>, Vec<Draw>) {
+pub(crate) fn mesh_data(
+    model: &Model,
+    shading: Shading,
+    default_color: V3,
+    hidden: &[bool],
+    looks: &[Look],
+) -> (Vec<f32>, Vec<Draw>) {
     let mut out = Vec::with_capacity(model.triangle_count() * 3 * VERTEX_FLOATS);
     let mut draws: Vec<Draw> = Vec::new();
     for (k, mesh) in model.meshes.iter().enumerate() {
@@ -261,7 +285,12 @@ pub(crate) fn mesh_data(model: &Model, shading: Shading, default_color: V3, hidd
                 let (c, cutoff) = match textured {
                     Some((tex, _)) => {
                         let tint = [tex.tint[0], tex.tint[1], tex.tint[2], 1.0];
-                        (mesh.colors.as_ref().map_or(tex.tint, |c| m3d::texture::modulate(c[i as usize], tint)), tex.alpha_cutoff.unwrap_or(0.0))
+                        (
+                            mesh.colors
+                                .as_ref()
+                                .map_or(tex.tint, |c| m3d::texture::modulate(c[i as usize], tint)),
+                            tex.alpha_cutoff.unwrap_or(0.0),
+                        )
                     }
                     None => (mesh.colors.as_ref().map_or(base, |c| c[i as usize]), 0.0),
                 };
@@ -276,8 +305,15 @@ pub(crate) fn mesh_data(model: &Model, shading: Shading, default_color: V3, hidd
         let end = (out.len() / VERTEX_FLOATS) as u32;
         let blend = look.is_some() && mesh.surface.blend;
         match draws.last_mut() {
-            Some(d) if d.look == look && !blend && !d.blend && d.range.end == start => d.range.end = end,
-            _ if end > start => draws.push(Draw { range: start..end, look, blend, center: geom::center(mesh).unwrap_or_default() }),
+            Some(d) if d.look == look && !blend && !d.blend && d.range.end == start => {
+                d.range.end = end
+            }
+            _ if end > start => draws.push(Draw {
+                range: start..end,
+                look,
+                blend,
+                center: geom::center(mesh).unwrap_or_default(),
+            }),
             _ => {}
         }
     }
@@ -299,8 +335,14 @@ pub(crate) fn line_vertices(out: &mut Vec<f32>, segments: &[[V3; 2]], color: V3)
 /// The colour of the grid's lines over `background` (`None`: the
 /// viewer's), light on dark and dark on light.
 pub(crate) fn grid_color(background: [u8; 3]) -> V3 {
-    let luma = 0.299 * f32::from(background[0]) + 0.587 * f32::from(background[1]) + 0.114 * f32::from(background[2]);
-    if luma < 128.0 { [0.32, 0.33, 0.35] } else { [0.72, 0.72, 0.74] }
+    let luma = 0.299 * f32::from(background[0])
+        + 0.587 * f32::from(background[1])
+        + 0.114 * f32::from(background[2]);
+    if luma < 128.0 {
+        [0.32, 0.33, 0.35]
+    } else {
+        [0.72, 0.72, 0.74]
+    }
 }
 
 /// The line buffer: edges, then grid, then axes; the vertex ranges of each.
@@ -317,13 +359,24 @@ impl Lines {
     /// with its colour, read back from the vertex data: the snapshot draws
     /// them over the faces as the scene does.
     pub fn shown(&self, settings: &Settings) -> Vec<([V3; 2], V3)> {
-        let floats: Vec<f32> = self.vertices.bytes.as_chunks::<4>().0.iter().map(|b| f32::from_ne_bytes(*b)).collect();
+        let floats: Vec<f32> = self
+            .vertices
+            .bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_ne_bytes(*b))
+            .collect();
         let vertex = |i: u32| {
             let v = &floats[i as usize * VERTEX_FLOATS..][..VERTEX_FLOATS];
             ([v[0], v[1], v[2]], [v[6], v[7], v[8]])
         };
         let mut out = Vec::new();
-        for (on, range) in [(settings.edges, &self.edges), (settings.grid, &self.grid), (settings.axes, &self.axes)] {
+        for (on, range) in [
+            (settings.edges, &self.edges),
+            (settings.grid, &self.grid),
+            (settings.axes, &self.axes),
+        ] {
             if !on || range.end as usize * VERTEX_FLOATS > floats.len() {
                 continue;
             }
@@ -382,18 +435,26 @@ pub(crate) struct ModelView {
 
 impl ModelView {
     /// Starts reading the model at `path` on a background thread.
-    pub fn open(ctx: &eframe::egui::Context, id: &str, path: std::path::PathBuf, ext: &str, up: UpAxis) -> ModelView {
+    pub fn open(
+        ctx: &eframe::egui::Context,
+        id: &str,
+        path: std::path::PathBuf,
+        ext: &str,
+        up: UpAxis,
+    ) -> ModelView {
         let (tx, rx) = std::sync::mpsc::channel();
         let ext = ext.to_string();
         let ctx = ctx.clone();
-        let spawned = std::thread::Builder::new().name("falcon-model3d".into()).spawn(move || {
-            let r = m3d::load(&path, &ext).map(|m| {
-                let s = geom::stats(&m);
-                (Arc::new(m), s)
+        let spawned = std::thread::Builder::new()
+            .name("falcon-model3d".into())
+            .spawn(move || {
+                let r = m3d::load(&path, &ext).map(|m| {
+                    let s = geom::stats(&m);
+                    (Arc::new(m), s)
+                });
+                let _ = tx.send(r.map_err(|e| e.0));
+                ctx.request_repaint();
             });
-            let _ = tx.send(r.map_err(|e| e.0));
-            ctx.request_repaint();
-        });
         let mut view = ModelView {
             id: id.to_string(),
             loading: Some(rx),
@@ -419,7 +480,9 @@ impl ModelView {
     /// Takes the background read's result once it is there. Returns true
     /// while still reading.
     pub fn poll(&mut self) -> bool {
-        let Some(rx) = &self.loading else { return false };
+        let Some(rx) = &self.loading else {
+            return false;
+        };
         match rx.try_recv() {
             Ok(Ok((m, s))) => {
                 self.model = Some(m);
@@ -427,7 +490,9 @@ impl ModelView {
             }
             Ok(Err(e)) => self.error = Some(e),
             Err(TryRecvError::Empty) => return true,
-            Err(TryRecvError::Disconnected) => self.error = Some(crate::locale::tr("the model could not be read").into()),
+            Err(TryRecvError::Disconnected) => {
+                self.error = Some(crate::locale::tr("the model could not be read").into())
+            }
         }
         self.loading = None;
         false
@@ -435,7 +500,9 @@ impl ModelView {
 
     /// Fits the visible meshes in a view `aspect` wide per unit high.
     pub fn fit(&mut self, aspect: f32) {
-        let all: Vec<usize> = (0..self.model.as_ref().map_or(0, |m| m.meshes.len())).filter(|&k| !self.is_hidden(k)).collect();
+        let all: Vec<usize> = (0..self.model.as_ref().map_or(0, |m| m.meshes.len()))
+            .filter(|&k| !self.is_hidden(k))
+            .collect();
         self.fit_meshes(&all, aspect);
         self.needs_fit = false;
     }
@@ -443,7 +510,12 @@ impl ModelView {
     /// Fits the meshes `which` (indices) in the view.
     pub fn fit_meshes(&mut self, which: &[usize], aspect: f32) {
         let Some(model) = &self.model else { return };
-        let part = Model { meshes: which.iter().filter_map(|&k| model.meshes.get(k).cloned()).collect() };
+        let part = Model {
+            meshes: which
+                .iter()
+                .filter_map(|&k| model.meshes.get(k).cloned())
+                .collect(),
+        };
         if let Some((c, r)) = part.bounding_sphere() {
             self.camera.fit(c, r, aspect);
         }
@@ -477,7 +549,12 @@ impl ModelView {
 
     /// The visible meshes, for export and snapshots.
     pub fn visible_meshes(&self) -> Vec<&m3d::Mesh> {
-        self.model.iter().flat_map(|m| m.meshes.iter().enumerate()).filter(|(k, _)| !self.is_hidden(*k)).map(|(_, m)| m).collect()
+        self.model
+            .iter()
+            .flat_map(|m| m.meshes.iter().enumerate())
+            .filter(|(k, _)| !self.is_hidden(*k))
+            .map(|(_, m)| m)
+            .collect()
     }
 
     /// Goes back to the home view for `up` and fits.
@@ -487,7 +564,10 @@ impl ModelView {
     }
 
     pub fn radius(&self) -> f32 {
-        self.model.as_ref().and_then(|m| m.bounding_sphere()).map_or(1.0, |(_, r)| r)
+        self.model
+            .as_ref()
+            .and_then(|m| m.bounding_sphere())
+            .map_or(1.0, |(_, r)| r)
     }
 
     /// The triangle data for `settings`, rebuilt when shading or the
@@ -495,12 +575,26 @@ impl ModelView {
     pub fn mesh(&mut self, settings: &Settings) -> Option<MeshData> {
         let model = self.model.as_ref()?;
         let looks = self.looks.get_or_insert_with(|| Looks::of(model)).clone();
-        let key = (settings.shading, settings.default_color, self.hidden.clone());
+        let key = (
+            settings.shading,
+            settings.default_color,
+            self.hidden.clone(),
+        );
         if self.mesh.as_ref().is_none_or(|(k, _)| *k != key) {
-            let (floats, draws) = mesh_data(model, settings.shading, unit(settings.default_color), &self.hidden, &looks.list);
+            let (floats, draws) = mesh_data(
+                model,
+                settings.shading,
+                unit(settings.default_color),
+                &self.hidden,
+                &looks.list,
+            );
             self.mesh = Some((key, (Vertices::new(&floats), Arc::new(draws))));
         }
-        self.mesh.as_ref().map(|(_, (vertices, draws))| MeshData { vertices: vertices.clone(), draws: draws.clone(), looks })
+        self.mesh.as_ref().map(|(_, (vertices, draws))| MeshData {
+            vertices: vertices.clone(),
+            draws: draws.clone(),
+            looks,
+        })
     }
 
     /// The line data (edges, grid, axes) for `settings`.
@@ -508,7 +602,9 @@ impl ModelView {
         let model = self.model.clone()?;
         let threshold = (settings.edge_threshold.clamp(0.0, 180.0) * 100.0).round() as u32;
         let key = LinesKey {
-            edges: settings.edges.then_some((settings.edge_color, threshold, self.hidden.clone())),
+            edges: settings
+                .edges
+                .then_some((settings.edge_color, threshold, self.hidden.clone())),
             grid: settings.grid.then_some((settings.up, background)),
             axes: settings.axes,
         };
@@ -518,18 +614,34 @@ impl ModelView {
         let mut floats = Vec::new();
         if let Some((color, t, hidden)) = &key.edges {
             if self.edges.as_ref().is_none_or(|(k, _)| k != t) {
-                let segs: Vec<MeshEdge> =
-                    model.meshes.iter().enumerate().flat_map(|(k, m)| geom::feature_edges(m, *t as f32 / 100.0).into_iter().map(move |s| (k, s))).collect();
+                let segs: Vec<MeshEdge> = model
+                    .meshes
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(k, m)| {
+                        geom::feature_edges(m, *t as f32 / 100.0)
+                            .into_iter()
+                            .map(move |s| (k, s))
+                    })
+                    .collect();
                 self.edges = Some((*t, Arc::new(segs)));
             }
             if let Some((_, segs)) = &self.edges {
-                let shown: Vec<[V3; 2]> = segs.iter().filter(|(k, _)| hidden.get(*k) != Some(&true)).map(|(_, s)| *s).collect();
+                let shown: Vec<[V3; 2]> = segs
+                    .iter()
+                    .filter(|(k, _)| hidden.get(*k) != Some(&true))
+                    .map(|(_, s)| *s)
+                    .collect();
                 line_vertices(&mut floats, &shown, unit(*color));
             }
         }
         let e = (floats.len() / VERTEX_FLOATS) as u32;
         if let (Some((up, bg)), Some(bounds)) = (key.grid, model.bounds()) {
-            line_vertices(&mut floats, &crate::logic::grid_lines(bounds, up), grid_color(bg));
+            line_vertices(
+                &mut floats,
+                &crate::logic::grid_lines(bounds, up),
+                grid_color(bg),
+            );
         }
         let g = (floats.len() / VERTEX_FLOATS) as u32;
         if key.axes {
@@ -538,7 +650,12 @@ impl ModelView {
             }
         }
         let a = (floats.len() / VERTEX_FLOATS) as u32;
-        let lines = Lines { vertices: Vertices::new(&floats), edges: 0..e, grid: e..g, axes: g..a };
+        let lines = Lines {
+            vertices: Vertices::new(&floats),
+            edges: 0..e,
+            grid: e..g,
+            axes: g..a,
+        };
         self.lines = Some((key, lines.clone()));
         Some(lines)
     }
@@ -589,7 +706,12 @@ impl Model3dState {
     /// GPU) when the previous pass drew it nowhere. Called at the start of
     /// every pass.
     pub fn release_unseen(&mut self, ctx: &eframe::egui::Context) {
-        if self.view.is_some() && should_release(self.shown_pass, ctx.cumulative_pass_nr_for(eframe::egui::ViewportId::ROOT)) {
+        if self.view.is_some()
+            && should_release(
+                self.shown_pass,
+                ctx.cumulative_pass_nr_for(eframe::egui::ViewportId::ROOT),
+            )
+        {
             self.view = None;
             if let Some(r) = &self.render {
                 gpu::release(r);
@@ -631,15 +753,37 @@ mod tests {
         let mut floats = Vec::new();
         line_vertices(&mut floats, &[[[0.0; 3], [1.0, 0.0, 0.0]]], [1.0, 0.0, 0.0]);
         let e = (floats.len() / VERTEX_FLOATS) as u32;
-        line_vertices(&mut floats, &[[[0.0; 3], [0.0, 1.0, 0.0]], [[0.0; 3], [0.0, 0.0, 1.0]]], [0.5; 3]);
+        line_vertices(
+            &mut floats,
+            &[[[0.0; 3], [0.0, 1.0, 0.0]], [[0.0; 3], [0.0, 0.0, 1.0]]],
+            [0.5; 3],
+        );
         let g = (floats.len() / VERTEX_FLOATS) as u32;
-        let lines = Lines { vertices: Vertices::new(&floats), edges: 0..e, grid: e..g, axes: g..g };
-        let mut s = Settings { edges: true, grid: false, axes: true, ..Settings::default() };
-        assert_eq!(lines.shown(&s), [([[0.0; 3], [1.0, 0.0, 0.0]], [1.0, 0.0, 0.0])]);
+        let lines = Lines {
+            vertices: Vertices::new(&floats),
+            edges: 0..e,
+            grid: e..g,
+            axes: g..g,
+        };
+        let mut s = Settings {
+            edges: true,
+            grid: false,
+            axes: true,
+            ..Settings::default()
+        };
+        assert_eq!(
+            lines.shown(&s),
+            [([[0.0; 3], [1.0, 0.0, 0.0]], [1.0, 0.0, 0.0])]
+        );
         s.grid = true;
         assert_eq!(lines.shown(&s).len(), 3);
         assert_eq!(lines.shown(&s)[2], ([[0.0; 3], [0.0, 0.0, 1.0]], [0.5; 3]));
-        s = Settings { edges: false, grid: false, axes: false, ..Settings::default() };
+        s = Settings {
+            edges: false,
+            grid: false,
+            axes: false,
+            ..Settings::default()
+        };
         assert!(lines.shown(&s).is_empty());
     }
 
@@ -649,10 +793,19 @@ mod tests {
         let v = mesh_vertices(&tri(None, None), Shading::Flat, grey, &[]);
         assert_eq!(v.len(), 3 * VERTEX_FLOATS);
         assert_eq!(&v[6..9], &grey);
-        let red = Material { name: "r".into(), color: [1.0, 0.0, 0.0], opacity: 1.0 };
+        let red = Material {
+            name: "r".into(),
+            color: [1.0, 0.0, 0.0],
+            opacity: 1.0,
+        };
         let v = mesh_vertices(&tri(None, Some(red.clone())), Shading::Flat, grey, &[]);
         assert_eq!(&v[6..9], &[1.0, 0.0, 0.0]);
-        let v = mesh_vertices(&tri(Some(vec![[0.0, 1.0, 0.0]; 3]), Some(red)), Shading::Flat, grey, &[]);
+        let v = mesh_vertices(
+            &tri(Some(vec![[0.0, 1.0, 0.0]; 3]), Some(red)),
+            Shading::Flat,
+            grey,
+            &[],
+        );
         assert_eq!(&v[6..9], &[0.0, 1.0, 0.0]);
     }
 
@@ -663,10 +816,19 @@ mod tests {
         assert_eq!(&flat[3..6], &[0.0, 0.0, 1.0]);
         let mut m = tri(None, None);
         m.meshes[0].normals = Some(vec![[0.0, 3.0, 0.0]; 3]);
-        assert_eq!(&mesh_vertices(&m, Shading::Auto, [1.0; 3], &[])[3..6], &[0.0, 1.0, 0.0]);
-        assert_eq!(&mesh_vertices(&m, Shading::Flat, [1.0; 3], &[])[3..6], &[0.0, 0.0, 1.0]);
+        assert_eq!(
+            &mesh_vertices(&m, Shading::Auto, [1.0; 3], &[])[3..6],
+            &[0.0, 1.0, 0.0]
+        );
+        assert_eq!(
+            &mesh_vertices(&m, Shading::Flat, [1.0; 3], &[])[3..6],
+            &[0.0, 0.0, 1.0]
+        );
         m.meshes[0].normals = None;
-        assert_eq!(&mesh_vertices(&m, Shading::Auto, [1.0; 3], &[])[3..6], &[0.0, 0.0, 1.0]);
+        assert_eq!(
+            &mesh_vertices(&m, Shading::Auto, [1.0; 3], &[])[3..6],
+            &[0.0, 0.0, 1.0]
+        );
     }
 
     #[test]
@@ -695,43 +857,82 @@ mod tests {
     fn defaults_follow_eagle() {
         let s = Settings::default();
         assert!(!s.edges && !s.grid && !s.axes && s.fixed_up);
-        assert_eq!((s.edge_color, s.edge_threshold, s.default_color), ([0, 0, 0], 1.0, [200, 200, 200]));
+        assert_eq!(
+            (s.edge_color, s.edge_threshold, s.default_color),
+            ([0, 0, 0], 1.0, [200, 200, 200])
+        );
         assert_eq!(s.up, UpAxis::Y);
     }
 
     #[test]
     fn textured_meshes_carry_coordinates_and_runs() {
         use falcon_library::model3d::texture::{Image, Texture};
-        let image = Arc::new(Image { name: "t".into(), width: 1, height: 1, rgba: vec![255; 4] });
+        let image = Arc::new(Image {
+            name: "t".into(),
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        });
         let mut m = tri(Some(vec![[1.0, 0.0, 0.0]; 3]), None);
         m.meshes.push(m.meshes[0].clone());
         m.meshes.push(m.meshes[0].clone());
         for k in [0, 2] {
             m.meshes[k].uvs = Some(vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]);
-            m.meshes[k].texture = Some(Texture { tint: [0.5, 1.0, 1.0], alpha_cutoff: Some(0.3), ..Texture::new(image.clone()) });
+            m.meshes[k].texture = Some(Texture {
+                tint: [0.5, 1.0, 1.0],
+                alpha_cutoff: Some(0.3),
+                ..Texture::new(image.clone())
+            });
         }
         // A texture without coordinates is not used.
         m.meshes[1].texture = m.meshes[0].texture.clone();
         let looks = Looks::of(&m);
         assert_eq!(looks.list.len(), 1, "one picture, one entry");
         let (v, draws) = mesh_data(&m, Shading::Flat, [1.0; 3], &[], &looks.list);
-        let run = |range, look| Draw { range, look, blend: false, center: [1.0 / 2.0, 1.0 / 2.0, 0.0] };
-        assert_eq!(draws, [run(0..3, Some(0)), run(3..6, None), run(6..9, Some(0))]);
+        let run = |range, look| Draw {
+            range,
+            look,
+            blend: false,
+            center: [1.0 / 2.0, 1.0 / 2.0, 0.0],
+        };
+        assert_eq!(
+            draws,
+            [run(0..3, Some(0)), run(3..6, None), run(6..9, Some(0))]
+        );
         let corner = |i: usize| &v[i * VERTEX_FLOATS..(i + 1) * VERTEX_FLOATS];
         assert_eq!(&corner(1)[9..12], &[1.0, 0.0, 0.3]);
         // The red vertex colour times the tint, in linear light.
-        assert!((corner(0)[6] - 0.5).abs() < 1e-3 && corner(0)[7] == 0.0, "{:?}", corner(0));
+        assert!(
+            (corner(0)[6] - 0.5).abs() < 1e-3 && corner(0)[7] == 0.0,
+            "{:?}",
+            corner(0)
+        );
         assert_eq!(&corner(3)[6..12], &[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         // Hiding the middle mesh joins nothing: the runs stay apart by texture.
-        let (_, draws) = mesh_data(&m, Shading::Flat, [1.0; 3], &[false, true, false], &looks.list);
+        let (_, draws) = mesh_data(
+            &m,
+            Shading::Flat,
+            [1.0; 3],
+            &[false, true, false],
+            &looks.list,
+        );
         assert_eq!(draws, [run(0..6, Some(0))]);
     }
 
     #[test]
     fn looks_tell_surfaces_apart_and_blended_runs_stay_single() {
         use falcon_library::model3d::texture::{Image, Texture};
-        let image = Arc::new(Image { name: "t".into(), width: 1, height: 1, rgba: vec![128, 128, 255, 255] });
-        let red = Material { name: "r".into(), color: [1.0, 0.0, 0.0], opacity: 0.5 };
+        let image = Arc::new(Image {
+            name: "t".into(),
+            width: 1,
+            height: 1,
+            rgba: vec![128, 128, 255, 255],
+        });
+        let red = Material {
+            name: "r".into(),
+            color: [1.0, 0.0, 0.0],
+            opacity: 0.5,
+        };
         let mut m = tri(None, Some(red));
         m.meshes[0].surface.blend = true;
         m.meshes.push(m.meshes[0].clone());
@@ -739,16 +940,34 @@ mod tests {
         // The third gains a normal map, which needs coordinates.
         m.meshes[2].surface.normal_map = Some(Texture::new(image));
         let looks = Looks::of(&m);
-        assert_eq!(looks.list.len(), 1, "without coordinates the map is ignored");
+        assert_eq!(
+            looks.list.len(),
+            1,
+            "without coordinates the map is ignored"
+        );
         assert_eq!(looks.list[0].opacity, 0.5);
         assert!(looks.list[0].blend && looks.list[0].normal.is_none());
         m.meshes[2].uvs = Some(vec![[0.0; 2], [1.0, 0.0], [0.0, 1.0]]);
         let looks = Looks::of(&m);
         assert_eq!(looks.list.len(), 2);
         let (v, draws) = mesh_data(&m, Shading::Flat, [1.0; 3], &[], &looks.list);
-        assert_eq!(draws.iter().map(|d| (d.range.clone(), d.look, d.blend)).collect::<Vec<_>>(), [(0..3, Some(0), true), (3..6, Some(0), true), (6..9, Some(1), true)], "one run per see-through mesh");
+        assert_eq!(
+            draws
+                .iter()
+                .map(|d| (d.range.clone(), d.look, d.blend))
+                .collect::<Vec<_>>(),
+            [
+                (0..3, Some(0), true),
+                (3..6, Some(0), true),
+                (6..9, Some(1), true)
+            ],
+            "one run per see-through mesh"
+        );
         // The plain colour stands in for a missing picture.
-        assert_eq!(&v[6 * VERTEX_FLOATS + 6..6 * VERTEX_FLOATS + 9], &[1.0, 0.0, 0.0]);
+        assert_eq!(
+            &v[6 * VERTEX_FLOATS + 6..6 * VERTEX_FLOATS + 9],
+            &[1.0, 0.0, 0.0]
+        );
         // A plain mesh has no look.
         assert!(Looks::of(&tri(None, None)).list.is_empty());
         // Its own light gives one, and a picture without coordinates doesn't.
@@ -768,15 +987,27 @@ mod tests {
     fn hidden_meshes_are_left_out_and_isolate_toggles() {
         let mut m = tri(None, None);
         m.meshes.push(m.meshes[0].clone());
-        assert_eq!(mesh_vertices(&m, Shading::Flat, [1.0; 3], &[true, false]).len(), 3 * VERTEX_FLOATS);
+        assert_eq!(
+            mesh_vertices(&m, Shading::Flat, [1.0; 3], &[true, false]).len(),
+            3 * VERTEX_FLOATS
+        );
         let ctx = eframe::egui::Context::default();
-        let mut v = ModelView::open(&ctx, "x", std::path::PathBuf::from("/nonexistent/x.obj"), "obj", UpAxis::Y);
+        let mut v = ModelView::open(
+            &ctx,
+            "x",
+            std::path::PathBuf::from("/nonexistent/x.obj"),
+            "obj",
+            UpAxis::Y,
+        );
         v.model = Some(Arc::new(m));
         v.isolate(|k| k == 1);
         assert!(v.is_hidden(0) && !v.is_hidden(1));
         assert_eq!(v.visible_meshes().len(), 1);
         v.isolate(|k| k == 1);
-        assert!(!v.is_hidden(0) && !v.is_hidden(1), "isolating the same again shows everything");
+        assert!(
+            !v.is_hidden(0) && !v.is_hidden(1),
+            "isolating the same again shows everything"
+        );
         v.set_hidden(0, true);
         assert!(v.is_hidden(0));
     }

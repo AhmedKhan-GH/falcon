@@ -42,7 +42,14 @@ pub enum Sound {
 
 impl Sound {
     #[cfg(test)]
-    pub const ALL: [Sound; 6] = [Sound::DeleteItem, Sound::DeleteFolder, Sound::Capture, Sound::Duplicate, Sound::ImportFailed, Sound::Notice];
+    pub const ALL: [Sound; 6] = [
+        Sound::DeleteItem,
+        Sound::DeleteFolder,
+        Sound::Capture,
+        Sound::Duplicate,
+        Sound::ImportFailed,
+        Sound::Notice,
+    ];
 
     /// How long the sound lasts.
     pub fn duration(self) -> Duration {
@@ -82,7 +89,13 @@ pub struct SoundPrefs {
 
 impl Default for SoundPrefs {
     fn default() -> Self {
-        SoundPrefs { enabled: true, delete_item: true, delete_folder: true, capture: true, extension: true }
+        SoundPrefs {
+            enabled: true,
+            delete_item: true,
+            delete_folder: true,
+            capture: true,
+            extension: true,
+        }
     }
 }
 
@@ -125,16 +138,27 @@ pub struct SoundState {
 impl SoundState {
     /// Plays `sound` on `out` if `prefs` allow it and no other sound was
     /// asked for within [`DEBOUNCE`]. Returns whether it played.
-    pub fn play(&mut self, sound: Sound, prefs: &SoundPrefs, now: Instant, out: &mut dyn Output) -> bool {
+    pub fn play(
+        &mut self,
+        sound: Sound,
+        prefs: &SoundPrefs,
+        now: Instant,
+        out: &mut dyn Output,
+    ) -> bool {
         if !prefs.allows(sound) {
             return false;
         }
-        let quiet = self.last.is_some_and(|t| now.saturating_duration_since(t) < DEBOUNCE);
+        let quiet = self
+            .last
+            .is_some_and(|t| now.saturating_duration_since(t) < DEBOUNCE);
         self.last = Some(now);
         if quiet {
             return false;
         }
-        let clip = self.clips.entry(sound).or_insert_with(|| synth(sound).into());
+        let clip = self
+            .clips
+            .entry(sound)
+            .or_insert_with(|| synth(sound).into());
         out.play(RATE, clip);
         true
     }
@@ -194,7 +218,9 @@ pub fn synth(sound: Sound) -> Vec<f32> {
                 lp2 * env(t, 0.03, 0.05) * 3.0
             }
             // Two lower tones, the second a fifth below the first.
-            Sound::DeleteFolder => tone(t, 392.0) * env(t, 0.006, 0.035) + tone(t, 261.6) * env(t - 0.1, 0.006, 0.05),
+            Sound::DeleteFolder => {
+                tone(t, 392.0) * env(t, 0.006, 0.035) + tone(t, 261.6) * env(t - 0.1, 0.006, 0.05)
+            }
             // A shutter: two short bright noise clicks.
             Sound::Capture => {
                 let x = noise.next();
@@ -203,14 +229,18 @@ pub fn synth(sound: Sound) -> Vec<f32> {
                 bright * (env(t, 0.002, 0.008) + 0.8 * env(t - 0.07, 0.002, 0.012))
             }
             // Two equal short blips.
-            Sound::Duplicate => tone(t, 660.0) * (env(t, 0.005, 0.025) + env(t - 0.11, 0.005, 0.03)),
+            Sound::Duplicate => {
+                tone(t, 660.0) * (env(t, 0.005, 0.025) + env(t - 0.11, 0.005, 0.03))
+            }
             // A low, slightly rough tone.
             Sound::ImportFailed => {
                 let w = std::f32::consts::TAU * 196.0 * t;
                 (w.sin() + 0.4 * (3.0 * w).sin() + 0.2 * (5.0 * w).sin()) * env(t, 0.01, 0.08)
             }
             // A rising pair of notes.
-            Sound::Notice => tone(t, 523.3) * env(t, 0.006, 0.05) + tone(t, 784.0) * env(t - 0.09, 0.006, 0.07),
+            Sound::Notice => {
+                tone(t, 523.3) * env(t, 0.006, 0.05) + tone(t, 784.0) * env(t - 0.09, 0.006, 0.07)
+            }
         };
         out.push(s);
     }
@@ -251,17 +281,32 @@ mod tests {
 
     #[test]
     fn prefs_round_trip() {
-        let p = SoundPrefs { enabled: true, delete_item: false, delete_folder: true, capture: false, extension: false };
+        let p = SoundPrefs {
+            enabled: true,
+            delete_item: false,
+            delete_folder: true,
+            capture: false,
+            extension: false,
+        };
         let back: SoundPrefs = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back, p);
         // Missing fields fall back to on.
         let partial: SoundPrefs = serde_json::from_str(r#"{"capture":false}"#).unwrap();
-        assert_eq!(partial, SoundPrefs { capture: false, ..Default::default() });
+        assert_eq!(
+            partial,
+            SoundPrefs {
+                capture: false,
+                ..Default::default()
+            }
+        );
     }
 
     #[test]
     fn master_off_blocks_every_sound() {
-        let p = SoundPrefs { enabled: false, ..Default::default() };
+        let p = SoundPrefs {
+            enabled: false,
+            ..Default::default()
+        };
         let (mut st, mut rec) = (SoundState::default(), Recorder::default());
         let t0 = Instant::now();
         for (i, s) in Sound::ALL.iter().enumerate() {
@@ -273,10 +318,21 @@ mod tests {
 
     #[test]
     fn event_switches() {
-        let p = SoundPrefs { delete_item: false, delete_folder: false, capture: false, ..Default::default() };
-        assert!(!p.allows(Sound::DeleteItem) && !p.allows(Sound::DeleteFolder) && !p.allows(Sound::Capture));
+        let p = SoundPrefs {
+            delete_item: false,
+            delete_folder: false,
+            capture: false,
+            ..Default::default()
+        };
+        assert!(
+            !p.allows(Sound::DeleteItem)
+                && !p.allows(Sound::DeleteFolder)
+                && !p.allows(Sound::Capture)
+        );
         // The import sounds follow only the master switch, as in Eagle.
-        assert!(p.allows(Sound::Duplicate) && p.allows(Sound::ImportFailed) && p.allows(Sound::Notice));
+        assert!(
+            p.allows(Sound::Duplicate) && p.allows(Sound::ImportFailed) && p.allows(Sound::Notice)
+        );
     }
 
     #[test]
@@ -287,15 +343,44 @@ mod tests {
         assert!(st.play(Sound::DeleteItem, &p, t0, &mut rec));
         // A burst of calls 100 ms apart keeps restarting the wait.
         for i in 1..=10 {
-            assert!(!st.play(Sound::DeleteFolder, &p, t0 + Duration::from_millis(100 * i), &mut rec));
+            assert!(!st.play(
+                Sound::DeleteFolder,
+                &p,
+                t0 + Duration::from_millis(100 * i),
+                &mut rec
+            ));
         }
         // 500 ms after the last call it plays again.
-        assert!(st.play(Sound::Capture, &p, t0 + Duration::from_millis(1500), &mut rec));
-        assert_eq!(rec.0, vec![(RATE, Sound::DeleteItem.sample_count()), (RATE, Sound::Capture.sample_count())]);
+        assert!(st.play(
+            Sound::Capture,
+            &p,
+            t0 + Duration::from_millis(1500),
+            &mut rec
+        ));
+        assert_eq!(
+            rec.0,
+            vec![
+                (RATE, Sound::DeleteItem.sample_count()),
+                (RATE, Sound::Capture.sample_count())
+            ]
+        );
         // A call refused by the switches doesn't count towards the wait.
-        let off = SoundPrefs { capture: false, ..Default::default() };
-        assert!(!st.play(Sound::Capture, &off, t0 + Duration::from_millis(2100), &mut rec));
-        assert!(st.play(Sound::DeleteItem, &p, t0 + Duration::from_millis(2200), &mut rec));
+        let off = SoundPrefs {
+            capture: false,
+            ..Default::default()
+        };
+        assert!(!st.play(
+            Sound::Capture,
+            &off,
+            t0 + Duration::from_millis(2100),
+            &mut rec
+        ));
+        assert!(st.play(
+            Sound::DeleteItem,
+            &p,
+            t0 + Duration::from_millis(2200),
+            &mut rec
+        ));
     }
 
     #[test]
@@ -303,7 +388,10 @@ mod tests {
         for s in Sound::ALL {
             let pcm = synth(s);
             assert_eq!(pcm.len(), s.sample_count(), "{s:?}");
-            assert!(pcm.iter().all(|x| x.is_finite() && x.abs() <= 0.35 + 1e-6), "{s:?}");
+            assert!(
+                pcm.iter().all(|x| x.is_finite() && x.abs() <= 0.35 + 1e-6),
+                "{s:?}"
+            );
             let rms = (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len() as f32).sqrt();
             assert!(rms > 0.01, "{s:?} is silent ({rms})");
             assert_eq!(*pcm.last().unwrap(), 0.0, "{s:?} ends at silence");

@@ -15,7 +15,9 @@ impl FfmpegSource {
         if !falcon_ffmpeg::available() {
             return Err(AudioError::UnsupportedCodec);
         }
-        falcon_ffmpeg::AudioFile::open(path).map(FfmpegSource).map_err(|_| AudioError::UnsupportedCodec)
+        falcon_ffmpeg::AudioFile::open(path)
+            .map(FfmpegSource)
+            .map_err(|_| AudioError::UnsupportedCodec)
     }
 }
 
@@ -34,7 +36,11 @@ impl AudioSource for FfmpegSource {
 
     fn next_block(&mut self) -> Option<Block<'_>> {
         let samples = self.0.next_block()?;
-        Some(Block { samples, channels: falcon_ffmpeg::AudioFile::CHANNELS, rate: falcon_ffmpeg::AudioFile::RATE })
+        Some(Block {
+            samples,
+            channels: falcon_ffmpeg::AudioFile::CHANNELS,
+            rate: falcon_ffmpeg::AudioFile::RATE,
+        })
     }
 
     fn seek(&mut self, secs: f64) -> Result<f64, AudioError> {

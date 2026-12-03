@@ -17,33 +17,66 @@ pub(crate) struct Tip {
 pub(crate) const TIPS: &[Tip] = &[
     Tip {
         title: tr_key("Add files"),
-        body: tr_key("Drag files or folders from Finder onto the window to import them. Pasting copied files or images imports them too."),
+        body: tr_key(
+            "Drag files or folders from Finder onto the window to import them. Pasting copied files or images imports them too.",
+        ),
         with_key: None,
     },
     Tip {
         title: tr_key("Look at an item"),
-        body: tr_key("Select an item and open the viewer to see it at full size. Open it again to go back to the grid."),
-        with_key: Some((Command::Viewer, tr_key("Select an item and press {key} to see it at full size. Press it again to go back to the grid."))),
+        body: tr_key(
+            "Select an item and open the viewer to see it at full size. Open it again to go back to the grid.",
+        ),
+        with_key: Some((
+            Command::Viewer,
+            tr_key(
+                "Select an item and press {key} to see it at full size. Press it again to go back to the grid.",
+            ),
+        )),
     },
     Tip {
         title: tr_key("Search"),
-        body: tr_key("Type in the search field at the top to find items by name, tag, note and more."),
-        with_key: Some((Command::Find, tr_key("Press {key} to focus the search field, then type to find items by name, tag, note and more."))),
+        body: tr_key(
+            "Type in the search field at the top to find items by name, tag, note and more.",
+        ),
+        with_key: Some((
+            Command::Find,
+            tr_key(
+                "Press {key} to focus the search field, then type to find items by name, tag, note and more.",
+            ),
+        )),
     },
     Tip {
         title: tr_key("Filters"),
-        body: tr_key("The filter bar narrows the list by colour, tags, folders, shape, rating, type and more. Several filters can be on at once."),
-        with_key: Some((Command::ToggleFilter, tr_key("Press {key} to show or hide the filter bar. It narrows the list by colour, tags, folders, shape, rating, type and more, and several filters can be on at once."))),
+        body: tr_key(
+            "The filter bar narrows the list by colour, tags, folders, shape, rating, type and more. Several filters can be on at once.",
+        ),
+        with_key: Some((
+            Command::ToggleFilter,
+            tr_key(
+                "Press {key} to show or hide the filter bar. It narrows the list by colour, tags, folders, shape, rating, type and more, and several filters can be on at once.",
+            ),
+        )),
     },
     Tip {
         title: tr_key("Tags and smart folders"),
-        body: tr_key("Tag selected items from the tag picker. A smart folder, made with File ▸ New Smart Folder, lists the items that match its rules."),
-        with_key: Some((Command::TagPanel, tr_key("Press {key} to tag the selected items from the tag picker. A smart folder, made with File ▸ New Smart Folder, lists the items that match its rules."))),
+        body: tr_key(
+            "Tag selected items from the tag picker. A smart folder, made with File ▸ New Smart Folder, lists the items that match its rules.",
+        ),
+        with_key: Some((
+            Command::TagPanel,
+            tr_key(
+                "Press {key} to tag the selected items from the tag picker. A smart folder, made with File ▸ New Smart Folder, lists the items that match its rules.",
+            ),
+        )),
     },
     Tip {
         title: tr_key("Jump to a folder"),
         body: tr_key("Jump to any folder, tag or smart folder by typing part of its name."),
-        with_key: Some((Command::QuickSwitch, tr_key("Press {key} and type part of a name to jump to a folder, tag or smart folder."))),
+        with_key: Some((
+            Command::QuickSwitch,
+            tr_key("Press {key} and type part of a name to jump to a folder, tag or smart folder."),
+        )),
     },
 ];
 
@@ -80,7 +113,12 @@ impl TipsState {
 
 /// Whether the tips should open by themselves: never seen, the welcome flow
 /// finished, a library open, and no dialog up.
-pub(crate) fn should_show_on_launch(tips_seen: bool, welcomed: bool, library_open: bool, a_modal_is_open: bool) -> bool {
+pub(crate) fn should_show_on_launch(
+    tips_seen: bool,
+    welcomed: bool,
+    library_open: bool,
+    a_modal_is_open: bool,
+) -> bool {
     !tips_seen && welcomed && library_open && !a_modal_is_open
 }
 
@@ -100,7 +138,11 @@ mod tests {
             (true, false, false, true, false),
         ];
         for (seen, welcomed, lib, modal, want) in table {
-            assert_eq!(should_show_on_launch(seen, welcomed, lib, modal), want, "{seen} {welcomed} {lib} {modal}");
+            assert_eq!(
+                should_show_on_launch(seen, welcomed, lib, modal),
+                want,
+                "{seen} {welcomed} {lib} {modal}"
+            );
         }
     }
 
@@ -122,7 +164,10 @@ mod tests {
 
     #[test]
     fn show_restarts_at_the_first_tip() {
-        let mut s = TipsState { open: false, index: 4 };
+        let mut s = TipsState {
+            open: false,
+            index: 4,
+        };
         s.show();
         assert!(s.open);
         assert_eq!(s.index, 0);

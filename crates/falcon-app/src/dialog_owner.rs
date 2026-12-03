@@ -26,7 +26,8 @@ pub fn message_dialog() -> rfd::MessageDialog {
 #[cfg(windows)]
 mod platform {
     use raw_window_handle::{
-        DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
+        DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
+        Win32WindowHandle, WindowHandle,
     };
     use std::cell::Cell;
     use std::num::NonZeroIsize;

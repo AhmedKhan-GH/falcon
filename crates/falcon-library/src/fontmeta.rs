@@ -131,11 +131,27 @@ const MAC_ROMAN_HIGH: &str = "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóò
 
 fn mac_roman(bytes: &[u8]) -> String {
     let high: Vec<char> = MAC_ROMAN_HIGH.chars().collect();
-    bytes.iter().map(|&b| if b < 0x80 { b as char } else { high.get(usize::from(b - 0x80)).copied().unwrap_or('\u{fffd}') }).collect()
+    bytes
+        .iter()
+        .map(|&b| {
+            if b < 0x80 {
+                b as char
+            } else {
+                high.get(usize::from(b - 0x80))
+                    .copied()
+                    .unwrap_or('\u{fffd}')
+            }
+        })
+        .collect()
 }
 
 fn utf16_be(bytes: &[u8]) -> String {
-    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c)).collect();
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_be_bytes(*c))
+        .collect();
     String::from_utf16_lossy(&units)
 }
 
@@ -156,7 +172,8 @@ fn be16(data: &[u8], o: usize) -> Option<u16> {
 }
 
 fn be32(data: &[u8], o: usize) -> Option<u32> {
-    data.get(o..o + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    data.get(o..o + 4)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// One table for [`build_sfnt`]: tag, checksum, bytes.
@@ -169,9 +186,18 @@ fn woff1_tables(data: &[u8]) -> Option<(u32, Vec<Table>)> {
     for i in 0..usize::from(num) {
         let e = 44 + i * 20;
         let tag = be32(data, e)?;
-        let (off, comp, orig, sum) = (be32(data, e + 4)? as usize, be32(data, e + 8)? as usize, be32(data, e + 12)? as usize, be32(data, e + 16)?);
+        let (off, comp, orig, sum) = (
+            be32(data, e + 4)? as usize,
+            be32(data, e + 8)? as usize,
+            be32(data, e + 12)? as usize,
+            be32(data, e + 16)?,
+        );
         let raw = data.get(off..off.checked_add(comp)?)?;
-        let bytes = if comp < orig { miniz_oxide::inflate::decompress_to_vec_zlib(raw).ok()? } else { raw.to_vec() };
+        let bytes = if comp < orig {
+            miniz_oxide::inflate::decompress_to_vec_zlib(raw).ok()?
+        } else {
+            raw.to_vec()
+        };
         if bytes.len() != orig {
             return None;
         }
@@ -183,10 +209,12 @@ fn woff1_tables(data: &[u8]) -> Option<(u32, Vec<Table>)> {
 /// Tags a WOFF 2 directory entry can name by index (from the WOFF 2
 /// specification).
 const WOFF2_TAGS: [&[u8; 4]; 63] = [
-    b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name", b"OS/2", b"post", b"cvt ", b"fpgm", b"glyf", b"loca", b"prep", b"CFF ", b"VORG",
-    b"EBDT", b"EBLC", b"gasp", b"hdmx", b"kern", b"LTSH", b"PCLT", b"VDMX", b"vhea", b"vmtx", b"BASE", b"GDEF", b"GPOS", b"GSUB", b"EBSC",
-    b"JSTF", b"MATH", b"CBDT", b"CBLC", b"COLR", b"CPAL", b"SVG ", b"sbix", b"acnt", b"avar", b"bdat", b"bloc", b"bsln", b"cvar", b"fdsc",
-    b"feat", b"fmtx", b"fvar", b"gvar", b"hsty", b"just", b"lcar", b"mort", b"morx", b"opbd", b"prop", b"trak", b"Zapf", b"Silf", b"Glat",
+    b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name", b"OS/2", b"post", b"cvt ", b"fpgm",
+    b"glyf", b"loca", b"prep", b"CFF ", b"VORG", b"EBDT", b"EBLC", b"gasp", b"hdmx", b"kern",
+    b"LTSH", b"PCLT", b"VDMX", b"vhea", b"vmtx", b"BASE", b"GDEF", b"GPOS", b"GSUB", b"EBSC",
+    b"JSTF", b"MATH", b"CBDT", b"CBLC", b"COLR", b"CPAL", b"SVG ", b"sbix", b"acnt", b"avar",
+    b"bdat", b"bloc", b"bsln", b"cvar", b"fdsc", b"feat", b"fmtx", b"fvar", b"gvar", b"hsty",
+    b"just", b"lcar", b"mort", b"morx", b"opbd", b"prop", b"trak", b"Zapf", b"Silf", b"Glat",
     b"Gloc", b"Feat", b"Sill",
 ];
 
@@ -240,14 +268,27 @@ fn woff2_tables(data: &[u8]) -> Option<(u32, Vec<Table>)> {
         let glyf_or_loca = &tag.to_be_bytes() == b"glyf" || &tag.to_be_bytes() == b"loca";
         // Version 0 is the transform for glyf and loca, the null transform
         // for every other table; glyf and loca use 3 for "none".
-        let transformed = if glyf_or_loca { version != 3 } else { version != 0 };
-        let stored = if transformed { base128(data, &mut at)? } else { orig };
+        let transformed = if glyf_or_loca {
+            version != 3
+        } else {
+            version != 0
+        };
+        let stored = if transformed {
+            base128(data, &mut at)?
+        } else {
+            orig
+        };
         entries.push((tag, stored as usize, !transformed));
     }
-    let total: usize = entries.iter().try_fold(0usize, |acc, e| acc.checked_add(e.1))?;
+    let total: usize = entries
+        .iter()
+        .try_fold(0usize, |acc, e| acc.checked_add(e.1))?;
     let stream = data.get(at..at.checked_add(compressed_len)?)?;
     let mut raw = Vec::with_capacity(total.min(64 << 20));
-    brotli_decompressor::Decompressor::new(stream, 4096).take(total as u64).read_to_end(&mut raw).ok()?;
+    brotli_decompressor::Decompressor::new(stream, 4096)
+        .take(total as u64)
+        .read_to_end(&mut raw)
+        .ok()?;
     if raw.len() != total {
         return None;
     }
@@ -316,8 +357,12 @@ pub fn names(face: &Face) -> Map<String, Value> {
     let mut out = Map::new();
     for n in face.names() {
         let (lang, text) = match n.platform_id {
-            PlatformId::Windows if matches!(n.encoding_id, 1 | 10) => (windows_language(n.language_id), utf16_be(n.name)),
-            PlatformId::Macintosh if n.encoding_id == 0 => (mac_language(n.language_id), mac_roman(n.name)),
+            PlatformId::Windows if matches!(n.encoding_id, 1 | 10) => {
+                (windows_language(n.language_id), utf16_be(n.name))
+            }
+            PlatformId::Macintosh if n.encoding_id == 0 => {
+                (mac_language(n.language_id), mac_roman(n.name))
+            }
             PlatformId::Unicode if n.language_id == 0xFFFF => (Some("und"), utf16_be(n.name)),
             _ => continue,
         };
@@ -325,7 +370,9 @@ pub fn names(face: &Face) -> Map<String, Value> {
         if text.is_empty() {
             continue;
         }
-        let key = NAME_KEYS.get(usize::from(n.name_id)).map_or_else(|| n.name_id.to_string(), |k| k.to_string());
+        let key = NAME_KEYS
+            .get(usize::from(n.name_id))
+            .map_or_else(|| n.name_id.to_string(), |k| k.to_string());
         let entry = out.entry(key).or_insert_with(|| Value::Object(Map::new()));
         if let Value::Object(m) = entry {
             m.insert(lang.to_string(), Value::String(text));
@@ -345,15 +392,27 @@ fn en_value<'a>(m: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
 /// Eagle's weight label, guessed from the PostScript name, then from the
 /// subfamily, with " Italic" added when the PostScript name says so.
 pub fn weight(metas: &Map<String, Value>) -> String {
-    let ps = first_value(metas, "postScriptName").unwrap_or("").to_lowercase();
+    let ps = first_value(metas, "postScriptName")
+        .unwrap_or("")
+        .to_lowercase();
     if ps.is_empty() {
         return "Regular".into();
     }
-    let mut w = WEIGHT_WORDS.iter().find(|(word, _)| ps.contains(word)).map(|(_, w)| w.to_string());
+    let mut w = WEIGHT_WORDS
+        .iter()
+        .find(|(word, _)| ps.contains(word))
+        .map(|(_, w)| w.to_string());
     if w.is_none() {
-        w = Some(en_value(metas, "preferredSubfamily").or_else(|| en_value(metas, "fontSubfamily")).unwrap_or("Regular").to_string());
+        w = Some(
+            en_value(metas, "preferredSubfamily")
+                .or_else(|| en_value(metas, "fontSubfamily"))
+                .unwrap_or("Regular")
+                .to_string(),
+        );
     }
-    let mut w = w.filter(|w| WEIGHT_WORDS.iter().any(|(_, x)| x == w)).unwrap_or_else(|| "Regular".into());
+    let mut w = w
+        .filter(|w| WEIGHT_WORDS.iter().any(|(_, x)| x == w))
+        .unwrap_or_else(|| "Regular".into());
     if !w.to_lowercase().contains("italic") && ps.contains("italic") {
         w.push_str(" Italic");
     }
@@ -382,18 +441,32 @@ pub struct FontInfo {
 
 impl FontInfo {
     pub fn from_metas(metas: &Map<String, Value>) -> FontInfo {
-        let name = |k: &str| en_value(metas, k).or_else(|| first_value(metas, k)).unwrap_or("").trim().to_string();
+        let name = |k: &str| {
+            en_value(metas, k)
+                .or_else(|| first_value(metas, k))
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        };
         let copyright = name("copyright");
         FontInfo {
             postscript: name("postScriptName"),
             full_name: name("fullName"),
             family: name("fontFamily"),
-            style: metas.get("weight").and_then(Value::as_str).unwrap_or("").to_string(),
+            style: metas
+                .get("weight")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             version: name("version"),
             designer: name("designer"),
             manufacturer: name("manufacturer"),
             description: name("description"),
-            copyright: if copyright.is_empty() { name("license") } else { copyright },
+            copyright: if copyright.is_empty() {
+                name("license")
+            } else {
+                copyright
+            },
             trademark: name("trademark"),
             glyphs: metas.get("numGlyphs").and_then(Value::as_u64),
         }
@@ -402,8 +475,13 @@ impl FontInfo {
 
 /// The sample languages Eagle's "change language" offers, as stored in
 /// `fontMetas.preferLng`, with their names.
-pub const SAMPLE_LANGUAGES: [(&str, &str); 5] =
-    [("en", "English"), ("jp", "日本語"), ("kr", "한국어"), ("zh_CN", "简体中文"), ("zh_TW", "繁體中文")];
+pub const SAMPLE_LANGUAGES: [(&str, &str); 5] = [
+    ("en", "English"),
+    ("jp", "日本語"),
+    ("kr", "한국어"),
+    ("zh_CN", "简体中文"),
+    ("zh_TW", "繁體中文"),
+];
 
 /// Builds `fontMetas` for a font file's bytes, or `None` if it can't be
 /// parsed. `fallback_id` names a font whose table has no names at all.
@@ -416,11 +494,16 @@ pub fn font_metas(data: &[u8], fallback_id: &str) -> Option<Map<String, Value>> 
         metas.insert("fullName".into(), json!({ "en": fallback_id }));
     }
     if !metas.contains_key("postScriptName") {
-        let id = en_value(&metas, "uniqueID").unwrap_or(fallback_id).to_string();
+        let id = en_value(&metas, "uniqueID")
+            .unwrap_or(fallback_id)
+            .to_string();
         metas.insert("postScriptName".into(), json!({ "en": id }));
     }
     metas.insert("numGlyphs".into(), json!(face.number_of_glyphs()));
-    let has = |s: &str| s.chars().all(|c| face.glyph_index(c).is_some_and(|g| g.0 > 0));
+    let has = |s: &str| {
+        s.chars()
+            .all(|c| face.glyph_index(c).is_some_and(|g| g.0 > 0))
+    };
     let mut support = Map::new();
     if has("龙岁") {
         support.insert("zh_CN".into(), json!(true));
@@ -456,7 +539,10 @@ mod tests {
     #[test]
     fn weights() {
         assert_eq!(weight(&metas("Inter-Thin", None)), "Thin");
-        assert_eq!(weight(&metas("Inter-SemiBoldItalic", None)), "SemiBold Italic");
+        assert_eq!(
+            weight(&metas("Inter-SemiBoldItalic", None)),
+            "SemiBold Italic"
+        );
         // "bold" is tested before "extrabold", as in Eagle.
         assert_eq!(weight(&metas("Inter-ExtraBold", None)), "Bold");
         assert_eq!(weight(&metas("Foo", Some("Medium"))), "Medium");
@@ -478,13 +564,20 @@ mod tests {
         });
         let info = FontInfo::from_metas(m.as_object().unwrap());
         assert_eq!(info.family, "Ziti");
-        assert_eq!(info.full_name, "フル", "the first language when there is no English");
+        assert_eq!(
+            info.full_name, "フル",
+            "the first language when there is no English"
+        );
         assert_eq!(info.postscript, "Ziti-Bold", "trimmed");
         assert_eq!(info.copyright, "(c) Someone");
         assert_eq!((info.style.as_str(), info.glyphs), ("Bold", Some(1234)));
         assert_eq!(info.designer, "");
-        let no_copyright = FontInfo::from_metas(json!({"license": {"en": "OFL"}}).as_object().unwrap());
-        assert_eq!(no_copyright.copyright, "OFL", "the licence stands in for a missing copyright");
+        let no_copyright =
+            FontInfo::from_metas(json!({"license": {"en": "OFL"}}).as_object().unwrap());
+        assert_eq!(
+            no_copyright.copyright, "OFL",
+            "the licence stands in for a missing copyright"
+        );
         assert_eq!(FontInfo::from_metas(&Map::new()), FontInfo::default());
     }
 
@@ -496,9 +589,12 @@ mod tests {
 
     #[test]
     fn system_font() {
-        let path = ["/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc"]
-            .into_iter()
-            .find(|p| std::path::Path::new(p).is_file());
+        let path = [
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+        ]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).is_file());
         let Some(path) = path else { return };
         let data = std::fs::read(path).unwrap();
         let m = font_metas(&data, "X").unwrap();
@@ -511,7 +607,9 @@ mod tests {
 
     #[test]
     fn woff_round_trip() {
-        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else { return };
+        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else {
+            return;
+        };
         // Wrap the font's tables in a WOFF container, compressing each.
         let face = ttf_parser::RawFace::parse(&data, 0).unwrap();
         let records: Vec<_> = face.table_records.into_iter().collect();
@@ -521,7 +619,11 @@ mod tests {
         for r in &records {
             let raw = &data[r.offset as usize..(r.offset + r.length) as usize];
             let comp = miniz_oxide::deflate::compress_to_vec_zlib(raw, 6);
-            let body = if comp.len() < raw.len() { comp } else { raw.to_vec() };
+            let body = if comp.len() < raw.len() {
+                comp
+            } else {
+                raw.to_vec()
+            };
             dir.extend_from_slice(&r.tag.as_u32().to_be_bytes());
             dir.extend_from_slice(&(offset as u32).to_be_bytes());
             dir.extend_from_slice(&(body.len() as u32).to_be_bytes());
@@ -556,7 +658,11 @@ mod tests {
         for chunk in data.chunks(65536) {
             let len = (chunk.len() - 1) as u32;
             // Bits, least significant first.
-            let (bits, n) = if first { ((len << 4) | (1 << 20), 21) } else { ((len << 3) | (1 << 19), 20) };
+            let (bits, n) = if first {
+                ((len << 4) | (1 << 20), 21)
+            } else {
+                ((len << 3) | (1 << 19), 20)
+            };
             first = false;
             for i in 0..(n as usize).div_ceil(8) {
                 out.push((bits >> (8 * i)) as u8);
@@ -589,16 +695,26 @@ mod tests {
         for r in face.table_records {
             let raw = &data[r.offset as usize..(r.offset + r.length) as usize];
             let tag = r.tag.to_bytes();
-            let index = [b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name"].iter().position(|t| **t == tag);
+            let index = [b"cmap", b"head", b"hhea", b"hmtx", b"maxp", b"name"]
+                .iter()
+                .position(|t| **t == tag);
             let glyf_or_loca = &tag == b"glyf" || &tag == b"loca";
-            let version: u8 = if glyf_or_loca && !transform_glyf { 3 } else { 0 };
+            let version: u8 = if glyf_or_loca && !transform_glyf {
+                3
+            } else {
+                0
+            };
             dir.push((version << 6) | index.map_or(63, |i| i as u8));
             if index.is_none() {
                 dir.extend_from_slice(&tag);
             }
             dir.extend(base128_bytes(r.length));
             if glyf_or_loca && transform_glyf {
-                let junk = if &tag == b"glyf" { vec![7u8; 100] } else { Vec::new() };
+                let junk = if &tag == b"glyf" {
+                    vec![7u8; 100]
+                } else {
+                    Vec::new()
+                };
                 dir.extend(base128_bytes(junk.len() as u32));
                 stream.extend(junk);
             } else {
@@ -633,11 +749,17 @@ mod tests {
 
     #[test]
     fn woff2_names_match_the_plain_font() {
-        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else { return };
+        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else {
+            return;
+        };
         let plain = font_metas(&data, "X").unwrap();
         for transform in [false, true] {
             let packed = woff2(&data, transform);
-            assert_eq!(font_metas(&packed, "X").as_ref(), Some(&plain), "transformed glyf: {transform}");
+            assert_eq!(
+                font_metas(&packed, "X").as_ref(),
+                Some(&plain),
+                "transformed glyf: {transform}"
+            );
         }
         // A broken stream is refused rather than misread.
         let mut bad = woff2(&data, false);
@@ -648,17 +770,29 @@ mod tests {
 
     #[test]
     fn woff2_imports_with_font_metas() {
-        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else { return };
+        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else {
+            return;
+        };
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = crate::Library::create(tmp.path().join("F.library")).unwrap();
         let src = tmp.path().join("Arial.woff2");
         std::fs::write(&src, woff2(&data, false)).unwrap();
-        let id = lib.import_file(&src, &crate::import::ImportOptions::default()).unwrap();
+        let id = lib
+            .import_file(&src, &crate::import::ImportOptions::default())
+            .unwrap();
         let item = lib.item(&id).unwrap();
-        let metas = item.extra.get("fontMetas").and_then(Value::as_object).unwrap();
+        let metas = item
+            .extra
+            .get("fontMetas")
+            .and_then(Value::as_object)
+            .unwrap();
         assert_eq!(first_value(metas, "fontFamily"), Some("Arial"));
         assert!(item.tags.iter().any(|t| t == "Regular"), "{:?}", item.tags);
-        assert_eq!((item.width, item.height), (600, 600), "the specimen was drawn");
+        assert_eq!(
+            (item.width, item.height),
+            (600, 600),
+            "the specimen was drawn"
+        );
         // Packed glyphs: names still read, but there is nothing to draw.
         let packed = woff2(&data, true);
         let m = font_metas(&packed, "X").unwrap();

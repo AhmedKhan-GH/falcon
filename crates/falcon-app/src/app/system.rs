@@ -58,9 +58,14 @@ impl App {
         {
             let label = crate::shortcuts::spec(*cmd).label;
             let chord = crate::shortcuts::display(ctx, chord);
-            self.flash_error(trf("{chord} can't be used for “{command}”: another app has it", &[("chord", &chord), ("command", &tr(label))]));
+            self.flash_error(trf(
+                "{chord} can't be used for “{command}”: another app has it",
+                &[("chord", &chord), ("command", &tr(label))],
+            ));
         }
-        self.system.tray.sync(ctx, self.prefs.menu_icon, &self.shortcuts, captures_on);
+        self.system
+            .tray
+            .sync(ctx, self.prefs.menu_icon, &self.shortcuts, captures_on);
         for cmd in crate::hotkeys::take_pressed() {
             self.outside_command(ctx, cmd);
         }
@@ -119,7 +124,13 @@ impl App {
             return;
         };
         let ctx = self.ctx.clone();
-        self.system.captures.start(mode, self.prefs.capture_options(), capture::pointer_screen(), dir, move || ctx.request_repaint());
+        self.system.captures.start(
+            mode,
+            self.prefs.capture_options(),
+            capture::pointer_screen(),
+            dir,
+            move || ctx.request_repaint(),
+        );
     }
 
     /// Brings in the screenshots taken since the last frame: into the
@@ -142,12 +153,19 @@ impl App {
             let tags = capture::tags(self.prefs.screenshot_tag);
             if self.prefs.asks_capture(shot.mode) {
                 crate::dock::bring_to_front();
-                self.collect.ask(crate::collect::Pending { path: shot.path, name: shot.name, tags });
+                self.collect.ask(crate::collect::Pending {
+                    path: shot.path,
+                    name: shot.name,
+                    tags,
+                });
                 continue;
             }
             // Falcon's own pop-up, which needs no focus, else the system
             // notification: a hidden app can't put up a window.
-            match crate::capture_notice::route(self.prefs.tells_capture(shot.mode), crate::dock::is_hidden()) {
+            match crate::capture_notice::route(
+                self.prefs.tells_capture(shot.mode),
+                crate::dock::is_hidden(),
+            ) {
                 Route::Window => {
                     // Before the import, which deletes the file.
                     let thumb = crate::capture_notice::load_thumb(&self.ctx, &shot.path);
@@ -168,7 +186,10 @@ impl App {
             self.system.capture_imports += 1;
             // The import deletes the file once it has copied it in (it is
             // in falcon's temp folder).
-            self.spawn_import(vec![Job { path: shot.path, opts }]);
+            self.spawn_import(vec![Job {
+                path: shot.path,
+                opts,
+            }]);
         }
     }
 
@@ -176,8 +197,15 @@ impl App {
     /// Eagle's does: All, with the newest item of that name selected and
     /// scrolled to.
     fn reveal_capture(&mut self, name: &str) {
-        let Some(shared) = self.ws.lib.clone() else { return };
-        let id = super::lock(&shared).items().iter().filter(|i| !i.is_deleted && i.name == name).max_by_key(|i| i.btime).map(|i| i.id.clone());
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
+        let id = super::lock(&shared)
+            .items()
+            .iter()
+            .filter(|i| !i.is_deleted && i.name == name)
+            .max_by_key(|i| i.btime)
+            .map(|i| i.id.clone());
         let Some(id) = id else { return };
         crate::dock::bring_to_front();
         self.ws.viewer = None;

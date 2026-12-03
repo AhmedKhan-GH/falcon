@@ -10,9 +10,9 @@ use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::error::{Error, Result};
+use crate::ids;
 use crate::import::sanitize_name;
 use crate::library::{Library, write_json};
-use crate::ids;
 use crate::model::{Comment, Folder, FolderOrder, ICON_COLORS, Item, SavedFilter, TagGroup};
 
 /// How many recent tags Eagle keeps in `historyTags`.
@@ -46,7 +46,10 @@ impl Library {
     /// by time, a new one after any at the same time; region notes are
     /// appended. The item is saved like any other edit.
     pub fn add_comment(&mut self, item_id: &str, mut comment: Comment) -> Result<String> {
-        let mut item = self.item(item_id).cloned().ok_or_else(|| self.invalid(format!("no item {item_id}")))?;
+        let mut item = self
+            .item(item_id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {item_id}")))?;
         if comment.id.is_empty() {
             comment.id = ids::new_id();
         }
@@ -55,7 +58,15 @@ impl Library {
         let mut list = item.comments();
         match comment.duration.as_ref().and_then(|d| d.as_f64()) {
             Some(t) => {
-                let at = list.iter().position(|c| c.duration.as_ref().and_then(|d| d.as_f64()).is_some_and(|d| d > t)).unwrap_or(list.len());
+                let at = list
+                    .iter()
+                    .position(|c| {
+                        c.duration
+                            .as_ref()
+                            .and_then(|d| d.as_f64())
+                            .is_some_and(|d| d > t)
+                    })
+                    .unwrap_or(list.len());
                 list.insert(at, comment);
             }
             None => list.push(comment),
@@ -69,9 +80,15 @@ impl Library {
     /// time). Eagle leaves the comment's `lastModified` alone on edits, so
     /// whatever `comment` carries is written.
     pub fn update_comment(&mut self, item_id: &str, comment: Comment) -> Result<()> {
-        let mut item = self.item(item_id).cloned().ok_or_else(|| self.invalid(format!("no item {item_id}")))?;
+        let mut item = self
+            .item(item_id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {item_id}")))?;
         let mut list = item.comments();
-        let slot = list.iter_mut().find(|c| c.id == comment.id).ok_or_else(|| self.invalid(format!("no comment {}", comment.id)))?;
+        let slot = list
+            .iter_mut()
+            .find(|c| c.id == comment.id)
+            .ok_or_else(|| self.invalid(format!("no comment {}", comment.id)))?;
         *slot = comment;
         item.set_comments(&list);
         self.update_item(item)
@@ -79,7 +96,10 @@ impl Library {
 
     /// Removes a comment from an item. Eagle keeps an empty `comments: []`.
     pub fn delete_comment(&mut self, item_id: &str, comment_id: &str) -> Result<()> {
-        let mut item = self.item(item_id).cloned().ok_or_else(|| self.invalid(format!("no item {item_id}")))?;
+        let mut item = self
+            .item(item_id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {item_id}")))?;
         let mut list = item.comments();
         let before = list.len();
         list.retain(|c| c.id != comment_id);
@@ -94,7 +114,9 @@ impl Library {
     /// them.
     pub fn set_trashed(&mut self, ids: &[String], trashed: bool) -> Result<()> {
         for id in ids {
-            let Some(mut item) = self.item(id).cloned() else { continue };
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
             item.is_deleted = trashed;
             if trashed {
                 item.extra.insert("deletedTime".into(), now_ms().into());
@@ -108,7 +130,9 @@ impl Library {
     /// `.info` folder is removed and the id leaves `mtime.json`.
     pub fn delete_permanently(&mut self, ids: &[String]) -> Result<()> {
         for id in ids {
-            let Some(item) = self.item(id).cloned() else { continue };
+            let Some(item) = self.item(id).cloned() else {
+                continue;
+            };
             let dir = item.info_dir(self.root());
             if dir.is_dir() {
                 fs::remove_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
@@ -121,7 +145,12 @@ impl Library {
     /// Permanently deletes everything in the trash and returns how many
     /// items went.
     pub fn empty_trash(&mut self) -> Result<usize> {
-        let ids: Vec<String> = self.items().iter().filter(|i| i.is_deleted).map(|i| i.id.clone()).collect();
+        let ids: Vec<String> = self
+            .items()
+            .iter()
+            .filter(|i| i.is_deleted)
+            .map(|i| i.id.clone())
+            .collect();
         self.delete_permanently(&ids)?;
         Ok(ids.len())
     }
@@ -135,7 +164,12 @@ impl Library {
         if to.is_empty() || from == to {
             return Ok(0);
         }
-        let affected: Vec<Item> = self.items().iter().filter(|i| i.tags.iter().any(|t| t == from)).cloned().collect();
+        let affected: Vec<Item> = self
+            .items()
+            .iter()
+            .filter(|i| i.tags.iter().any(|t| t == from))
+            .cloned()
+            .collect();
         let n = affected.len();
         for mut item in affected {
             let mut tags = Vec::with_capacity(item.tags.len());
@@ -190,7 +224,12 @@ impl Library {
     /// Removes a tag from every item, the history, starred tags, groups and
     /// folders' auto-tags.
     pub fn delete_tag(&mut self, tag: &str) -> Result<usize> {
-        let affected: Vec<Item> = self.items().iter().filter(|i| i.tags.iter().any(|t| t == tag)).cloned().collect();
+        let affected: Vec<Item> = self
+            .items()
+            .iter()
+            .filter(|i| i.tags.iter().any(|t| t == tag))
+            .cloned()
+            .collect();
         let n = affected.len();
         for mut item in affected {
             item.tags.retain(|t| t != tag);
@@ -203,7 +242,9 @@ impl Library {
         }
         // Eagle takes a deleted tag off folders' auto-tags as well (smart
         // folder rules keep it).
-        walk_folders_mut(&mut self.metadata.folders, &mut |f| f.tags.retain(|t| t != tag));
+        walk_folders_mut(&mut self.metadata.folders, &mut |f| {
+            f.tags.retain(|t| t != tag)
+        });
         self.save_metadata()?;
         self.save_tags()?;
         Ok(n)
@@ -246,12 +287,16 @@ fn rename_in_smart_rules(entry: &mut serde_json::Value, from: &str, to: &str) {
     use serde_json::Value;
     if let Some(conditions) = entry.get_mut("conditions").and_then(Value::as_array_mut) {
         for c in conditions {
-            let Some(rules) = c.get_mut("rules").and_then(Value::as_array_mut) else { continue };
+            let Some(rules) = c.get_mut("rules").and_then(Value::as_array_mut) else {
+                continue;
+            };
             for r in rules {
                 if r.get("property").and_then(Value::as_str) != Some("tags") {
                     continue;
                 }
-                let Some(list) = r.get_mut("value").and_then(Value::as_array_mut) else { continue };
+                let Some(list) = r.get_mut("value").and_then(Value::as_array_mut) else {
+                    continue;
+                };
                 if let Some(i) = list.iter().position(|v| v.as_str() == Some(from)) {
                     list[i] = Value::String(to.to_string());
                     let mut seen: Vec<Value> = Vec::with_capacity(list.len());
@@ -281,7 +326,12 @@ impl Library {
     /// Adds a tag group at the end of the list and returns its id. Tags are
     /// kept in the given order without duplicates; like Eagle's "create
     /// group from tags", they are not taken out of other groups.
-    pub fn create_tag_group(&mut self, name: &str, tags: &[String], color: Option<&str>) -> Result<String> {
+    pub fn create_tag_group(
+        &mut self,
+        name: &str,
+        tags: &[String],
+        color: Option<&str>,
+    ) -> Result<String> {
         self.check_color(color)?;
         let id = ids::new_id();
         let mut list = Vec::new();
@@ -386,7 +436,11 @@ impl Library {
     }
 
     fn tag_group_index(&self, id: &str) -> Result<usize> {
-        self.metadata.tags_groups.iter().position(|g| g.id == id).ok_or_else(|| self.invalid(format!("no tag group {id}")))
+        self.metadata
+            .tags_groups
+            .iter()
+            .position(|g| g.id == id)
+            .ok_or_else(|| self.invalid(format!("no tag group {id}")))
     }
 
     fn tag_group_mut(&mut self, id: &str) -> Result<&mut TagGroup> {
@@ -405,7 +459,11 @@ impl Library {
         if name.is_empty() {
             return Err(self.invalid("empty saved filter name"));
         }
-        self.saved_filters.push(SavedFilter { name: name.to_string(), rule, extra: Default::default() });
+        self.saved_filters.push(SavedFilter {
+            name: name.to_string(),
+            rule,
+            extra: Default::default(),
+        });
         self.save_filters()?;
         Ok(self.saved_filters.len() - 1)
     }
@@ -505,7 +563,9 @@ impl Library {
     /// cached `pinyin` (which Eagle itself strips before writing) would now
     /// be stale, so it goes.
     pub fn rename_folder(&mut self, id: &str, name: &str) -> Result<()> {
-        let Some(f) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+        let Some(f) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         f.name = display_name(name);
         f.pinyin = None;
         self.save_metadata()
@@ -513,8 +573,15 @@ impl Library {
 
     /// Sets a folder's own sort, or clears it with `None` (both `orderBy`
     /// and `sortIncrease` go). Eagle leaves `modificationTime` alone.
-    pub fn set_folder_order(&mut self, id: &str, order: Option<FolderOrder>, increase: bool) -> Result<()> {
-        let Some(f) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+    pub fn set_folder_order(
+        &mut self,
+        id: &str,
+        order: Option<FolderOrder>,
+        increase: bool,
+    ) -> Result<()> {
+        let Some(f) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         f.order_by = order.map(|o| o.as_str().to_string());
         f.sort_increase = order.map(|_| increase);
         self.save_metadata()
@@ -523,9 +590,16 @@ impl Library {
     /// Sets a folder's icon and icon colour; `None` removes the key (the
     /// default icon or colour). Pass the current value to keep one. The
     /// colour must be one of [`ICON_COLORS`].
-    pub fn set_folder_icon(&mut self, id: &str, icon: Option<&str>, color: Option<&str>) -> Result<()> {
+    pub fn set_folder_icon(
+        &mut self,
+        id: &str,
+        icon: Option<&str>,
+        color: Option<&str>,
+    ) -> Result<()> {
         self.check_color(color)?;
-        let Some(f) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+        let Some(f) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         f.icon = icon.map(str::to_string);
         f.icon_color = color.map(str::to_string);
         self.save_metadata()
@@ -533,14 +607,18 @@ impl Library {
 
     /// Sets the item shown as a folder's cover, or removes `coverId`.
     pub fn set_folder_cover(&mut self, id: &str, item: Option<&str>) -> Result<()> {
-        let Some(f) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+        let Some(f) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         f.cover_id = item.map(str::to_string);
         self.save_metadata()
     }
 
     /// Sets a folder's description.
     pub fn set_folder_description(&mut self, id: &str, description: &str) -> Result<()> {
-        let Some(f) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+        let Some(f) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         f.description = description.to_string();
         self.save_metadata()
     }
@@ -552,10 +630,16 @@ impl Library {
     pub fn set_folder_password(&mut self, id: &str, password: Option<(&str, &str)>) -> Result<()> {
         let encoded = match password {
             Some(("", _)) => return Err(self.invalid("empty password")),
-            Some((p, hint)) => Some((encode_password(p).ok_or_else(|| self.invalid("password has characters beyond Latin-1"))?, hint)),
+            Some((p, hint)) => Some((
+                encode_password(p)
+                    .ok_or_else(|| self.invalid("password has characters beyond Latin-1"))?,
+                hint,
+            )),
             None => None,
         };
-        let Some(f) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+        let Some(f) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         let (password, tips) = encoded.unwrap_or_default();
         f.password = password;
         f.password_tips = tips.to_string();
@@ -568,7 +652,9 @@ impl Library {
         self.all_folders()
             .into_iter()
             .find(|f| f.id == id)
-            .is_some_and(|f| f.is_locked() && encode_password(password).is_some_and(|e| e == f.password))
+            .is_some_and(|f| {
+                f.is_locked() && encode_password(password).is_some_and(|e| e == f.password)
+            })
     }
 
     /// Deletes a folder and its subfolders, moving items left in no folder
@@ -597,9 +683,11 @@ impl Library {
                 });
             }
         }
-        self.metadata
-            .quick_access
-            .retain(|q| q.get("id").and_then(|v| v.as_str()).is_none_or(|i| !gone.contains(i)));
+        self.metadata.quick_access.retain(|q| {
+            q.get("id")
+                .and_then(|v| v.as_str())
+                .is_none_or(|i| !gone.contains(i))
+        });
         self.save_metadata()?;
         let affected: Vec<Item> = self
             .items()
@@ -632,15 +720,28 @@ impl Library {
                 fresh(c, now);
             }
         }
-        let parent = parent_map(&self.metadata.folders).get(id).copied().ok_or_else(|| self.missing(id))?.map(str::to_string);
-        let mut copy = find_mut(&mut self.metadata.folders, id).expect("found above").clone();
+        let parent = parent_map(&self.metadata.folders)
+            .get(id)
+            .copied()
+            .ok_or_else(|| self.missing(id))?
+            .map(str::to_string);
+        let mut copy = find_mut(&mut self.metadata.folders, id)
+            .expect("found above")
+            .clone();
         fresh(&mut copy, now_ms());
         let new_id = copy.id.clone();
         let siblings = match parent {
             None => &mut self.metadata.folders,
-            Some(p) => &mut find_mut(&mut self.metadata.folders, &p).expect("parent exists").children,
+            Some(p) => {
+                &mut find_mut(&mut self.metadata.folders, &p)
+                    .expect("parent exists")
+                    .children
+            }
         };
-        let at = siblings.iter().position(|f| f.id == id).expect("in its parent");
+        let at = siblings
+            .iter()
+            .position(|f| f.id == id)
+            .expect("in its parent");
         siblings.insert(at + 1, copy);
         self.save_metadata()?;
         Ok(new_id)
@@ -666,7 +767,12 @@ impl Library {
     /// Gives several folders the same icon and/or colour in one save, as
     /// Eagle's commands for selected folders do. `None` leaves that key as
     /// each folder has it; `Some(None)` removes it.
-    pub fn restyle_folders(&mut self, ids: &[String], icon: Option<Option<&str>>, color: Option<Option<&str>>) -> Result<()> {
+    pub fn restyle_folders(
+        &mut self,
+        ids: &[String],
+        icon: Option<Option<&str>>,
+        color: Option<Option<&str>>,
+    ) -> Result<()> {
         self.check_color(color.flatten())?;
         self.expect_folders(ids)?;
         for id in ids {
@@ -699,7 +805,9 @@ impl Library {
     pub fn set_folders_increase(&mut self, ids: &[String], increase: bool) -> Result<()> {
         self.expect_folders(ids)?;
         for id in ids {
-            find_mut(&mut self.metadata.folders, id).expect("checked above").sort_increase = Some(increase);
+            find_mut(&mut self.metadata.folders, id)
+                .expect("checked above")
+                .sort_increase = Some(increase);
         }
         self.save_metadata()
     }
@@ -723,7 +831,9 @@ impl Library {
         let moved = self.take_folders(ids);
         let (siblings, at) = match place {
             FolderPlace::Into => {
-                let kids = &mut find_mut(&mut self.metadata.folders, target).expect("checked above").children;
+                let kids = &mut find_mut(&mut self.metadata.folders, target)
+                    .expect("checked above")
+                    .children;
                 let end = kids.len();
                 (kids, end)
             }
@@ -731,10 +841,24 @@ impl Library {
                 let parent = parent_map(&self.metadata.folders)[target].map(str::to_string);
                 let list = match parent {
                     None => &mut self.metadata.folders,
-                    Some(p) => &mut find_mut(&mut self.metadata.folders, &p).expect("parent exists").children,
+                    Some(p) => {
+                        &mut find_mut(&mut self.metadata.folders, &p)
+                            .expect("parent exists")
+                            .children
+                    }
                 };
-                let i = list.iter().position(|f| f.id == target).expect("target is in its parent");
-                (list, if place == FolderPlace::Below { i + 1 } else { i })
+                let i = list
+                    .iter()
+                    .position(|f| f.id == target)
+                    .expect("target is in its parent");
+                (
+                    list,
+                    if place == FolderPlace::Below {
+                        i + 1
+                    } else {
+                        i
+                    },
+                )
             }
         };
         siblings.splice(at..at, moved);
@@ -758,10 +882,16 @@ impl Library {
         let movers: Vec<String> = self
             .all_folders()
             .into_iter()
-            .filter(|f| picked.contains(f.id.as_str()) && !parents[f.id.as_str()].is_some_and(|p| picked.contains(p)))
+            .filter(|f| {
+                picked.contains(f.id.as_str())
+                    && !parents[f.id.as_str()].is_some_and(|p| picked.contains(p))
+            })
             .map(|f| f.id.clone())
             .collect();
-        movers.iter().map(|id| remove(&mut self.metadata.folders, id).expect("checked by the caller")).collect()
+        movers
+            .iter()
+            .map(|id| remove(&mut self.metadata.folders, id).expect("checked by the caller"))
+            .collect()
     }
 
     /// Moves a folder under `parent` (or to the root), at the end of its new
@@ -776,8 +906,15 @@ impl Library {
     /// place; an index past the end appends. Use it with the same parent to
     /// reorder siblings. Moving a folder into itself or one of its
     /// descendants is refused, and nothing changes on any error.
-    pub fn reorder_folder(&mut self, id: &str, new_parent: Option<&str>, index: usize) -> Result<()> {
-        let Some(folder) = find_mut(&mut self.metadata.folders, id) else { return Err(self.missing(id)) };
+    pub fn reorder_folder(
+        &mut self,
+        id: &str,
+        new_parent: Option<&str>,
+        index: usize,
+    ) -> Result<()> {
+        let Some(folder) = find_mut(&mut self.metadata.folders, id) else {
+            return Err(self.missing(id));
+        };
         if let Some(p) = new_parent {
             let mut inside = false;
             folder.walk(&mut |x| inside |= x.id == p);
@@ -791,7 +928,11 @@ impl Library {
         let folder = remove(&mut self.metadata.folders, id).ok_or_else(|| self.missing(id))?;
         let siblings = match new_parent {
             None => &mut self.metadata.folders,
-            Some(p) => &mut find_mut(&mut self.metadata.folders, p).expect("parent checked above").children,
+            Some(p) => {
+                &mut find_mut(&mut self.metadata.folders, p)
+                    .expect("parent checked above")
+                    .children
+            }
         };
         siblings.insert(index.min(siblings.len()), folder);
         self.save_metadata()
@@ -829,8 +970,15 @@ impl Library {
     /// Pins a folder (`"folder"`) or smart folder (`"smartFolder"`) to Quick
     /// Access, at the end as Eagle does.
     pub fn add_quick_access(&mut self, kind: &str, id: &str) -> Result<()> {
-        if !self.metadata.quick_access.iter().any(|q| q.get("id").and_then(|v| v.as_str()) == Some(id)) {
-            self.metadata.quick_access.push(serde_json::json!({"type": kind, "id": id}));
+        if !self
+            .metadata
+            .quick_access
+            .iter()
+            .any(|q| q.get("id").and_then(|v| v.as_str()) == Some(id))
+        {
+            self.metadata
+                .quick_access
+                .push(serde_json::json!({"type": kind, "id": id}));
         }
         self.save_metadata()
     }
@@ -840,17 +988,32 @@ impl Library {
     /// entry or a folder is dropped on a pinned row. An id already pinned is
     /// moved. A `target` that isn't pinned appends; dropping on itself does
     /// nothing.
-    pub fn place_quick_access(&mut self, kind: &str, id: &str, target: &str, below: bool) -> Result<()> {
+    pub fn place_quick_access(
+        &mut self,
+        kind: &str,
+        id: &str,
+        target: &str,
+        below: bool,
+    ) -> Result<()> {
         if id == target {
             return Ok(());
         }
         let key = |q: &serde_json::Value| q.get("id").and_then(|v| v.as_str()).map(String::from);
         // A pinned entry moves as it is (any other keys it has stay).
-        let entry = match self.metadata.quick_access.iter().position(|q| key(q).as_deref() == Some(id)) {
+        let entry = match self
+            .metadata
+            .quick_access
+            .iter()
+            .position(|q| key(q).as_deref() == Some(id))
+        {
             Some(i) => self.metadata.quick_access.remove(i),
             None => serde_json::json!({"type": kind, "id": id}),
         };
-        let at = self.metadata.quick_access.iter().position(|q| key(q).as_deref() == Some(target));
+        let at = self
+            .metadata
+            .quick_access
+            .iter()
+            .position(|q| key(q).as_deref() == Some(target));
         let at = at.map_or(self.metadata.quick_access.len(), |i| i + usize::from(below));
         self.metadata.quick_access.insert(at, entry);
         self.save_metadata()
@@ -858,7 +1021,9 @@ impl Library {
 
     /// Unpins an id from Quick Access.
     pub fn remove_quick_access(&mut self, id: &str) -> Result<()> {
-        self.metadata.quick_access.retain(|q| q.get("id").and_then(|v| v.as_str()) != Some(id));
+        self.metadata
+            .quick_access
+            .retain(|q| q.get("id").and_then(|v| v.as_str()) != Some(id));
         self.save_metadata()
     }
 
@@ -893,17 +1058,25 @@ impl Library {
     }
 
     fn missing(&self, id: &str) -> Error {
-        Error::Import { path: self.root().to_path_buf(), reason: format!("no folder {id}") }
+        Error::Import {
+            path: self.root().to_path_buf(),
+            reason: format!("no folder {id}"),
+        }
     }
 
     pub(crate) fn invalid(&self, reason: impl Into<String>) -> Error {
-        Error::Import { path: self.root().to_path_buf(), reason: reason.into() }
+        Error::Import {
+            path: self.root().to_path_buf(),
+            reason: reason.into(),
+        }
     }
 
     /// Refuses a colour outside Eagle's palette.
     pub(crate) fn check_color(&self, color: Option<&str>) -> Result<()> {
         match color {
-            Some(c) if !ICON_COLORS.contains(&c) => Err(self.invalid(format!("unknown colour {c}"))),
+            Some(c) if !ICON_COLORS.contains(&c) => {
+                Err(self.invalid(format!("unknown colour {c}")))
+            }
             _ => Ok(()),
         }
     }
@@ -919,7 +1092,11 @@ pub enum FolderPlace {
 
 /// Each folder's parent id (`None` at the top level).
 fn parent_map(roots: &[Folder]) -> HashMap<&str, Option<&str>> {
-    fn go<'a>(list: &'a [Folder], parent: Option<&'a str>, out: &mut HashMap<&'a str, Option<&'a str>>) {
+    fn go<'a>(
+        list: &'a [Folder],
+        parent: Option<&'a str>,
+        out: &mut HashMap<&'a str, Option<&'a str>>,
+    ) {
         for f in list {
             out.insert(&f.id, parent);
             go(&f.children, Some(&f.id), out);
@@ -962,7 +1139,9 @@ fn remove(folders: &mut Vec<Folder>, id: &str) -> Option<Folder> {
 }
 
 pub(crate) fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// `btoa`: base64 of each character as one byte; `None` past U+00FF.
@@ -991,29 +1170,65 @@ mod tests {
         let names = |l: &[Folder]| l.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
         let stamp = lib.metadata.folders[0].children[0].modification_time;
 
-        lib.sort_subfolders(Some(&top), SubfolderSort::default()).unwrap();
+        lib.sort_subfolders(Some(&top), SubfolderSort::default())
+            .unwrap();
         let reopened = Library::open(lib.root()).unwrap();
         let kids = &reopened.metadata.folders[0].children;
-        assert_eq!(names(kids), ["Alpha", "beta", "folder 1", "Folder 2", "folder 10"]);
+        assert_eq!(
+            names(kids),
+            ["Alpha", "beta", "folder 1", "Folder 2", "folder 10"]
+        );
         assert_eq!(names(&kids[0].children), ["z", "B", "a"], "one level only");
-        assert_eq!(names(&reopened.metadata.folders), ["Top", "Another"], "other levels untouched");
-        assert!(kids.iter().any(|f| f.modification_time == stamp), "folders keep their times");
+        assert_eq!(
+            names(&reopened.metadata.folders),
+            ["Top", "Another"],
+            "other levels untouched"
+        );
+        assert!(
+            kids.iter().any(|f| f.modification_time == stamp),
+            "folders keep their times"
+        );
 
-        lib.sort_subfolders(None, SubfolderSort { descending: true, all_levels: true }).unwrap();
+        lib.sort_subfolders(
+            None,
+            SubfolderSort {
+                descending: true,
+                all_levels: true,
+            },
+        )
+        .unwrap();
         assert_eq!(names(&lib.metadata.folders), ["Top", "Another"]);
         let kids = &lib.metadata.folders[0].children;
-        assert_eq!(names(kids), ["folder 10", "Folder 2", "folder 1", "beta", "Alpha"]);
+        assert_eq!(
+            names(kids),
+            ["folder 10", "Folder 2", "folder 1", "beta", "Alpha"]
+        );
         assert_eq!(names(&kids[0].children), ["z", "B", "a"]);
-        lib.sort_subfolders(None, SubfolderSort { descending: false, all_levels: true }).unwrap();
-        assert_eq!(names(&lib.metadata.folders[1].children[0].children), ["a", "B", "z"]);
-        assert!(lib.sort_subfolders(Some("NOPE"), SubfolderSort::default()).is_err());
+        lib.sort_subfolders(
+            None,
+            SubfolderSort {
+                descending: false,
+                all_levels: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            names(&lib.metadata.folders[1].children[0].children),
+            ["a", "B", "z"]
+        );
+        assert!(
+            lib.sort_subfolders(Some("NOPE"), SubfolderSort::default())
+                .is_err()
+        );
     }
 
     #[test]
     fn tag_group_descriptions_and_drag_order() {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::create(tmp.path().join("G.library")).unwrap();
-        let a = lib.create_tag_group("A", &["x".into()], Some("red")).unwrap();
+        let a = lib
+            .create_tag_group("A", &["x".into()], Some("red"))
+            .unwrap();
         let b = lib.create_tag_group("B", &[], None).unwrap();
         let c = lib.create_tag_group("C", &[], None).unwrap();
         let path = lib.root().join("metadata.json");
@@ -1022,16 +1237,28 @@ mod tests {
         lib.set_tag_group_description(&a, "Warm & bright").unwrap();
         assert!(text().contains(&format!(r#"{{"id":"{a}","name":"A","tags":["x"],"color":"red","description":"Warm & bright"}}"#)), "{}", text());
         lib.set_tag_group_description(&a, "").unwrap();
-        assert!(text().contains(r#""color":"red","description":""}"#), "cleared, the key stays: {}", text());
+        assert!(
+            text().contains(r#""color":"red","description":""}"#),
+            "cleared, the key stays: {}",
+            text()
+        );
         assert!(lib.set_tag_group_description("NOPE", "x").is_err());
 
         // Dragging C to the top, then A below B (index counted after removal).
         lib.reorder_tag_group(&c, 0).unwrap();
         lib.reorder_tag_group(&a, 2).unwrap();
-        let order: Vec<&str> = lib.metadata.tags_groups.iter().map(|g| g.id.as_str()).collect();
+        let order: Vec<&str> = lib
+            .metadata
+            .tags_groups
+            .iter()
+            .map(|g| g.id.as_str())
+            .collect();
         assert_eq!(order, [c.as_str(), b.as_str(), a.as_str()]);
         let reopened = Library::open(lib.root()).unwrap();
-        assert_eq!(reopened.metadata.tags_groups[2].description.as_deref(), Some(""));
+        assert_eq!(
+            reopened.metadata.tags_groups[2].description.as_deref(),
+            Some("")
+        );
     }
 
     /// A library with three imported PNGs.
@@ -1040,8 +1267,13 @@ mod tests {
         let mut ids = Vec::new();
         for n in 0..3 {
             let path = dir.join(format!("{n}.png"));
-            image::RgbImage::from_pixel(4, 4, image::Rgb([n * 80, 20, 20])).save(&path).unwrap();
-            ids.push(lib.import_file(&path, &crate::import::ImportOptions::default()).unwrap());
+            image::RgbImage::from_pixel(4, 4, image::Rgb([n * 80, 20, 20]))
+                .save(&path)
+                .unwrap();
+            ids.push(
+                lib.import_file(&path, &crate::import::ImportOptions::default())
+                    .unwrap(),
+            );
         }
         (lib, ids)
     }
@@ -1076,8 +1308,15 @@ mod tests {
         assert_eq!(names(&kept.metadata.folders), ["C"]);
         assert!(kept.item(&items[0]).unwrap().folders.is_empty());
         assert!(kept.items().iter().all(|i| !i.is_deleted));
-        assert_eq!(kept.item(&items[2]).unwrap().folders, std::slice::from_ref(&c));
-        assert_eq!(kept.metadata.quick_access.len(), 1, "the subfolder is unpinned");
+        assert_eq!(
+            kept.item(&items[2]).unwrap().folders,
+            std::slice::from_ref(&c)
+        );
+        assert_eq!(
+            kept.metadata.quick_access.len(),
+            1,
+            "the subfolder is unpinned"
+        );
 
         // Trashing: items left in no folder go, the one still in C stays.
         let tmp = tempfile::tempdir().unwrap();
@@ -1090,16 +1329,30 @@ mod tests {
         file_into(&mut lib, &items[1], &[&a, &b]);
         file_into(&mut lib, &items[2], &[&b, &c]);
         // A1 is inside A: naming both is fine.
-        lib.delete_folders(&[a1.clone(), a.clone(), b.clone()], true).unwrap();
+        lib.delete_folders(&[a1.clone(), a.clone(), b.clone()], true)
+            .unwrap();
         let got = Library::open(lib.root()).unwrap();
         assert!(got.item(&items[0]).unwrap().is_deleted);
         assert!(got.item(&items[1]).unwrap().is_deleted);
         assert!(!got.item(&items[2]).unwrap().is_deleted);
-        assert!(got.item(&items[0]).unwrap().extra.get("deletedTime").is_none(), "as Eagle, no deletedTime");
+        assert!(
+            got.item(&items[0])
+                .unwrap()
+                .extra
+                .get("deletedTime")
+                .is_none(),
+            "as Eagle, no deletedTime"
+        );
 
         let before = lib.metadata.folders.clone();
-        assert!(lib.delete_folders(&[c.clone(), "NOPE".into()], true).is_err());
-        assert_eq!(lib.metadata.folders, before, "nothing changes on an unknown id");
+        assert!(
+            lib.delete_folders(&[c.clone(), "NOPE".into()], true)
+                .is_err()
+        );
+        assert_eq!(
+            lib.metadata.folders, before,
+            "nothing changes on an unknown id"
+        );
     }
 
     #[test]
@@ -1110,35 +1363,78 @@ mod tests {
         let b = lib.create_folder(Some(&a), "B").unwrap();
         let c = lib.create_folder(None, "C").unwrap();
         let stamp = lib.metadata.folders[0].modification_time;
-        lib.set_folder_order(&c, Some(FolderOrder::By(crate::search::OrderBy::Name)), false).unwrap();
+        lib.set_folder_order(
+            &c,
+            Some(FolderOrder::By(crate::search::OrderBy::Name)),
+            false,
+        )
+        .unwrap();
 
-        lib.rename_folders(&[(a.clone(), "Cafe\u{301} 1".into()), (b.clone(), "Two".into())]).unwrap();
+        lib.rename_folders(&[
+            (a.clone(), "Cafe\u{301} 1".into()),
+            (b.clone(), "Two".into()),
+        ])
+        .unwrap();
         let got = Library::open(lib.root()).unwrap();
-        assert_eq!(got.metadata.folders[0].name, "Caf\u{e9} 1", "NFC as Eagle saves");
+        assert_eq!(
+            got.metadata.folders[0].name, "Caf\u{e9} 1",
+            "NFC as Eagle saves"
+        );
         assert_eq!(got.metadata.folders[0].children[0].name, "Two");
         assert_eq!(got.metadata.folders[0].modification_time, stamp);
-        assert!(lib.rename_folders(&[(c.clone(), "X".into()), ("NOPE".into(), "Y".into())]).is_err());
+        assert!(
+            lib.rename_folders(&[(c.clone(), "X".into()), ("NOPE".into(), "Y".into())])
+                .is_err()
+        );
         assert_eq!(lib.metadata.folders[1].name, "C");
 
         let all = [a.clone(), b.clone(), c.clone()];
         lib.restyle_folders(&all, None, Some(Some("red"))).unwrap();
-        lib.restyle_folders(&all[..2], Some(Some("star")), None).unwrap();
+        lib.restyle_folders(&all[..2], Some(Some("star")), None)
+            .unwrap();
         let got = Library::open(lib.root()).unwrap();
         let f = got.all_folders();
-        assert_eq!((f[0].icon.as_deref(), f[0].icon_color.as_deref()), (Some("star"), Some("red")));
-        assert_eq!((f[2].icon.as_deref(), f[2].icon_color.as_deref()), (None, Some("red")));
-        assert!(lib.restyle_folders(&all, None, Some(Some("mauve"))).is_err());
+        assert_eq!(
+            (f[0].icon.as_deref(), f[0].icon_color.as_deref()),
+            (Some("star"), Some("red"))
+        );
+        assert_eq!(
+            (f[2].icon.as_deref(), f[2].icon_color.as_deref()),
+            (None, Some("red"))
+        );
+        assert!(
+            lib.restyle_folders(&all, None, Some(Some("mauve")))
+                .is_err()
+        );
         lib.restyle_folders(&all, Some(None), Some(None)).unwrap();
         let text = std::fs::read_to_string(lib.root().join("metadata.json")).unwrap();
-        assert!(!text.contains("iconColor") && !text.contains("\"icon\""), "keys removed: {text}");
+        assert!(
+            !text.contains("iconColor") && !text.contains("\"icon\""),
+            "keys removed: {text}"
+        );
 
         // A shared key keeps each folder's direction; Global Settings drops both keys.
-        lib.set_folders_order(&all, Some(FolderOrder::By(crate::search::OrderBy::FileSize))).unwrap();
+        lib.set_folders_order(
+            &all,
+            Some(FolderOrder::By(crate::search::OrderBy::FileSize)),
+        )
+        .unwrap();
         let f = lib.all_folders();
-        assert_eq!(f.iter().map(|f| f.sort_increase).collect::<Vec<_>>(), [Some(true), Some(true), Some(false)]);
-        assert!(f.iter().all(|f| f.order_by.as_deref() == Some("FILESIZE")), "{:?}", f.iter().map(|f| &f.order_by).collect::<Vec<_>>());
+        assert_eq!(
+            f.iter().map(|f| f.sort_increase).collect::<Vec<_>>(),
+            [Some(true), Some(true), Some(false)]
+        );
+        assert!(
+            f.iter().all(|f| f.order_by.as_deref() == Some("FILESIZE")),
+            "{:?}",
+            f.iter().map(|f| &f.order_by).collect::<Vec<_>>()
+        );
         lib.set_folders_increase(&all, false).unwrap();
-        assert!(lib.all_folders().iter().all(|f| f.sort_increase == Some(false)));
+        assert!(
+            lib.all_folders()
+                .iter()
+                .all(|f| f.sort_increase == Some(false))
+        );
         lib.set_folders_order(&all, None).unwrap();
         let text = std::fs::read_to_string(lib.root().join("metadata.json")).unwrap();
         assert!(!text.contains("orderBy") && !text.contains("sortIncrease"));
@@ -1169,30 +1465,52 @@ mod tests {
         // One undo step puts everything back.
         let start = tree(&lib);
         lib.begin_transaction("move");
-        lib.move_folders(&[c.clone(), d.clone()], &a, FolderPlace::Into).unwrap();
+        lib.move_folders(&[c.clone(), d.clone()], &a, FolderPlace::Into)
+            .unwrap();
         let t = lib.end_transaction().unwrap();
         lib.revert(t).unwrap();
         assert_eq!(tree(&Library::open(lib.root()).unwrap()), start);
 
         // Picked in any order, they keep their tree order: A2 then C.
-        lib.move_folders(&[c.clone(), a2.clone()], &b, FolderPlace::Above).unwrap();
+        lib.move_folders(&[c.clone(), a2.clone()], &b, FolderPlace::Above)
+            .unwrap();
         assert_eq!(tree(&lib), ["A", " A1", "A2", "C", "B", "D"]);
-        lib.move_folders(&[a2.clone(), d.clone()], &a1, FolderPlace::Below).unwrap();
+        lib.move_folders(&[a2.clone(), d.clone()], &a1, FolderPlace::Below)
+            .unwrap();
         assert_eq!(tree(&lib), ["A", " A1", " A2", " D", "C", "B"]);
         // Into: after the last child. A moves with its children; A1, whose
         // parent moves too, stays inside it.
-        lib.move_folders(&[a1.clone(), a.clone()], &b, FolderPlace::Into).unwrap();
-        assert_eq!(tree(&Library::open(lib.root()).unwrap()), ["C", "B", " A", "  A1", "  A2", "  D"]);
+        lib.move_folders(&[a1.clone(), a.clone()], &b, FolderPlace::Into)
+            .unwrap();
+        assert_eq!(
+            tree(&Library::open(lib.root()).unwrap()),
+            ["C", "B", " A", "  A1", "  A2", "  D"]
+        );
 
         let before = tree(&lib);
-        assert!(lib.move_folders(std::slice::from_ref(&b), &a2, FolderPlace::Into).is_err(), "into its own descendant");
-        assert!(lib.move_folders(&[b.clone(), c.clone()], &c, FolderPlace::Above).is_err(), "onto a moved folder");
-        assert!(lib.move_folders(std::slice::from_ref(&c), "NOPE", FolderPlace::Above).is_err());
+        assert!(
+            lib.move_folders(std::slice::from_ref(&b), &a2, FolderPlace::Into)
+                .is_err(),
+            "into its own descendant"
+        );
+        assert!(
+            lib.move_folders(&[b.clone(), c.clone()], &c, FolderPlace::Above)
+                .is_err(),
+            "onto a moved folder"
+        );
+        assert!(
+            lib.move_folders(std::slice::from_ref(&c), "NOPE", FolderPlace::Above)
+                .is_err()
+        );
         assert_eq!(tree(&lib), before);
 
         // To the top level: nested picks stay with their parent, after the rest.
-        lib.move_folders_to_top(&[a1.clone(), a.clone(), c.clone()]).unwrap();
-        assert_eq!(tree(&Library::open(lib.root()).unwrap()), ["B", "C", "A", " A1", " A2", " D"]);
+        lib.move_folders_to_top(&[a1.clone(), a.clone(), c.clone()])
+            .unwrap();
+        assert_eq!(
+            tree(&Library::open(lib.root()).unwrap()),
+            ["B", "C", "A", " A1", " A2", " D"]
+        );
         let before = tree(&lib);
         assert!(lib.move_folders_to_top(&["nope".to_string()]).is_err());
         assert_eq!(tree(&lib), before);
@@ -1206,28 +1524,52 @@ mod tests {
         let a1 = lib.create_folder(Some(&a), "A1").unwrap();
         lib.create_folder(Some(&a1), "A1x").unwrap();
         let b = lib.create_folder(None, "B").unwrap();
-        lib.set_folder_icon(&a1, Some("star"), Some("blue")).unwrap();
+        lib.set_folder_icon(&a1, Some("star"), Some("blue"))
+            .unwrap();
         lib.set_folder_password(&a1, Some(("pw", "hint"))).unwrap();
         lib.set_folder_description(&a1, "about").unwrap();
         lib.set_folder_cover(&a1, Some(&items[0])).unwrap();
-        lib.set_folder_order(&a1, Some(FolderOrder::Random), false).unwrap();
+        lib.set_folder_order(&a1, Some(FolderOrder::Random), false)
+            .unwrap();
         file_into(&mut lib, &items[0], &[&a1]);
         let original = lib.metadata.folders[0].children[0].clone();
 
         let copy = lib.duplicate_folder(&a1).unwrap();
         let got = Library::open(lib.root()).unwrap();
         let kids = &got.metadata.folders[0].children;
-        assert_eq!(names(kids), ["A1", "A1"], "right after the original, same name");
+        assert_eq!(
+            names(kids),
+            ["A1", "A1"],
+            "right after the original, same name"
+        );
         assert_eq!(kids[0], original, "the original is untouched");
         let dup = &kids[1];
         assert_eq!(dup.id, copy);
         assert_ne!(dup.children[0].id, original.children[0].id);
         assert_eq!(dup.children[0].name, "A1x");
-        assert_eq!((dup.icon.as_deref(), dup.icon_color.as_deref(), dup.description.as_str()), (Some("star"), Some("blue"), "about"));
-        assert_eq!((dup.cover_id.as_deref(), dup.order_by.as_deref(), dup.sort_increase), (Some(items[0].as_str()), Some("RANDOM"), Some(false)));
+        assert_eq!(
+            (
+                dup.icon.as_deref(),
+                dup.icon_color.as_deref(),
+                dup.description.as_str()
+            ),
+            (Some("star"), Some("blue"), "about")
+        );
+        assert_eq!(
+            (
+                dup.cover_id.as_deref(),
+                dup.order_by.as_deref(),
+                dup.sort_increase
+            ),
+            (Some(items[0].as_str()), Some("RANDOM"), Some(false))
+        );
         assert!(!dup.is_locked() && dup.password_tips.is_empty());
         assert!(dup.modification_time >= original.modification_time);
-        assert_eq!(got.item(&items[0]).unwrap().folders, std::slice::from_ref(&a1), "items are not copied");
+        assert_eq!(
+            got.item(&items[0]).unwrap().folders,
+            std::slice::from_ref(&a1),
+            "items are not copied"
+        );
 
         // A top-level folder lands after itself, before the next one.
         lib.duplicate_folder(&b).unwrap();

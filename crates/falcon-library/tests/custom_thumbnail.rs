@@ -9,7 +9,9 @@ use falcon_library::{Library, thumbnail};
 use image::{ImageFormat, Rgb, RgbImage};
 
 fn picture(w: u32, h: u32, tint: u8) -> RgbImage {
-    RgbImage::from_fn(w, h, |x, y| Rgb([tint, ((x * 255) / w) as u8, ((y * 255) / h) as u8]))
+    RgbImage::from_fn(w, h, |x, y| {
+        Rgb([tint, ((x * 255) / w) as u8, ((y * 255) / h) as u8])
+    })
 }
 
 fn write(img: &RgbImage, path: &Path, fmt: ImageFormat) {
@@ -45,13 +47,21 @@ fn custom_thumbnail_is_copied_and_flagged() {
     lib.set_custom_thumbnail(&id, &custom).unwrap();
     let item = lib.item(&id).unwrap().clone();
     let thumb = item.thumbnail_path(lib.root()).unwrap();
-    assert_eq!(fs::read(&thumb).unwrap(), fs::read(&custom).unwrap(), "copied byte for byte");
+    assert_eq!(
+        fs::read(&thumb).unwrap(),
+        fs::read(&custom).unwrap(),
+        "copied byte for byte"
+    );
     assert_eq!((item.width, item.height), (400, 300));
     assert!(thumbnail::has_custom_thumbnail(&item));
     assert_ne!(item.palettes, before.palettes);
     let mut expected = order.clone();
     expected.push("customThumbnail".into());
-    assert_eq!(keys(&lib, &id), expected, "the flag is appended; nothing else moves");
+    assert_eq!(
+        keys(&lib, &id),
+        expected,
+        "the flag is appended; nothing else moves"
+    );
 
     // Refresh leaves a custom thumbnail alone.
     assert!(!lib.refresh_thumbnail(&id).unwrap());
@@ -78,10 +88,18 @@ fn frame_thumbnail_is_a_png_like_eagles() {
     let item = lib.item(&id).unwrap().clone();
     let thumb = item.thumbnail_path(lib.root()).unwrap();
     let bytes = fs::read(&thumb).unwrap();
-    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "written as PNG, as Eagle's canvas does");
+    assert_eq!(
+        &bytes[..8],
+        b"\x89PNG\r\n\x1a\n",
+        "written as PNG, as Eagle's canvas does"
+    );
     let t = thumbnail::decode(&thumb).unwrap();
     assert_eq!((t.width(), t.height()), (640, 480));
-    assert_eq!((item.width, item.height), (1200, 900), "the item keeps its size");
+    assert_eq!(
+        (item.width, item.height),
+        (1200, 900),
+        "the item keeps its size"
+    );
     assert!(!thumbnail::has_custom_thumbnail(&item));
     assert_ne!(item.palettes, before.palettes);
     assert_eq!(keys(&lib, &id), order, "no keys added or moved");
@@ -99,18 +117,40 @@ fn video_frame_thumbnail_is_a_jpeg_with_its_time() {
     let item = lib.item(&id).unwrap().clone();
     let thumb = item.thumbnail_path(lib.root()).unwrap();
     let bytes = fs::read(&thumb).unwrap();
-    assert_eq!(&bytes[..3], &[0xFF, 0xD8, 0xFF], "JPEG bytes under the .png name, as Eagle writes");
+    assert_eq!(
+        &bytes[..3],
+        &[0xFF, 0xD8, 0xFF],
+        "JPEG bytes under the .png name, as Eagle writes"
+    );
     let t = thumbnail::decode(&thumb).unwrap();
     assert_eq!((t.width(), t.height()), (480, 270));
-    assert_eq!((item.width, item.height), (before.width, before.height), "the item keeps its size");
+    assert_eq!(
+        (item.width, item.height),
+        (before.width, before.height),
+        "the item keeps its size"
+    );
     assert!(!thumbnail::has_custom_thumbnail(&item));
     assert_ne!(item.palettes, before.palettes);
-    assert_eq!(item.extra.get("thumbnailAt").and_then(|v| v.as_f64()), Some(12.5));
+    assert_eq!(
+        item.extra.get("thumbnailAt").and_then(|v| v.as_f64()),
+        Some(12.5)
+    );
     order.push("thumbnailAt".into());
-    assert_eq!(keys(&lib, &id), order, "only thumbnailAt is added, at the end");
+    assert_eq!(
+        keys(&lib, &id),
+        order,
+        "only thumbnailAt is added, at the end"
+    );
     // Setting it again replaces the time in place.
     lib.set_video_thumbnail(&id, &frame, 3.0).unwrap();
-    assert_eq!(lib.item(&id).unwrap().extra.get("thumbnailAt").and_then(|v| v.as_f64()), Some(3.0));
+    assert_eq!(
+        lib.item(&id)
+            .unwrap()
+            .extra
+            .get("thumbnailAt")
+            .and_then(|v| v.as_f64()),
+        Some(3.0)
+    );
     assert_eq!(keys(&lib, &id), order);
 }
 
@@ -119,7 +159,10 @@ fn custom_thumbnail_refusals() {
     let (tmp, mut lib, id) = setup("a.png", &picture(50, 50, 0), ImageFormat::Png);
     let custom = tmp.path().join("c.png");
     write(&picture(20, 20, 0), &custom, ImageFormat::Png);
-    assert!(lib.set_custom_thumbnail(&id, &custom).is_err(), "a png is its own thumbnail");
+    assert!(
+        lib.set_custom_thumbnail(&id, &custom).is_err(),
+        "a png is its own thumbnail"
+    );
     let (tmp, mut lib, id) = setup("a.gif", &picture(50, 50, 0), ImageFormat::Gif);
     let junk = tmp.path().join("junk.png");
     fs::write(&junk, b"not an image").unwrap();

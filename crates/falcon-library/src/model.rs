@@ -162,27 +162,175 @@ impl Folder {
 
 /// Icon colours Eagle offers for folders, smart folders and tag groups, in
 /// menu order. No colour key means the default (grey).
-pub const ICON_COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "pink"];
+pub const ICON_COLORS: [&str; 8] = [
+    "red", "orange", "yellow", "green", "aqua", "blue", "purple", "pink",
+];
 
 /// Icon names Eagle's folder and smart-folder icon picker offers, in picker
 /// order (spellings as Eagle stores them). No `icon` key means the default
 /// folder icon.
 pub const FOLDER_ICONS: &[&str] = &[
-    "library", "box", "grid", "layer", "briefcase", "photo", "photos", "video", "film", "film2", "film3", "music",
-    "book", "book2", "bookshelf", "keynote", "camera", "aperture", "attachment", "scissors", "palette", "wrench",
-    "helmet", "life-buoy", "graph", "graph2", "tableware", "cog", "bachelor-cap", "cones", "dribbble", "email",
-    "business-card", "coffee", "cart", "lightbulb", "inspiration", "thumb-up", "thumb-down", "like", "unlike", "star",
-    "hot", "upload", "download", "paid", "free", "medical", "shield", "search", "shortcuts", "recycle", "excalmation",
-    "question", "coin1", "coin2", "coin3", "coin4", "wallet", "watch", "clock", "calendar-week", "calendar-month",
-    "website", "phone", "tablet", "desktop", "tv", "cpu", "safari", "chrome", "pie", "bar-chart", "line-chart", "2d",
-    "3d", "contrast", "texture", "transition", "animation", "spectrogram", "font-sans", "font-sans-serif",
-    "font-handwritten", "flag", "earth", "pin", "pin-check", "map", "road", "motor", "rocket", "airplan", "ship",
-    "train", "car", "truck", "water-drop", "sun", "moon", "tree", "mountain", "cloud", "bathtub", "door", "bed",
-    "cabinet", "sofa", "home", "store", "house", "game", "weapon", "armor", "award2", "award", "award3", "crown",
-    "rophy", "gift", "facebook", "twitter", "instagram", "eye", "bear", "dog", "cat", "man", "woman", "group", "smile",
-    "meh", "frown", "die", "baby", "kid", "angel", "demon", "hand", "brain", "number0", "number1", "number2", "number3",
-    "number4", "number5", "number6", "number7", "number8", "number9", "number10", "number11", "number12", "number13",
-    "number14", "number15", "number16", "number17", "number18", "number19", "number20",
+    "library",
+    "box",
+    "grid",
+    "layer",
+    "briefcase",
+    "photo",
+    "photos",
+    "video",
+    "film",
+    "film2",
+    "film3",
+    "music",
+    "book",
+    "book2",
+    "bookshelf",
+    "keynote",
+    "camera",
+    "aperture",
+    "attachment",
+    "scissors",
+    "palette",
+    "wrench",
+    "helmet",
+    "life-buoy",
+    "graph",
+    "graph2",
+    "tableware",
+    "cog",
+    "bachelor-cap",
+    "cones",
+    "dribbble",
+    "email",
+    "business-card",
+    "coffee",
+    "cart",
+    "lightbulb",
+    "inspiration",
+    "thumb-up",
+    "thumb-down",
+    "like",
+    "unlike",
+    "star",
+    "hot",
+    "upload",
+    "download",
+    "paid",
+    "free",
+    "medical",
+    "shield",
+    "search",
+    "shortcuts",
+    "recycle",
+    "excalmation",
+    "question",
+    "coin1",
+    "coin2",
+    "coin3",
+    "coin4",
+    "wallet",
+    "watch",
+    "clock",
+    "calendar-week",
+    "calendar-month",
+    "website",
+    "phone",
+    "tablet",
+    "desktop",
+    "tv",
+    "cpu",
+    "safari",
+    "chrome",
+    "pie",
+    "bar-chart",
+    "line-chart",
+    "2d",
+    "3d",
+    "contrast",
+    "texture",
+    "transition",
+    "animation",
+    "spectrogram",
+    "font-sans",
+    "font-sans-serif",
+    "font-handwritten",
+    "flag",
+    "earth",
+    "pin",
+    "pin-check",
+    "map",
+    "road",
+    "motor",
+    "rocket",
+    "airplan",
+    "ship",
+    "train",
+    "car",
+    "truck",
+    "water-drop",
+    "sun",
+    "moon",
+    "tree",
+    "mountain",
+    "cloud",
+    "bathtub",
+    "door",
+    "bed",
+    "cabinet",
+    "sofa",
+    "home",
+    "store",
+    "house",
+    "game",
+    "weapon",
+    "armor",
+    "award2",
+    "award",
+    "award3",
+    "crown",
+    "rophy",
+    "gift",
+    "facebook",
+    "twitter",
+    "instagram",
+    "eye",
+    "bear",
+    "dog",
+    "cat",
+    "man",
+    "woman",
+    "group",
+    "smile",
+    "meh",
+    "frown",
+    "die",
+    "baby",
+    "kid",
+    "angel",
+    "demon",
+    "hand",
+    "brain",
+    "number0",
+    "number1",
+    "number2",
+    "number3",
+    "number4",
+    "number5",
+    "number6",
+    "number7",
+    "number8",
+    "number9",
+    "number10",
+    "number11",
+    "number12",
+    "number13",
+    "number14",
+    "number15",
+    "number16",
+    "number17",
+    "number18",
+    "number19",
+    "number20",
 ];
 
 /// A tag group from `tagsGroups` in the library `metadata.json`. Eagle
@@ -481,7 +629,13 @@ impl Serialize for Comment {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("id", &self.id)?;
-        for (k, v) in [("x", &self.x), ("y", &self.y), ("width", &self.width), ("height", &self.height), ("duration", &self.duration)] {
+        for (k, v) in [
+            ("x", &self.x),
+            ("y", &self.y),
+            ("width", &self.width),
+            ("height", &self.height),
+            ("duration", &self.duration),
+        ] {
             if let Some(v) = v {
                 m.serialize_entry(k, v)?;
             }
@@ -500,12 +654,23 @@ impl Serialize for Comment {
 impl Comment {
     /// A region note on an image, in original-image pixels.
     pub fn region(x: u64, y: u64, width: u64, height: u64, annotation: &str) -> Comment {
-        Comment { x: Some(x.into()), y: Some(y.into()), width: Some(width.into()), height: Some(height.into()), annotation: annotation.into(), ..Default::default() }
+        Comment {
+            x: Some(x.into()),
+            y: Some(y.into()),
+            width: Some(width.into()),
+            height: Some(height.into()),
+            annotation: annotation.into(),
+            ..Default::default()
+        }
     }
 
     /// A note at `seconds` into a video or audio file.
     pub fn at_time(seconds: f64, annotation: &str) -> Comment {
-        Comment { duration: Number::from_f64(seconds), annotation: annotation.into(), ..Default::default() }
+        Comment {
+            duration: Number::from_f64(seconds),
+            annotation: annotation.into(),
+            ..Default::default()
+        }
     }
 }
 
@@ -513,8 +678,12 @@ impl Item {
     /// The item's comments (`comments` in `extra`), empty when it has none.
     /// Entries that are not objects are skipped.
     pub fn comments(&self) -> Vec<Comment> {
-        let Some(Value::Array(list)) = self.extra.get("comments") else { return Vec::new() };
-        list.iter().filter_map(|c| serde_json::from_value(c.clone()).ok()).collect()
+        let Some(Value::Array(list)) = self.extra.get("comments") else {
+            return Vec::new();
+        };
+        list.iter()
+            .filter_map(|c| serde_json::from_value(c.clone()).ok())
+            .collect()
     }
 
     /// Replaces the item's comments. The `comments` key keeps its place in
@@ -532,7 +701,10 @@ impl Item {
     /// Parses an item's `metadata.json`, recording its key order.
     pub fn from_json_str(s: &str) -> serde_json::Result<Item> {
         let value: Value = serde_json::from_str(s)?;
-        let key_order = value.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        let key_order = value
+            .as_object()
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default();
         let mut item: Item = serde_json::from_value(value)?;
         item.key_order = KeyOrder(key_order);
         Ok(item)
@@ -554,8 +726,16 @@ impl Item {
             ("folders".into(), v(&self.folders), self.folders.is_empty()),
             ("isDeleted".into(), v(&self.is_deleted), !self.is_deleted),
             ("url".into(), v(&self.url), self.url.is_empty()),
-            ("annotation".into(), v(&self.annotation), self.annotation.is_empty()),
-            ("modificationTime".into(), v(&self.modification_time), self.modification_time == 0),
+            (
+                "annotation".into(),
+                v(&self.annotation),
+                self.annotation.is_empty(),
+            ),
+            (
+                "modificationTime".into(),
+                v(&self.modification_time),
+                self.modification_time == 0,
+            ),
         ];
         if let Some(x) = &self.remove_thumbnail {
             out.push(("removeThumbnail".into(), v(x), false));
@@ -565,8 +745,16 @@ impl Item {
         }
         out.push(("height".into(), v(&self.height), self.height == 0));
         out.push(("width".into(), v(&self.width), self.width == 0));
-        out.push(("lastModified".into(), v(&self.last_modified), self.last_modified == 0));
-        out.push(("palettes".into(), v(&self.palettes), self.palettes.is_empty()));
+        out.push((
+            "lastModified".into(),
+            v(&self.last_modified),
+            self.last_modified == 0,
+        ));
+        out.push((
+            "palettes".into(),
+            v(&self.palettes),
+            self.palettes.is_empty(),
+        ));
         let fresh = self.key_order.is_empty();
         let mut out: Vec<(String, Value)> = out
             .into_iter()
@@ -576,7 +764,12 @@ impl Item {
         out.extend(self.extra.iter().map(|(k, val)| (k.clone(), val.clone())));
         if !fresh {
             // Keys from the file first, in file order; anything new after.
-            let rank = |k: &str| self.key_order.iter().position(|x| x == k).unwrap_or(usize::MAX);
+            let rank = |k: &str| {
+                self.key_order
+                    .iter()
+                    .position(|x| x == k)
+                    .unwrap_or(usize::MAX)
+            };
             out.sort_by_key(|(k, _)| rank(k)); // stable: new keys keep their order
         }
         out
@@ -649,23 +842,38 @@ pub struct SavedAiRules {
 impl SavedAiRules {
     /// Reads the rules from a rule object. An empty object is no rule.
     pub fn from_rule(rule: &Value) -> SavedAiRules {
-        let read = |key: &str| rule.get(key).filter(|v| v.as_object().is_none_or(|o| !o.is_empty())).cloned();
-        SavedAiRules { image: read("image"), semantic: read("semantic") }
+        let read = |key: &str| {
+            rule.get(key)
+                .filter(|v| v.as_object().is_none_or(|o| !o.is_empty()))
+                .cloned()
+        };
+        SavedAiRules {
+            image: read("image"),
+            semantic: read("semantic"),
+        }
     }
 
     /// The rules for a search by description.
     pub fn for_text(text: &str) -> SavedAiRules {
-        SavedAiRules { semantic: Some(serde_json::json!({"value": text})), ..Default::default() }
+        SavedAiRules {
+            semantic: Some(serde_json::json!({"value": text})),
+            ..Default::default()
+        }
     }
 
     /// The rules for a search by an item in the library.
     pub fn for_item(id: &str) -> SavedAiRules {
-        SavedAiRules { image: Some(serde_json::json!({"itemId": id})), ..Default::default() }
+        SavedAiRules {
+            image: Some(serde_json::json!({"itemId": id})),
+            ..Default::default()
+        }
     }
 
     /// A rule's turning-on field: not null, and not a blank string.
     fn on<'a>(rule: &'a Option<Value>, field: &str) -> Option<&'a Value> {
-        rule.as_ref()?.get(field).filter(|v| !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty()))
+        rule.as_ref()?
+            .get(field)
+            .filter(|v| !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty()))
     }
 
     pub fn image_on(&self) -> bool {
@@ -692,7 +900,8 @@ impl SavedAiRules {
 
     /// A rule is on but its value can't be searched by.
     pub fn has_unreadable(&self) -> bool {
-        (self.image_on() && self.image_item().is_none()) || (self.semantic_on() && self.semantic_text().is_none())
+        (self.image_on() && self.image_item().is_none())
+            || (self.semantic_on() && self.semantic_text().is_none())
     }
 
     /// Puts the rules in a rule object, in the places their keys hold. Keys
@@ -720,20 +929,44 @@ impl SavedFilter {
 
     /// [`SavedFilter::to_filter`] with the activated font keys supplied;
     /// `font_keys` is only called when the font rule is on.
-    pub fn to_filter_with_fonts(&self, font_keys: impl FnOnce() -> std::collections::HashSet<String>) -> SavedFilterQuery {
-        use crate::search::{ColorQuery, DateFilter, Filter, FontFilter, SetFilter, Shape, TextFilter};
+    pub fn to_filter_with_fonts(
+        &self,
+        font_keys: impl FnOnce() -> std::collections::HashSet<String>,
+    ) -> SavedFilterQuery {
+        use crate::search::{
+            ColorQuery, DateFilter, Filter, FontFilter, SetFilter, Shape, TextFilter,
+        };
         let r = &self.rule;
         let get = |path: &[&str]| path.iter().try_fold(r, |v, k| v.get(*k));
         let truthy = |path: &[&str]| get(path).is_some_and(|v| v.as_bool() == Some(true));
         let keys = |path: &[&str]| -> Vec<String> {
-            get(path).and_then(Value::as_object).map(|m| m.iter().filter(|(_, v)| !v.is_null() && v.as_bool() != Some(false)).map(|(k, _)| k.clone()).collect()).unwrap_or_default()
+            get(path)
+                .and_then(Value::as_object)
+                .map(|m| {
+                    m.iter()
+                        .filter(|(_, v)| !v.is_null() && v.as_bool() != Some(false))
+                        .map(|(k, _)| k.clone())
+                        .collect()
+                })
+                .unwrap_or_default()
         };
         let strings = |path: &[&str]| -> Vec<String> {
-            get(path).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
+            get(path)
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default()
         };
         // `$.isNumeric` accepts numbers and numeric strings.
         let number = |path: &[&str]| -> Option<f64> {
-            get(path).and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())))
+            get(path).and_then(|v| {
+                v.as_f64()
+                    .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+            })
         };
         let mut out = SavedFilterQuery::default();
         let mut f = Filter::default();
@@ -741,7 +974,12 @@ impl SavedFilter {
 
         f.types = keys(&["type", "includes"]);
         f.exclude_types = keys(&["type", "excludes"]);
-        f.tags = SetFilter { includes: strings(&["tag", "includes"]), excludes: strings(&["tag", "excludes"]), empty: truthy(&["tag", "no"]), ..Default::default() };
+        f.tags = SetFilter {
+            includes: strings(&["tag", "includes"]),
+            excludes: strings(&["tag", "excludes"]),
+            empty: truthy(&["tag", "no"]),
+            ..Default::default()
+        };
         let (inc, exc) = (keys(&["folder", "includes"]), keys(&["folder", "excludes"]));
         f.folders = SetFilter {
             empty: inc.iter().any(|k| k == "NoFolders"),
@@ -751,8 +989,15 @@ impl SavedFilter {
             ..Default::default()
         };
 
-        let unit = if get(&["file", "unit"]).and_then(Value::as_str) == Some("mb") { 1_048_576.0 } else { 1024.0 };
-        f.size = (number(&["file", "min"]).map(|v| (v * unit) as u64), number(&["file", "max"]).map(|v| (v * unit) as u64));
+        let unit = if get(&["file", "unit"]).and_then(Value::as_str) == Some("mb") {
+            1_048_576.0
+        } else {
+            1024.0
+        };
+        f.size = (
+            number(&["file", "min"]).map(|v| (v * unit) as u64),
+            number(&["file", "max"]).map(|v| (v * unit) as u64),
+        );
         let px = |k: &str| number(&["resolution", k]).map(|v| v as u64);
         f.width = (px("minW"), px("maxW"));
         f.height = (px("minH"), px("maxH"));
@@ -778,19 +1023,33 @@ impl SavedFilter {
             }
         }
         if truthy(&["shape", "custom"]) {
-            f.custom_shape = Some((number(&["shape", "width"]).unwrap_or(0.0), number(&["shape", "height"]).unwrap_or(0.0)));
+            f.custom_shape = Some((
+                number(&["shape", "width"]).unwrap_or(0.0),
+                number(&["shape", "height"]).unwrap_or(0.0),
+            ));
         }
 
-        if let Some(rgb) = get(&["color", "value"]).and_then(Value::as_array).filter(|a| a.len() >= 3) {
+        if let Some(rgb) = get(&["color", "value"])
+            .and_then(Value::as_array)
+            .filter(|a| a.len() >= 3)
+        {
             let c = |i: usize| rgb[i].as_f64().unwrap_or(0.0).clamp(0.0, 255.0) as u8;
-            f.color = Some(ColorQuery { rgb: [c(0), c(1), c(2)], accuracy: number(&["color", "accuracy"]).unwrap_or(20.0) });
+            f.color = Some(ColorQuery {
+                rgb: [c(0), c(1), c(2)],
+                accuracy: number(&["color", "accuracy"]).unwrap_or(20.0),
+            });
         }
         f.grayscale = truthy(&["color", "gray"]);
 
         let text = |k: &str| -> TextFilter {
             if truthy(&[k, "has"]) {
-                match get(&[k, "keywords"]).and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    Some(words) => TextFilter::Keywords(words.split(',').map(str::to_string).collect()),
+                match get(&[k, "keywords"])
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(words) => {
+                        TextFilter::Keywords(words.split(',').map(str::to_string).collect())
+                    }
                     None => TextFilter::Has,
                 }
             } else if truthy(&[k, "no"]) {
@@ -816,11 +1075,17 @@ impl SavedFilter {
             if truthy(&[k, "usingRange"]) {
                 // Eagle passes nothing through a range that lacks an end,
                 // which `DateFilter` does for a zero end.
-                let ends = range_keys.iter().find_map(|rk| get(&[rk, "range"]).and_then(Value::as_array)).filter(|a| a.len() >= 2);
+                let ends = range_keys
+                    .iter()
+                    .find_map(|rk| get(&[rk, "range"]).and_then(Value::as_array))
+                    .filter(|a| a.len() >= 2);
                 let end = |v: &Value| v.as_f64().filter(|t| *t > 0.0).map_or(0, |t| t as u64);
                 d.range = Some(ends.map_or((0, 0), |a| (end(&a[0]), end(&a[1]))));
             }
-            d.months = keys(&[k, "selectedMonths"]).iter().filter_map(|m| parse_month_key(m)).collect();
+            d.months = keys(&[k, "selectedMonths"])
+                .iter()
+                .filter_map(|m| parse_month_key(m))
+                .collect();
             d
         };
         f.imported = date("import", &["import"]);
@@ -834,7 +1099,10 @@ impl SavedFilter {
             Some("m") => 60.0,
             _ => 1.0,
         };
-        f.duration = (number(&["duration", "min"]).map(|v| v * per), number(&["duration", "max"]).map(|v| v * per));
+        f.duration = (
+            number(&["duration", "min"]).map(|v| v * per),
+            number(&["duration", "max"]).map(|v| v * per),
+        );
         f.bpm = (number(&["bpm", "min"]), number(&["bpm", "max"]));
         f.cameras = keys(&["camera"]).into_iter().collect();
         // Eagle tests `activated` first.
@@ -845,7 +1113,11 @@ impl SavedFilter {
         }
 
         out.filter = f;
-        out.keyword = r.get("keyword").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+        out.keyword = r
+            .get("keyword")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
         out
     }
 
@@ -856,10 +1128,20 @@ impl SavedFilter {
     /// `folder.includes`, of which it only reads `id` back, so falcon writes
     /// `{id, name}`. The tag and folder logic is not part of the rule, and
     /// the AI rules are added with [`SavedAiRules::write_to`].
-    pub fn rule_from_filter(filter: &crate::search::Filter, keyword: Option<&str>, folder_name: impl Fn(&str) -> Option<String>) -> Value {
+    pub fn rule_from_filter(
+        filter: &crate::search::Filter,
+        keyword: Option<&str>,
+        folder_name: impl Fn(&str) -> Option<String>,
+    ) -> Value {
         use crate::search::{DateFilter, FontFilter, Shape, TextFilter};
         let mut r = default_filter_rule();
-        let obj = |list: &[String]| Value::Object(list.iter().map(|t| (t.clone(), Value::Bool(true))).collect());
+        let obj = |list: &[String]| {
+            Value::Object(
+                list.iter()
+                    .map(|t| (t.clone(), Value::Bool(true)))
+                    .collect(),
+            )
+        };
         r["type"]["includes"] = obj(&filter.types);
         r["type"]["excludes"] = obj(&filter.exclude_types);
         r["tag"]["no"] = filter.tags.empty.into();
@@ -873,12 +1155,22 @@ impl SavedFilter {
             }
             Value::Object(m)
         };
-        let mut inc: Map<String, Value> = filter.folders.includes.iter().map(|id| (id.clone(), folder(id))).collect();
+        let mut inc: Map<String, Value> = filter
+            .folders
+            .includes
+            .iter()
+            .map(|id| (id.clone(), folder(id)))
+            .collect();
         if filter.folders.empty {
             inc.insert("NoFolders".into(), serde_json::json!({"id": "NoFolders"}));
         }
         r["folder"]["includes"] = Value::Object(inc);
-        let mut exc: Map<String, Value> = filter.folders.excludes.iter().map(|id| (id.clone(), folder(id))).collect();
+        let mut exc: Map<String, Value> = filter
+            .folders
+            .excludes
+            .iter()
+            .map(|id| (id.clone(), folder(id)))
+            .collect();
         if filter.folders.exclude_empty {
             exc.insert("NoFolders".into(), serde_json::json!({"id": "NoFolders"}));
         }
@@ -921,7 +1213,12 @@ impl SavedFilter {
             let at = usize::from(filter.size.0.is_some());
             file.shift_insert(at, "max".into(), kb(b));
         }
-        for (k, v) in [("minW", filter.width.0), ("maxW", filter.width.1), ("minH", filter.height.0), ("maxH", filter.height.1)] {
+        for (k, v) in [
+            ("minW", filter.width.0),
+            ("maxW", filter.width.1),
+            ("minH", filter.height.0),
+            ("maxH", filter.height.1),
+        ] {
             if let Some(v) = v {
                 r["resolution"][k] = v.into();
             }
@@ -962,7 +1259,12 @@ impl SavedFilter {
             }
             let mut months: Vec<_> = d.months.iter().copied().collect();
             months.sort_unstable();
-            rule["selectedMonths"] = Value::Object(months.into_iter().map(|(y, m)| (format!("{y:04}/{m:02}"), Value::Bool(true))).collect());
+            rule["selectedMonths"] = Value::Object(
+                months
+                    .into_iter()
+                    .map(|(y, m)| (format!("{y:04}/{m:02}"), Value::Bool(true)))
+                    .collect(),
+            );
         };
         // Eagle's panel stores one picked range, in `import`, and its
         // Date Modified rule reads it from there.
@@ -985,7 +1287,9 @@ impl SavedFilter {
             } else {
                 ("s", 1.0)
             };
-            let d = r["duration"].as_object_mut().expect("default duration rule");
+            let d = r["duration"]
+                .as_object_mut()
+                .expect("default duration rule");
             let mut at = 0;
             for (k, v) in [("min", filter.duration.0), ("max", filter.duration.1)] {
                 if let Some(s) = v {
@@ -997,7 +1301,12 @@ impl SavedFilter {
         }
         let mut cameras: Vec<&String> = filter.cameras.iter().collect();
         cameras.sort();
-        r["camera"] = Value::Object(cameras.into_iter().map(|c| (c.clone(), Value::Bool(true))).collect());
+        r["camera"] = Value::Object(
+            cameras
+                .into_iter()
+                .map(|c| (c.clone(), Value::Bool(true)))
+                .collect(),
+        );
         match filter.font {
             FontFilter::Off => {}
             FontFilter::Activated(_) => r["font"]["activated"] = true.into(),
@@ -1018,7 +1327,14 @@ impl SavedFilter {
 /// The date presets under their rule keys, in Eagle's order.
 const DATE_PRESET_KEYS: [(&str, crate::search::DatePreset); 6] = {
     use crate::search::DatePreset as P;
-    [("today", P::Today), ("yesterday", P::Yesterday), ("last7day", P::Last7Days), ("last30day", P::Last30Days), ("last90day", P::Last90Days), ("last365day", P::Last365Days)]
+    [
+        ("today", P::Today),
+        ("yesterday", P::Yesterday),
+        ("last7day", P::Last7Days),
+        ("last30day", P::Last30Days),
+        ("last90day", P::Last90Days),
+        ("last365day", P::Last365Days),
+    ]
 };
 
 /// A `selectedMonths` key, `YYYY/MM`.
@@ -1115,9 +1431,9 @@ impl<'de> Deserialize<'de> for MtimeIndex {
         let map = Map::<String, Value>::deserialize(d)?;
         let mut out = MtimeIndex::default();
         for (k, v) in map {
-            let n = v
-                .as_u64()
-                .ok_or_else(|| serde::de::Error::custom(format!("mtime for {k} is not an integer")))?;
+            let n = v.as_u64().ok_or_else(|| {
+                serde::de::Error::custom(format!("mtime for {k} is not an integer"))
+            })?;
             if k == "all" {
                 out.all = Some(n);
             } else {
@@ -1163,7 +1479,12 @@ mod tests {
         let mut item = Item::from_json_str(TEX).unwrap();
         item.key_order.clear();
         let out = serde_json::to_string(&item).unwrap();
-        assert!(out.ends_with(r#""modificationTime":3,"height":0,"width":0,"lastModified":4,"palettes":[]}"#), "{out}");
+        assert!(
+            out.ends_with(
+                r#""modificationTime":3,"height":0,"width":0,"lastModified":4,"palettes":[]}"#
+            ),
+            "{out}"
+        );
     }
 
     #[test]
@@ -1202,7 +1523,11 @@ mod tests {
     fn empty_filter_builds_eagles_default_rule() {
         let rule = SavedFilter::rule_from_filter(&crate::search::Filter::default(), None, |_| None);
         assert_eq!(rule.to_string(), DEFAULT_RULE);
-        let saved = SavedFilter { name: "x".into(), rule, extra: Extra::new() };
+        let saved = SavedFilter {
+            name: "x".into(),
+            rule,
+            extra: Extra::new(),
+        };
         assert_eq!(saved.to_filter(), SavedFilterQuery::default());
     }
 
@@ -1230,37 +1555,71 @@ mod tests {
         let f = &q.filter;
         assert_eq!(q.keyword.as_deref(), Some("logo"));
         assert_eq!(f.types, ["png", "video"]);
-        assert_eq!((f.tags.includes.clone(), f.tags.empty), (vec!["red".to_string()], true));
-        assert_eq!((f.folders.includes.clone(), f.folders.empty), (vec!["F1".to_string()], true));
+        assert_eq!(
+            (f.tags.includes.clone(), f.tags.empty),
+            (vec!["red".to_string()], true)
+        );
+        assert_eq!(
+            (f.folders.includes.clone(), f.folders.empty),
+            (vec!["F1".to_string()], true)
+        );
         assert!(f.ratings.contains(&0) && f.ratings.len() == 1);
-        assert_eq!(f.color.map(|c| (c.rgb, c.accuracy)), Some(([255, 0, 10], 10.0)));
+        assert_eq!(
+            f.color.map(|c| (c.rgb, c.accuracy)),
+            Some(([255, 0, 10], 10.0))
+        );
         assert!(f.shapes.contains(&crate::search::Shape::Square));
         assert_eq!((f.width, f.height), ((Some(100), None), (None, Some(800))));
         assert_eq!(f.size, (Some(1_572_864), None));
-        assert_eq!(f.url, crate::search::TextFilter::Keywords(vec!["dribbble".into(), "shot".into()]));
+        assert_eq!(
+            f.url,
+            crate::search::TextFilter::Keywords(vec!["dribbble".into(), "shot".into()])
+        );
         assert_eq!(f.note, crate::search::TextFilter::No);
         assert!(f.shapes.contains(&crate::search::Shape::Ratio16x9));
         assert_eq!(q.ai, SavedAiRules::default());
-        assert_eq!(f.imported.presets, [crate::search::DatePreset::Today].into());
+        assert_eq!(
+            f.imported.presets,
+            [crate::search::DatePreset::Today].into()
+        );
     }
 
     fn saved(rule: Value) -> SavedFilter {
-        SavedFilter { name: "n".into(), rule, extra: Extra::new() }
+        SavedFilter {
+            name: "n".into(),
+            rule,
+            extra: Extra::new(),
+        }
     }
 
     /// The default rule with these objects as its AI rules.
     fn ai_rule(image: &str, semantic: &str) -> String {
-        DEFAULT_RULE.replace(r#""image":{},"semantic":{}"#, &format!(r#""image":{image},"semantic":{semantic}"#))
+        DEFAULT_RULE.replace(
+            r#""image":{},"semantic":{}"#,
+            &format!(r#""image":{image},"semantic":{semantic}"#),
+        )
     }
 
     #[test]
     fn ai_rules_are_read_from_the_fields_that_turn_them_on() {
-        let read = |image: &str, semantic: &str| saved(serde_json::from_str(&ai_rule(image, semantic)).unwrap()).to_filter().ai;
+        let read = |image: &str, semantic: &str| {
+            saved(serde_json::from_str(&ai_rule(image, semantic)).unwrap())
+                .to_filter()
+                .ai
+        };
         let both = read(r#"{"itemId":"ABC"}"#, r#"{"value":"black cat"}"#);
-        assert_eq!((both.image_item(), both.semantic_text()), (Some("ABC"), Some("black cat")));
+        assert_eq!(
+            (both.image_item(), both.semantic_text()),
+            (Some("ABC"), Some("black cat"))
+        );
         assert!(both.is_active() && !both.has_unreadable());
 
-        for off in [read("{}", "{}"), read(r#"{"itemId":null}"#, r#"{"value":null}"#), read(r#"{"itemId":""}"#, r#"{"value":"  "}"#), read(r#"{"other":1}"#, r#"{"other":1}"#)] {
+        for off in [
+            read("{}", "{}"),
+            read(r#"{"itemId":null}"#, r#"{"value":null}"#),
+            read(r#"{"itemId":""}"#, r#"{"value":"  "}"#),
+            read(r#"{"other":1}"#, r#"{"other":1}"#),
+        ] {
             assert!(!off.is_active(), "{off:?}");
             assert!(!off.has_unreadable(), "{off:?}");
         }
@@ -1280,7 +1639,10 @@ mod tests {
             ("{}", "{}"),
             (r#"{"itemId":"ABC"}"#, "{}"),
             ("{}", r#"{"value":"black cat"}"#),
-            (r#"{"itemId":"ABC","zeta":[1,2],"alpha":{"b":1,"a":0.5}}"#, r#"{"z":true,"value":"black cat","a":null}"#),
+            (
+                r#"{"itemId":"ABC","zeta":[1,2],"alpha":{"b":1,"a":0.5}}"#,
+                r#"{"z":true,"value":"black cat","a":null}"#,
+            ),
             (r#"{"itemId":7}"#, r#"{"value":{"text":"cat"}}"#),
             (r#"{"itemId":null,"base64":"AAAA"}"#, r#"{"value":""}"#),
         ] {
@@ -1294,52 +1656,282 @@ mod tests {
 
     #[test]
     fn a_new_search_saves_in_the_same_shape() {
-        let mut rule = SavedFilter::rule_from_filter(&crate::search::Filter::default(), Some("logo"), |_| None);
+        let mut rule =
+            SavedFilter::rule_from_filter(&crate::search::Filter::default(), Some("logo"), |_| {
+                None
+            });
         SavedAiRules::for_text("black cat").write_to(&mut rule);
         SavedAiRules::for_item("ABC").write_to(&mut rule);
         let text = ai_rule(r#"{"itemId":"ABC"}"#, r#"{"value":"black cat"}"#);
-        assert_eq!(rule.to_string(), format!(r#"{},"keyword":"logo"}}"#, &text[..text.len() - 1]));
+        assert_eq!(
+            rule.to_string(),
+            format!(r#"{},"keyword":"logo"}}"#, &text[..text.len() - 1])
+        );
         let back = saved(rule).to_filter();
-        assert_eq!((back.ai.image_item(), back.ai.semantic_text(), back.keyword.as_deref()), (Some("ABC"), Some("black cat"), Some("logo")));
+        assert_eq!(
+            (
+                back.ai.image_item(),
+                back.ai.semantic_text(),
+                back.keyword.as_deref()
+            ),
+            (Some("ABC"), Some("black cat"), Some("logo"))
+        );
     }
 
     /// Filter -> rule -> Filter for every rule `Filter` has, one at a time.
     #[test]
     fn every_filter_field_survives_a_save() {
-        use crate::search::{ColorQuery, DateFilter, DatePreset, Filter, FontFilter, SetFilter, Shape, TextFilter};
+        use crate::search::{
+            ColorQuery, DateFilter, DatePreset, Filter, FontFilter, SetFilter, Shape, TextFilter,
+        };
         let fonts: std::collections::HashSet<String> = ["Inter-Regular_.ttf".to_string()].into();
-        let dates = DateFilter { presets: [DatePreset::Yesterday, DatePreset::Last90Days].into(), range: Some((1_700_000_000_000, 1_700_086_400_000)), months: [(2024, 3), (2025, 11)].into(), clock: None };
+        let dates = DateFilter {
+            presets: [DatePreset::Yesterday, DatePreset::Last90Days].into(),
+            range: Some((1_700_000_000_000, 1_700_086_400_000)),
+            months: [(2024, 3), (2025, 11)].into(),
+            clock: None,
+        };
         let cases: Vec<(&str, Filter)> = vec![
-            ("tags", Filter { tags: SetFilter { includes: vec!["a".into()], excludes: vec!["b".into()], empty: true, ..Default::default() }, ..Default::default() }),
-            ("folders", Filter { folders: SetFilter { includes: vec!["F1".into()], excludes: vec!["F2".into()], empty: true, ..Default::default() }, ..Default::default() }),
-            ("uncategorized excluded", Filter { folders: SetFilter { excludes: vec!["F2".into()], exclude_empty: true, ..Default::default() }, ..Default::default() }),
-            ("types", Filter { types: vec!["png".into(), "video".into()], ..Default::default() }),
-            ("exclude_types", Filter { exclude_types: vec!["font".into()], ..Default::default() }),
-            ("size", Filter { size: (Some(1024), Some(3 * 1_048_576)), ..Default::default() }),
-            ("width", Filter { width: (Some(10), Some(20)), ..Default::default() }),
-            ("height", Filter { height: (None, Some(30)), ..Default::default() }),
-            ("ratings", Filter { ratings: [0, 4].into(), ..Default::default() }),
-            ("shapes", Filter { shapes: [Shape::Portrait, Shape::PanoramicLandscape].into(), ..Default::default() }),
-            ("ratios", Filter { shapes: [Shape::Ratio4x3, Shape::Ratio3x4, Shape::Ratio16x9, Shape::Ratio9x16].into(), ..Default::default() }),
-            ("custom shape", Filter { custom_shape: Some((2.35, 1.0)), ..Default::default() }),
-            ("url", Filter { url: TextFilter::Keywords(vec!["a".into(), "b".into()]), ..Default::default() }),
-            ("note", Filter { note: TextFilter::No, ..Default::default() }),
-            ("comments", Filter { comments: TextFilter::Has, ..Default::default() }),
-            ("comment keywords", Filter { comments: TextFilter::Keywords(vec!["red".into(), "car".into()]), ..Default::default() }),
-            ("color", Filter { color: Some(ColorQuery { rgb: [9, 8, 7], accuracy: 12.5 }), ..Default::default() }),
-            ("grayscale", Filter { grayscale: true, ..Default::default() }),
-            ("imported", Filter { imported: dates.clone(), ..Default::default() }),
-            ("modified", Filter { modified: dates.clone(), ..Default::default() }),
-            ("created", Filter { created: dates.clone(), ..Default::default() }),
-            ("both ranges", Filter { imported: dates.clone(), modified: DateFilter { range: Some((5, 6)), ..Default::default() }, ..Default::default() }),
-            ("unfinished range", Filter { modified: DateFilter { range: Some((0, 0)), ..Default::default() }, ..Default::default() }),
-            ("duration s", Filter { duration: (Some(90.5), None), ..Default::default() }),
-            ("duration m", Filter { duration: (Some(60.0), Some(5400.0)), ..Default::default() }),
-            ("duration h", Filter { duration: (None, Some(7200.0)), ..Default::default() }),
-            ("bpm", Filter { bpm: (Some(90.0), Some(128.5)), ..Default::default() }),
-            ("cameras", Filter { cameras: ["Canon EOS R5".to_string(), "NIKON Z 6".to_string()].into(), ..Default::default() }),
-            ("font activated", Filter { font: FontFilter::Activated(fonts.clone()), ..Default::default() }),
-            ("font deactivated", Filter { font: FontFilter::Deactivated(fonts.clone()), ..Default::default() }),
+            (
+                "tags",
+                Filter {
+                    tags: SetFilter {
+                        includes: vec!["a".into()],
+                        excludes: vec!["b".into()],
+                        empty: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "folders",
+                Filter {
+                    folders: SetFilter {
+                        includes: vec!["F1".into()],
+                        excludes: vec!["F2".into()],
+                        empty: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "uncategorized excluded",
+                Filter {
+                    folders: SetFilter {
+                        excludes: vec!["F2".into()],
+                        exclude_empty: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "types",
+                Filter {
+                    types: vec!["png".into(), "video".into()],
+                    ..Default::default()
+                },
+            ),
+            (
+                "exclude_types",
+                Filter {
+                    exclude_types: vec!["font".into()],
+                    ..Default::default()
+                },
+            ),
+            (
+                "size",
+                Filter {
+                    size: (Some(1024), Some(3 * 1_048_576)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "width",
+                Filter {
+                    width: (Some(10), Some(20)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "height",
+                Filter {
+                    height: (None, Some(30)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "ratings",
+                Filter {
+                    ratings: [0, 4].into(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "shapes",
+                Filter {
+                    shapes: [Shape::Portrait, Shape::PanoramicLandscape].into(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "ratios",
+                Filter {
+                    shapes: [
+                        Shape::Ratio4x3,
+                        Shape::Ratio3x4,
+                        Shape::Ratio16x9,
+                        Shape::Ratio9x16,
+                    ]
+                    .into(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "custom shape",
+                Filter {
+                    custom_shape: Some((2.35, 1.0)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "url",
+                Filter {
+                    url: TextFilter::Keywords(vec!["a".into(), "b".into()]),
+                    ..Default::default()
+                },
+            ),
+            (
+                "note",
+                Filter {
+                    note: TextFilter::No,
+                    ..Default::default()
+                },
+            ),
+            (
+                "comments",
+                Filter {
+                    comments: TextFilter::Has,
+                    ..Default::default()
+                },
+            ),
+            (
+                "comment keywords",
+                Filter {
+                    comments: TextFilter::Keywords(vec!["red".into(), "car".into()]),
+                    ..Default::default()
+                },
+            ),
+            (
+                "color",
+                Filter {
+                    color: Some(ColorQuery {
+                        rgb: [9, 8, 7],
+                        accuracy: 12.5,
+                    }),
+                    ..Default::default()
+                },
+            ),
+            (
+                "grayscale",
+                Filter {
+                    grayscale: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "imported",
+                Filter {
+                    imported: dates.clone(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "modified",
+                Filter {
+                    modified: dates.clone(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "created",
+                Filter {
+                    created: dates.clone(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "both ranges",
+                Filter {
+                    imported: dates.clone(),
+                    modified: DateFilter {
+                        range: Some((5, 6)),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "unfinished range",
+                Filter {
+                    modified: DateFilter {
+                        range: Some((0, 0)),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "duration s",
+                Filter {
+                    duration: (Some(90.5), None),
+                    ..Default::default()
+                },
+            ),
+            (
+                "duration m",
+                Filter {
+                    duration: (Some(60.0), Some(5400.0)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "duration h",
+                Filter {
+                    duration: (None, Some(7200.0)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "bpm",
+                Filter {
+                    bpm: (Some(90.0), Some(128.5)),
+                    ..Default::default()
+                },
+            ),
+            (
+                "cameras",
+                Filter {
+                    cameras: ["Canon EOS R5".to_string(), "NIKON Z 6".to_string()].into(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "font activated",
+                Filter {
+                    font: FontFilter::Activated(fonts.clone()),
+                    ..Default::default()
+                },
+            ),
+            (
+                "font deactivated",
+                Filter {
+                    font: FontFilter::Deactivated(fonts.clone()),
+                    ..Default::default()
+                },
+            ),
         ];
         for (name, f) in cases {
             let rule = SavedFilter::rule_from_filter(&f, None, |_| None);
@@ -1353,8 +1945,15 @@ mod tests {
     fn new_rules_are_written_in_eagles_shape() {
         use crate::search::{DateFilter, DatePreset, Filter, FontFilter};
         let f = Filter {
-            imported: DateFilter { presets: [DatePreset::Today].into(), range: Some((10, 20)), ..Default::default() },
-            modified: DateFilter { months: [(2024, 3)].into(), ..Default::default() },
+            imported: DateFilter {
+                presets: [DatePreset::Today].into(),
+                range: Some((10, 20)),
+                ..Default::default()
+            },
+            modified: DateFilter {
+                months: [(2024, 3)].into(),
+                ..Default::default()
+            },
             duration: (Some(60.0), Some(5400.0)),
             cameras: ["X100V".to_string()].into(),
             font: FontFilter::Deactivated(Default::default()),
@@ -1362,7 +1961,9 @@ mod tests {
         };
         let text = SavedFilter::rule_from_filter(&f, None, |_| None).to_string();
         let day = |k: &str, today: bool, using: bool, range: &str, ty: &str, months: &str| {
-            format!(r#""{k}":{{"today":{today},"yesterday":false,"last7day":false,"last30day":false,"last90day":false,"last365day":false,"usingRange":{using},{range}"type":"{ty}","selectedMonths":{{{months}}}}}"#)
+            format!(
+                r#""{k}":{{"today":{today},"yesterday":false,"last7day":false,"last30day":false,"last90day":false,"last365day":false,"usingRange":{using},{range}"type":"{ty}","selectedMonths":{{{months}}}}}"#
+            )
         };
         for part in [
             r#""font":{"activated":false,"deactivated":true},"camera":{"X100V":true}"#.to_string(),
@@ -1390,18 +1991,46 @@ mod tests {
             .replace(r#""mtime":{"today":false"#, r#""mtime":{"today":true"#)
             .replace(r#""usingRange":false,"type":"undefined","selectedMonths":{}},"rating""#, r#""usingRange":true,"type":"undefined","selectedMonths":{}},"rating""#)
             .replace(r#""duration":{"unit":"s"}"#, r#""duration":{"unit":"m","min":"1.5","max":"10"}"#);
-        assert_eq!(rule.matches("ILCE").count() + rule.matches("last7day\":true").count() + rule.matches("\"today\":true").count() + rule.matches("\"usingRange\":true").count() + rule.matches("\"min\":\"1.5\"").count() + rule.matches("\"activated\":true").count(), 6, "{rule}");
-        let q = saved(serde_json::from_str(&rule).unwrap()).to_filter_with_fonts(|| ["A_.otf".to_string()].into());
+        assert_eq!(
+            rule.matches("ILCE").count()
+                + rule.matches("last7day\":true").count()
+                + rule.matches("\"today\":true").count()
+                + rule.matches("\"usingRange\":true").count()
+                + rule.matches("\"min\":\"1.5\"").count()
+                + rule.matches("\"activated\":true").count(),
+            6,
+            "{rule}"
+        );
+        let q = saved(serde_json::from_str(&rule).unwrap())
+            .to_filter_with_fonts(|| ["A_.otf".to_string()].into());
         let f = &q.filter;
         assert_eq!(q.ai, SavedAiRules::default());
-        assert_eq!(f.imported, DateFilter { presets: [DatePreset::Last7Days].into(), months: [(2023, 12)].into(), ..Default::default() });
-        assert_eq!(f.modified, DateFilter { presets: [DatePreset::Today].into(), range: Some((1_704_067_200_000, 1_706_659_200_000)), ..Default::default() });
+        assert_eq!(
+            f.imported,
+            DateFilter {
+                presets: [DatePreset::Last7Days].into(),
+                months: [(2023, 12)].into(),
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            f.modified,
+            DateFilter {
+                presets: [DatePreset::Today].into(),
+                range: Some((1_704_067_200_000, 1_706_659_200_000)),
+                ..Default::default()
+            }
+        );
         assert_eq!(f.created, DateFilter::default());
         assert_eq!(f.duration, (Some(90.0), Some(600.0)));
-        assert_eq!(f.cameras, ["ILCE-7M3".to_string(), "DMC-GH5".to_string()].into());
+        assert_eq!(
+            f.cameras,
+            ["ILCE-7M3".to_string(), "DMC-GH5".to_string()].into()
+        );
         assert_eq!(f.font, FontFilter::Activated(["A_.otf".to_string()].into()));
 
-        let off = saved(serde_json::from_str(DEFAULT_RULE).unwrap()).to_filter_with_fonts(|| panic!("font keys read for an inactive rule"));
+        let off = saved(serde_json::from_str(DEFAULT_RULE).unwrap())
+            .to_filter_with_fonts(|| panic!("font keys read for an inactive rule"));
         assert_eq!(off.filter, Default::default());
     }
 
@@ -1409,8 +2038,16 @@ mod tests {
     fn filters_survive_a_save() {
         use crate::search::{ColorQuery, Filter, SetFilter, Shape, TextFilter};
         let mut f = Filter {
-            tags: SetFilter { includes: vec!["a".into()], excludes: vec!["b".into()], ..Default::default() },
-            folders: SetFilter { includes: vec!["F1".into()], empty: true, ..Default::default() },
+            tags: SetFilter {
+                includes: vec!["a".into()],
+                excludes: vec!["b".into()],
+                ..Default::default()
+            },
+            folders: SetFilter {
+                includes: vec!["F1".into()],
+                empty: true,
+                ..Default::default()
+            },
             types: vec!["jpg".into()],
             exclude_types: vec!["font".into()],
             size: (Some(2048), Some(1_048_576)),
@@ -1418,21 +2055,37 @@ mod tests {
             height: (None, Some(20)),
             url: TextFilter::Has,
             note: TextFilter::Keywords(vec!["x".into()]),
-            color: Some(ColorQuery { rgb: [1, 2, 3], accuracy: 20.0 }),
+            color: Some(ColorQuery {
+                rgb: [1, 2, 3],
+                accuracy: 20.0,
+            }),
             grayscale: true,
             bpm: (Some(90.0), Some(128.5)),
             ..Default::default()
         };
         f.ratings.insert(5);
         f.shapes.insert(Shape::PanoramicPortrait);
-        let rule = SavedFilter::rule_from_filter(&f, Some("cat"), |id| (id == "F1").then(|| "One".to_string()));
+        let rule = SavedFilter::rule_from_filter(&f, Some("cat"), |id| {
+            (id == "F1").then(|| "One".to_string())
+        });
         let text = rule.to_string();
-        assert!(text.contains(r#""color":{"gray":true,"value":[1,2,3],"accuracy":20}"#), "{text}");
-        assert!(text.contains(r#""file":{"min":2,"max":1024,"unit":"kb"}"#), "{text}");
+        assert!(
+            text.contains(r#""color":{"gray":true,"value":[1,2,3],"accuracy":20}"#),
+            "{text}"
+        );
+        assert!(
+            text.contains(r#""file":{"min":2,"max":1024,"unit":"kb"}"#),
+            "{text}"
+        );
         assert!(text.contains(r#""folder":{"includes":{"F1":{"id":"F1","name":"One"},"NoFolders":{"id":"NoFolders"}}"#), "{text}");
         assert!(text.ends_with(r#""keyword":"cat"}"#));
         assert!(text.contains(r#""bpm":{"min":90,"max":128.5}"#), "{text}");
-        let back = SavedFilter { name: "n".into(), rule, extra: Extra::new() }.to_filter();
+        let back = SavedFilter {
+            name: "n".into(),
+            rule,
+            extra: Extra::new(),
+        }
+        .to_filter();
         assert_eq!(back.filter, f);
         assert_eq!(back.keyword.as_deref(), Some("cat"));
         assert_eq!(back.ai, SavedAiRules::default());
@@ -1452,10 +2105,18 @@ mod tests {
         let mut list = item.comments();
         assert_eq!(list[0].width, Some(200.into()));
         item.set_comments(&list);
-        assert_eq!(serde_json::to_string(&item).unwrap(), text, "untouched comments round-trip in place");
+        assert_eq!(
+            serde_json::to_string(&item).unwrap(),
+            text,
+            "untouched comments round-trip in place"
+        );
         list.push(Comment::at_time(1.5, "x"));
         item.set_comments(&list);
-        assert!(serde_json::to_string(&item).unwrap().ends_with(r#""duration":1.5,"annotation":"x"}],"star":3}"#));
+        assert!(
+            serde_json::to_string(&item)
+                .unwrap()
+                .ends_with(r#""duration":1.5,"annotation":"x"}],"star":3}"#)
+        );
 
         let mut bare = Item::from_json_str(&format!("{base}}}")).unwrap();
         assert!(bare.comments().is_empty());

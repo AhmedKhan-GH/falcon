@@ -6,7 +6,10 @@
 //! files) keeps the header, the information tab, renaming and activation,
 //! with QuickLook's specimen in place of the drawn tabs.
 
-use eframe::egui::{self, Align2, Color32, FontData, FontFamily, FontId, FontInsert, InsertFontFamily, Pos2, Rect, RichText, Sense, Stroke, TextEdit, Ui, Vec2, vec2};
+use eframe::egui::{
+    self, Align2, Color32, FontData, FontFamily, FontId, FontInsert, InsertFontFamily, Pos2, Rect,
+    RichText, Sense, Stroke, TextEdit, Ui, Vec2, vec2,
+};
 use falcon_library::fontmeta::{self, FontInfo, SAMPLE_LANGUAGES};
 use falcon_library::fontpreview::Specimen;
 use falcon_library::model::Item;
@@ -14,15 +17,17 @@ use falcon_library::{Library, search};
 
 use crate::app::image_edit::Op;
 use crate::app::{Action, App};
-use crate::ui::widgets::icon_button;
 use crate::icons as ic;
 use crate::loader::{Tier, job_for};
 use crate::locale::{tr, tr_key, trf};
 use crate::logic::ViewZoom;
 use crate::theme::{self as t, font, mono};
+use crate::ui::widgets::icon_button;
 
 /// Eagle's waterfall sizes at 100%, in points.
-pub const WATERFALL: [f32; 11] = [72.0, 64.0, 56.0, 48.0, 38.0, 30.0, 24.0, 20.0, 16.0, 14.0, 12.0];
+pub const WATERFALL: [f32; 11] = [
+    72.0, 64.0, 56.0, 48.0, 38.0, 30.0, 24.0, 20.0, 16.0, 14.0, 12.0,
+];
 /// The article's body and heading sizes, and the glyph size, at 100%.
 const BODY: f32 = 18.0;
 const HEADING: f32 = 38.0;
@@ -36,7 +41,9 @@ pub const ZOOM_STEP: f32 = 0.5;
 const WHEEL_THROTTLE: f64 = 0.2;
 
 /// The viewer's tabs, in Eagle's order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum FontTab {
     #[default]
     Article,
@@ -46,7 +53,12 @@ pub enum FontTab {
 }
 
 impl FontTab {
-    pub const ALL: [FontTab; 4] = [FontTab::Article, FontTab::Waterfall, FontTab::Alphabet, FontTab::Info];
+    pub const ALL: [FontTab; 4] = [
+        FontTab::Article,
+        FontTab::Waterfall,
+        FontTab::Alphabet,
+        FontTab::Info,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -71,7 +83,13 @@ pub enum FontTheme {
 }
 
 impl FontTheme {
-    pub const ALL: [FontTheme; 5] = [FontTheme::Auto, FontTheme::Light, FontTheme::Dark, FontTheme::Purple, FontTheme::Yellow];
+    pub const ALL: [FontTheme; 5] = [
+        FontTheme::Auto,
+        FontTheme::Light,
+        FontTheme::Dark,
+        FontTheme::Purple,
+        FontTheme::Yellow,
+    ];
 
     /// Background and text colours; `None` for Auto, which takes the app's.
     pub fn colors(self) -> Option<(Color32, Color32)> {
@@ -199,7 +217,10 @@ pub fn glyph_groups(s: Specimen) -> Vec<(&'static str, String)> {
         (tr_key("Uppercase"), range('A' as u32, 'Z' as u32)),
         (tr_key("Lowercase"), range('a' as u32, 'z' as u32)),
         (tr_key("Numbers"), range('0' as u32, '9' as u32)),
-        (tr_key("Punctuation"), "!?¡¿&@#%*()[]{}.,:;'\"/\\-–—…«»“”‘’$€£¥¢+−×÷=<>©®".to_string()),
+        (
+            tr_key("Punctuation"),
+            "!?¡¿&@#%*()[]{}.,:;'\"/\\-–—…«»“”‘’$€£¥¢+−×÷=<>©®".to_string(),
+        ),
     ];
     match s {
         Specimen::Latin => groups.push((tr_key("Accented"), "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØŒÙÚÛÜÝŸßàáâãäåæçèéêëìíîïñòóôõöøœùúûüýÿ".to_string())),
@@ -234,7 +255,11 @@ pub fn info_rows(info: &FontInfo) -> Vec<(&'static str, String, bool)> {
         (tr_key("Description"), info.description.clone(), false),
         (tr_key("Copyright"), info.copyright.clone(), false),
         (tr_key("Trademark"), info.trademark.clone(), false),
-        (tr_key("Glyphs"), info.glyphs.map(|n| n.to_string()).unwrap_or_default(), false),
+        (
+            tr_key("Glyphs"),
+            info.glyphs.map(|n| n.to_string()).unwrap_or_default(),
+            false,
+        ),
     ];
     rows.into_iter().filter(|r| !r.1.is_empty()).collect()
 }
@@ -243,24 +268,35 @@ pub fn info_rows(info: &FontInfo) -> Vec<(&'static str, String, bool)> {
 /// Returns the name picked.
 fn font_info_grid(ui: &mut Ui, info: &FontInfo, item: &Item, muted: Color32) -> Option<String> {
     let mut name_from = None;
-    egui::Grid::new("font-info").num_columns(2).spacing(vec2(24.0, 10.0)).striped(false).show(ui, |ui| {
-        for (label, value, renames) in info_rows(info) {
-            ui.label(RichText::new(tr(label)).color(muted).font(font(12.5)));
-            ui.horizontal_wrapped(|ui| {
-                ui.set_max_width(560.0);
-                ui.label(RichText::new(&value).font(font(13.0)));
-                if renames && value != item.name && ui.small_button(tr("Use as File Name")).clicked() {
-                    name_from = Some(value.clone());
-                }
-            });
-            ui.end_row();
-        }
-    });
+    egui::Grid::new("font-info")
+        .num_columns(2)
+        .spacing(vec2(24.0, 10.0))
+        .striped(false)
+        .show(ui, |ui| {
+            for (label, value, renames) in info_rows(info) {
+                ui.label(RichText::new(tr(label)).color(muted).font(font(12.5)));
+                ui.horizontal_wrapped(|ui| {
+                    ui.set_max_width(560.0);
+                    ui.label(RichText::new(&value).font(font(13.0)));
+                    if renames
+                        && value != item.name
+                        && ui.small_button(tr("Use as File Name")).clicked()
+                    {
+                        name_from = Some(value.clone());
+                    }
+                });
+                ui.end_row();
+            }
+        });
     name_from
 }
 
 fn metas(item: &Item) -> serde_json::Map<String, serde_json::Value> {
-    item.extra.get("fontMetas").and_then(|m| m.as_object()).cloned().unwrap_or_default()
+    item.extra
+        .get("fontMetas")
+        .and_then(|m| m.as_object())
+        .cloned()
+        .unwrap_or_default()
 }
 
 impl App {
@@ -273,14 +309,21 @@ impl App {
         if self.ws.font_view.id != item.id {
             let family = FontFamily::Name(format!("falcon-font-{}", item.id).into());
             let data = std::fs::read(item.original_path(lib.root())).ok();
-            let sfnt = data.as_deref().and_then(fontmeta::sfnt).map(|c| c.into_owned()).filter(|d| egui_can_read(d));
+            let sfnt = data
+                .as_deref()
+                .and_then(fontmeta::sfnt)
+                .map(|c| c.into_owned())
+                .filter(|d| egui_can_read(d));
             let fallback = sfnt.is_none();
             let family = sfnt.map(|bytes| {
                 // egui keeps a font once added; adding the same name again is a no-op.
                 ctx.add_font(FontInsert {
                     name: format!("falcon-font-{}", item.id),
                     data: FontData::from_owned(bytes),
-                    families: vec![InsertFontFamily { family: family.clone(), priority: egui::FontPriority::Highest }],
+                    families: vec![InsertFontFamily {
+                        family: family.clone(),
+                        priority: egui::FontPriority::Highest,
+                    }],
                 });
                 family
             });
@@ -335,7 +378,13 @@ impl App {
         // The grayscale preview grays the specimen's colours, as Eagle's
         // filter grays its font page.
         let grayscale = self.modes.grayscale;
-        let gray = move |c: Color32| if grayscale { crate::logic::gray_color(c) } else { c };
+        let gray = move |c: Color32| {
+            if grayscale {
+                crate::logic::gray_color(c)
+            } else {
+                c
+            }
+        };
         let (bg, ink) = look.theme.colors().unwrap_or((t::p().main, t::p().text));
         let (bg, ink, accent) = (gray(bg), gray(ink), gray(t::p().primary));
         let muted = ink.gamma_multiply(0.6);
@@ -354,8 +403,24 @@ impl App {
         }
         // ⌘-, ⌃- or ⌥-scrolling (or pinching) zooms a step at a time.
         if ui.rect_contains_pointer(area) {
-            let (pinch, alt_scroll, now) = ui.input(|i| (i.zoom_delta(), if i.modifiers.alt { i.smooth_scroll_delta.y } else { 0.0 }, i.time));
-            let dir = if pinch > 1.0 || alt_scroll > 5.0 { Some(true) } else if pinch < 1.0 || alt_scroll < -5.0 { Some(false) } else { None };
+            let (pinch, alt_scroll, now) = ui.input(|i| {
+                (
+                    i.zoom_delta(),
+                    if i.modifiers.alt {
+                        i.smooth_scroll_delta.y
+                    } else {
+                        0.0
+                    },
+                    i.time,
+                )
+            });
+            let dir = if pinch > 1.0 || alt_scroll > 5.0 {
+                Some(true)
+            } else if pinch < 1.0 || alt_scroll < -5.0 {
+                Some(false)
+            } else {
+                None
+            };
             if alt_scroll != 0.0 {
                 ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
             }
@@ -368,14 +433,21 @@ impl App {
             }
         }
 
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink2(vec2(48.0, 16.0))));
+        let mut child =
+            ui.new_child(egui::UiBuilder::new().max_rect(area.shrink2(vec2(48.0, 16.0))));
         let ui = &mut child;
         ui.visuals_mut().override_text_color = Some(ink);
 
         // Header: the file name (edit to rename), the activate switch and
         // the PostScript name.
         let info = FontInfo::from_metas(&metas(item));
-        let (rename, toggle) = self.font_header(ui, item, &info, FontId::new(26.0, family.clone()), [ink, muted, accent]);
+        let (rename, toggle) = self.font_header(
+            ui,
+            item,
+            &info,
+            FontId::new(26.0, family.clone()),
+            [ink, muted, accent],
+        );
         ui.add_space(10.0);
 
         // Tabs at the left; language and themes at the right.
@@ -383,8 +455,21 @@ impl App {
         ui.horizontal(|ui| {
             for tab in FontTab::ALL {
                 let on = self.font_look.tab == tab;
-                let text = RichText::new(tr(tab.label())).color(if on { ink } else { muted }).font(font(13.0));
-                if ui.add(egui::Button::new(text).fill(if on { ink.gamma_multiply(0.12) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE)).clicked() {
+                let text = RichText::new(tr(tab.label()))
+                    .color(if on { ink } else { muted })
+                    .font(font(13.0));
+                if ui
+                    .add(
+                        egui::Button::new(text)
+                            .fill(if on {
+                                ink.gamma_multiply(0.12)
+                            } else {
+                                Color32::TRANSPARENT
+                            })
+                            .stroke(Stroke::NONE),
+                    )
+                    .clicked()
+                {
                     self.font_look.tab = tab;
                 }
             }
@@ -394,25 +479,46 @@ impl App {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                     let p = ui.painter();
                     p.circle_filled(r.center(), 10.0, gray(sbg));
-                    let ring = if self.font_look.theme == *theme { Stroke::new(2.0, accent) } else { Stroke::new(1.0, muted) };
+                    let ring = if self.font_look.theme == *theme {
+                        Stroke::new(2.0, accent)
+                    } else {
+                        Stroke::new(1.0, muted)
+                    };
                     p.circle_stroke(r.center(), 10.0, ring);
                     let glyph = if *theme == FontTheme::Auto { "A" } else { "a" };
-                    p.text(r.center(), Align2::CENTER_CENTER, glyph, font(12.0), gray(sink));
+                    p.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        glyph,
+                        font(12.0),
+                        gray(sink),
+                    );
                     if resp.on_hover_text(tr(theme.label())).clicked() {
                         self.font_look.theme = *theme;
                     }
                 }
                 ui.add_space(8.0);
-                let current = SAMPLE_LANGUAGES.iter().find(|(c, _)| *c == language_code(specimen)).map_or("English", |l| l.1);
-                ui.menu_button(RichText::new(format!("{current} ▾")).color(ink).font(font(12.5)), |ui| {
-                    ui.label(RichText::new(tr("Sample language")).font(font(11.5)).weak());
-                    for (code, name) in SAMPLE_LANGUAGES {
-                        if ui.selectable_label(code == language_code(specimen), name).clicked() {
-                            language = Some(code);
-                            ui.close();
+                let current = SAMPLE_LANGUAGES
+                    .iter()
+                    .find(|(c, _)| *c == language_code(specimen))
+                    .map_or("English", |l| l.1);
+                ui.menu_button(
+                    RichText::new(format!("{current} ▾"))
+                        .color(ink)
+                        .font(font(12.5)),
+                    |ui| {
+                        ui.label(RichText::new(tr("Sample language")).font(font(11.5)).weak());
+                        for (code, name) in SAMPLE_LANGUAGES {
+                            if ui
+                                .selectable_label(code == language_code(specimen), name)
+                                .clicked()
+                            {
+                                language = Some(code);
+                                ui.close();
+                            }
                         }
-                    }
-                })
+                    },
+                )
                 .response
                 .on_hover_text(tr("The language of the sample text and the thumbnail"));
             });
@@ -425,16 +531,45 @@ impl App {
             ui.horizontal(|ui| {
                 let fv = &mut self.ws.font_view;
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
-                if icon_button(ui, r.center(), ic::MINUS, 15.0, fv.zoom > ZOOM_MIN, tr("Smaller (⌘−)")).clicked() {
+                if icon_button(
+                    ui,
+                    r.center(),
+                    ic::MINUS,
+                    15.0,
+                    fv.zoom > ZOOM_MIN,
+                    tr("Smaller (⌘−)"),
+                )
+                .clicked()
+                {
                     fv.zoom = zoom_step(fv.zoom, false);
                 }
                 ui.spacing_mut().slider_width = 220.0;
-                ui.add(egui::Slider::new(&mut fv.zoom, ZOOM_MIN..=ZOOM_MAX).show_value(false).logarithmic(true));
+                ui.add(
+                    egui::Slider::new(&mut fv.zoom, ZOOM_MIN..=ZOOM_MAX)
+                        .show_value(false)
+                        .logarithmic(true),
+                );
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
-                if icon_button(ui, r.center(), ic::PLUS, 15.0, fv.zoom < ZOOM_MAX, tr("Larger (⌘=)")).clicked() {
+                if icon_button(
+                    ui,
+                    r.center(),
+                    ic::PLUS,
+                    15.0,
+                    fv.zoom < ZOOM_MAX,
+                    tr("Larger (⌘=)"),
+                )
+                .clicked()
+                {
                     fv.zoom = zoom_step(fv.zoom, true);
                 }
-                let pct = ui.add(egui::Label::new(RichText::new(format!("{:.0}%", fv.zoom * 100.0)).font(mono(12.0)).color(muted)).sense(Sense::click()));
+                let pct = ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("{:.0}%", fv.zoom * 100.0))
+                            .font(mono(12.0))
+                            .color(muted),
+                    )
+                    .sense(Sense::click()),
+                );
                 if pct.on_hover_text(tr("Click for 100% (⌘0)")).clicked() {
                     fv.zoom = 1.0;
                 }
@@ -447,18 +582,26 @@ impl App {
         ui.add_space(8.0);
 
         let mut name_from = None;
-        egui::ScrollArea::vertical().id_salt(("font-view", tab)).auto_shrink([false, false]).show(ui, |ui| match tab {
-            FontTab::Article => self.font_article(ui, &family, specimen, ink),
-            FontTab::Waterfall => self.font_waterfall(ui, &family, ink, muted),
-            FontTab::Alphabet => self.font_alphabet(ui, &family, specimen, ink, muted, bg),
-            FontTab::Info => name_from = font_info_grid(ui, &info, item, muted),
-        });
+        egui::ScrollArea::vertical()
+            .id_salt(("font-view", tab))
+            .auto_shrink([false, false])
+            .show(ui, |ui| match tab {
+                FontTab::Article => self.font_article(ui, &family, specimen, ink),
+                FontTab::Waterfall => self.font_waterfall(ui, &family, ink, muted),
+                FontTab::Alphabet => self.font_alphabet(ui, &family, specimen, ink, muted, bg),
+                FontTab::Info => name_from = font_info_grid(ui, &info, item, muted),
+            });
 
         if let Some(name) = rename.or(name_from) {
-            self.ws.actions.push(Action::Edit(Op::Rename(item.id.clone(), name)));
+            self.ws
+                .actions
+                .push(Action::Edit(Op::Rename(item.id.clone(), name)));
         }
         if let Some(code) = language {
-            self.ws.actions.push(Action::Edit(Op::FontLanguage(item.id.clone(), code.to_string())));
+            self.ws.actions.push(Action::Edit(Op::FontLanguage(
+                item.id.clone(),
+                code.to_string(),
+            )));
         }
         if let Some(on) = toggle {
             self.toggle_font(lib, item, on);
@@ -468,7 +611,14 @@ impl App {
     /// The header: the file name (edit to rename) in `name_font`, the
     /// activate switch and the PostScript name. Returns a typed new name
     /// and a requested activation change.
-    fn font_header(&mut self, ui: &mut Ui, item: &Item, info: &FontInfo, name_font: FontId, [ink, muted, accent]: [Color32; 3]) -> (Option<String>, Option<bool>) {
+    fn font_header(
+        &mut self,
+        ui: &mut Ui,
+        item: &Item,
+        info: &FontInfo,
+        name_font: FontId,
+        [ink, muted, accent]: [Color32; 3],
+    ) -> (Option<String>, Option<bool>) {
         let mut rename = None;
         let mut toggle = None;
         ui.horizontal(|ui| {
@@ -496,23 +646,40 @@ impl App {
                 use crate::font_install::Activation;
                 // A font only in Eagle's folder is Eagle's to deactivate.
                 let (label, tip) = match state {
-                    Activation::Off => (tr_key("Activate"), tr_key("Install the font for every app")),
+                    Activation::Off => {
+                        (tr_key("Activate"), tr_key("Install the font for every app"))
+                    }
                     Activation::Falcon => (tr_key("Activated"), tr_key("Deactivate the font")),
-                    Activation::Eagle => (tr_key("Activated by Eagle"), tr_key("Eagle installed this font; deactivate it in Eagle")),
+                    Activation::Eagle => (
+                        tr_key("Activated by Eagle"),
+                        tr_key("Eagle installed this font; deactivate it in Eagle"),
+                    ),
                 };
                 let active = state != Activation::Off;
-                let b = egui::Button::new(RichText::new(tr(label)).color(if active { Color32::WHITE } else { ink }))
-                    .fill(if active { accent } else { Color32::TRANSPARENT })
-                    .stroke(Stroke::new(1.0, muted));
+                let b = egui::Button::new(RichText::new(tr(label)).color(if active {
+                    Color32::WHITE
+                } else {
+                    ink
+                }))
+                .fill(if active { accent } else { Color32::TRANSPARENT })
+                .stroke(Stroke::new(1.0, muted));
                 let r = ui.add_enabled(state != Activation::Eagle, b);
-                let r = if state == Activation::Eagle { r.on_disabled_hover_text(tr(tip)) } else { r.on_hover_text(tr(tip)) };
+                let r = if state == Activation::Eagle {
+                    r.on_disabled_hover_text(tr(tip))
+                } else {
+                    r.on_hover_text(tr(tip))
+                };
                 if r.clicked() {
                     toggle = Some(!active);
                 }
             }
         });
         if !info.postscript.is_empty() {
-            ui.label(RichText::new(&info.postscript).color(muted).font(font(12.0)));
+            ui.label(
+                RichText::new(&info.postscript)
+                    .color(muted)
+                    .font(font(12.0)),
+            );
         }
         (rename, toggle)
     }
@@ -521,36 +688,69 @@ impl App {
     /// renders (else the thumbnail) and the information tab.
     fn font_fallback_view(&mut self, ui: &mut Ui, lib: &Library, item: &Item, area: Rect) {
         let grayscale = self.modes.grayscale;
-        let gray = move |c: Color32| if grayscale { crate::logic::gray_color(c) } else { c };
+        let gray = move |c: Color32| {
+            if grayscale {
+                crate::logic::gray_color(c)
+            } else {
+                c
+            }
+        };
         let (bg, ink, accent) = (gray(t::p().main), gray(t::p().text), gray(t::p().primary));
         let muted = ink.gamma_multiply(0.6);
         ui.painter().rect_filled(area, 0.0, bg);
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink2(vec2(48.0, 16.0))));
+        let mut child =
+            ui.new_child(egui::UiBuilder::new().max_rect(area.shrink2(vec2(48.0, 16.0))));
         let ui = &mut child;
         ui.visuals_mut().override_text_color = Some(ink);
         let info = FontInfo::from_metas(&metas(item));
-        let (rename, toggle) = self.font_header(ui, item, &info, FontId::proportional(26.0), [ink, muted, accent]);
+        let (rename, toggle) = self.font_header(
+            ui,
+            item,
+            &info,
+            FontId::proportional(26.0),
+            [ink, muted, accent],
+        );
         ui.add_space(10.0);
 
         // Two tabs: the specimen and the information.
         ui.horizontal(|ui| {
             for (label, info_tab) in [(tr_key("Specimen"), false), (tr_key("Info"), true)] {
                 let on = self.ws.font_view.fallback_info == info_tab;
-                let text = RichText::new(tr(label)).color(if on { ink } else { muted }).font(font(13.0));
-                if ui.add(egui::Button::new(text).fill(if on { ink.gamma_multiply(0.12) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE)).clicked() {
+                let text = RichText::new(tr(label))
+                    .color(if on { ink } else { muted })
+                    .font(font(13.0));
+                if ui
+                    .add(
+                        egui::Button::new(text)
+                            .fill(if on {
+                                ink.gamma_multiply(0.12)
+                            } else {
+                                Color32::TRANSPARENT
+                            })
+                            .stroke(Stroke::NONE),
+                    )
+                    .clicked()
+                {
                     self.ws.font_view.fallback_info = info_tab;
                 }
             }
             ui.add_space(12.0);
-            ui.label(RichText::new(tr("Drawn by QuickLook: falcon can't read this font itself")).color(muted).font(font(11.5)));
+            ui.label(
+                RichText::new(tr("Drawn by QuickLook: falcon can't read this font itself"))
+                    .color(muted)
+                    .font(font(11.5)),
+            );
         });
         ui.add_space(8.0);
 
         let mut name_from = None;
         if self.ws.font_view.fallback_info {
-            egui::ScrollArea::vertical().id_salt("font-view-fallback").auto_shrink([false, false]).show(ui, |ui| {
-                name_from = font_info_grid(ui, &info, item, muted);
-            });
+            egui::ScrollArea::vertical()
+                .id_salt("font-view-fallback")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    name_from = font_info_grid(ui, &info, item, muted);
+                });
         } else {
             // A tier with no job to run counts as failed.
             let mut failed = true;
@@ -560,27 +760,52 @@ impl App {
                     failed &= self.ws.loader.has_failed(&item.id, tier);
                 }
             }
-            let tex = self.ws.loader.get(&item.id, Tier::Full).cloned().or_else(|| self.ws.loader.get(&item.id, Tier::Preview).cloned());
+            let tex = self
+                .ws
+                .loader
+                .get(&item.id, Tier::Full)
+                .cloned()
+                .or_else(|| self.ws.loader.get(&item.id, Tier::Preview).cloned());
             let (rest, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
             match tex {
                 Some(tex) => {
                     let size = tex.size_vec2();
                     let k = (rest.width() / size.x).min(rest.height() / size.y).min(1.0);
                     let r = Rect::from_center_size(rest.center(), size * k);
-                    ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                    ui.painter().image(
+                        tex.id(),
+                        r,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
                 }
                 None if failed => {
-                    ui.painter().text(rest.center(), Align2::CENTER_CENTER, tr("No specimen for this font"), font(13.0), muted);
+                    ui.painter().text(
+                        rest.center(),
+                        Align2::CENTER_CENTER,
+                        tr("No specimen for this font"),
+                        font(13.0),
+                        muted,
+                    );
                 }
                 None => {
-                    ui.painter().text(rest.center(), Align2::CENTER_CENTER, tr("Rendering the specimen…"), font(13.0), muted);
-                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+                    ui.painter().text(
+                        rest.center(),
+                        Align2::CENTER_CENTER,
+                        tr("Rendering the specimen…"),
+                        font(13.0),
+                        muted,
+                    );
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(200));
                 }
             }
         }
 
         if let Some(name) = rename.or(name_from) {
-            self.ws.actions.push(Action::Edit(Op::Rename(item.id.clone(), name)));
+            self.ws
+                .actions
+                .push(Action::Edit(Op::Rename(item.id.clone(), name)));
         }
         if let Some(on) = toggle {
             self.toggle_font(lib, item, on);
@@ -592,7 +817,11 @@ impl App {
         let z = fv.zoom;
         let width = ui.available_width().min(760.0 * z.max(1.0));
         ui.vertical_centered(|ui| {
-            ui.label(RichText::new(samples(specimen).0).font(FontId::new(HEADING * z, family.clone())).color(ink));
+            ui.label(
+                RichText::new(samples(specimen).0)
+                    .font(FontId::new(HEADING * z, family.clone()))
+                    .color(ink),
+            );
         });
         ui.add_space(10.0 * z);
         // The text is editable in place, as in Eagle's article.
@@ -617,7 +846,13 @@ impl App {
             let px = size * fv.zoom;
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(36.0, px.max(14.0)), Sense::hover());
-                ui.painter().text(r.left_center(), Align2::LEFT_CENTER, format!("{size:.0}"), mono(11.0), muted);
+                ui.painter().text(
+                    r.left_center(),
+                    Align2::LEFT_CENTER,
+                    format!("{size:.0}"),
+                    mono(11.0),
+                    muted,
+                );
                 // Every line edits the same text, so an edit shows on all of
                 // them, as in Eagle.
                 let r = ui.add(
@@ -637,12 +872,34 @@ impl App {
         }
     }
 
-    fn font_alphabet(&mut self, ui: &mut Ui, family: &FontFamily, specimen: Specimen, ink: Color32, muted: Color32, bg: Color32) {
+    fn font_alphabet(
+        &mut self,
+        ui: &mut Ui,
+        family: &FontFamily,
+        specimen: Specimen,
+        ink: Color32,
+        muted: Color32,
+        bg: Color32,
+    ) {
         let fid = FontId::new(GLYPH * self.ws.font_view.zoom, family.clone());
         let groups = self.ws.font_view.glyphs.get_or_insert_with(|| {
             // Only what the font draws itself; other characters would show
             // egui's replacement box.
-            ui.ctx().fonts_mut(|f| glyph_groups(specimen).into_iter().map(|(label, chars)| (label, chars.chars().filter(|c| f.has_glyph(&fid, *c)).collect::<String>())).filter(|(_, s)| !s.is_empty()).collect())
+            ui.ctx().fonts_mut(|f| {
+                glyph_groups(specimen)
+                    .into_iter()
+                    .map(|(label, chars)| {
+                        (
+                            label,
+                            chars
+                                .chars()
+                                .filter(|c| f.has_glyph(&fid, *c))
+                                .collect::<String>(),
+                        )
+                    })
+                    .filter(|(_, s)| !s.is_empty())
+                    .collect()
+            })
         });
         let cell = Vec2::splat((fid.size * 1.6).max(20.0));
         let mut hovered = None;
@@ -653,8 +910,14 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
                 for c in chars.chars() {
                     let (r, resp) = ui.allocate_exact_size(cell, Sense::hover());
-                    ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0, muted.gamma_multiply(0.35)), egui::StrokeKind::Inside);
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, c, fid.clone(), ink);
+                    ui.painter().rect_stroke(
+                        r,
+                        0.0,
+                        Stroke::new(1.0, muted.gamma_multiply(0.35)),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter()
+                        .text(r.center(), Align2::CENTER_CENTER, c, fid.clone(), ink);
                     if resp.hovered() {
                         hovered = Some((c, r));
                     }
@@ -666,13 +929,31 @@ impl App {
         if let Some((c, r)) = hovered {
             let size = Vec2::new(180.0, 200.0);
             let screen = ui.ctx().content_rect();
-            let at = Pos2::new((r.center().x - size.x / 2.0).clamp(screen.left(), screen.right() - size.x), (r.top() - size.y - 6.0).max(screen.top()));
+            let at = Pos2::new(
+                (r.center().x - size.x / 2.0).clamp(screen.left(), screen.right() - size.x),
+                (r.top() - size.y - 6.0).max(screen.top()),
+            );
             let pop = Rect::from_min_size(at, size);
-            let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("glyph-zoom")));
+            let p = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                ui.scope_id().with("glyph-zoom"),
+            ));
             p.rect_filled(pop, 8.0, bg);
             p.rect_stroke(pop, 8.0, Stroke::new(1.0, muted), egui::StrokeKind::Inside);
-            p.text(pop.center() - vec2(0.0, 14.0), Align2::CENTER_CENTER, c, FontId::new(120.0, family.clone()), ink);
-            p.text(Pos2::new(pop.center().x, pop.bottom() - 16.0), Align2::CENTER_CENTER, format!("U+{:04X}", c as u32), mono(11.0), muted);
+            p.text(
+                pop.center() - vec2(0.0, 14.0),
+                Align2::CENTER_CENTER,
+                c,
+                FontId::new(120.0, family.clone()),
+                ink,
+            );
+            p.text(
+                Pos2::new(pop.center().x, pop.bottom() - 16.0),
+                Align2::CENTER_CENTER,
+                format!("U+{:04X}", c as u32),
+                mono(11.0),
+                muted,
+            );
         }
     }
 
@@ -680,13 +961,16 @@ impl App {
     /// button does, without asking. falcon writes only its own folder
     /// (`search::falcon_font_dir`), never Eagle's `EagleApp/`.
     fn toggle_font(&mut self, lib: &Library, item: &Item, on: bool) {
-        let Some(dir) = search::falcon_font_dir() else { return };
+        let Some(dir) = search::falcon_font_dir() else {
+            return;
+        };
         let Some(name) = crate::font_install::file_name(item) else {
             self.flash(tr("This font has no PostScript name to install it under"));
             return;
         };
         let result = if on {
-            crate::font_install::activate(&dir, item, &item.original_path(lib.root())).map(|font| crate::font_install::announce(&font))
+            crate::font_install::activate(&dir, item, &item.original_path(lib.root()))
+                .map(|font| crate::font_install::announce(&font))
         } else {
             crate::font_install::withdraw(&dir.join(name));
             crate::font_install::deactivate(&dir, item)
@@ -695,7 +979,11 @@ impl App {
             Ok(()) => {
                 self.ws.font_view.active = activation(item);
                 self.ws.filter_ui.forget_font_keys();
-                self.flash(if on { trf("Activated {name}", &[("name", &item.name)]) } else { trf("Deactivated {name}", &[("name", &item.name)]) });
+                self.flash(if on {
+                    trf("Activated {name}", &[("name", &item.name)])
+                } else {
+                    trf("Deactivated {name}", &[("name", &item.name)])
+                });
             }
             Err(e) => self.flash(trf("Couldn't change the font: {error}", &[("error", &e)])),
         }
@@ -705,14 +993,21 @@ impl App {
 /// The set of characters the alphabet tab would show, for tests.
 #[cfg(test)]
 fn all_chars(s: Specimen) -> std::collections::HashSet<char> {
-    glyph_groups(s).into_iter().flat_map(|(_, g)| g.chars().collect::<Vec<_>>()).collect()
+    glyph_groups(s)
+        .into_iter()
+        .flat_map(|(_, g)| g.chars().collect::<Vec<_>>())
+        .collect()
 }
 
 /// Where `item` is activated, from falcon's font folder and Eagle's; `None`
 /// where there are no such folders.
 fn activation(item: &Item) -> Option<crate::font_install::Activation> {
     let falcon = search::falcon_font_dir()?;
-    Some(crate::font_install::activation(&falcon, search::eagle_font_dir().as_deref(), item))
+    Some(crate::font_install::activation(
+        &falcon,
+        search::eagle_font_dir().as_deref(),
+        item,
+    ))
 }
 
 #[cfg(test)]
@@ -723,7 +1018,9 @@ mod tests {
     fn fonts_egui_cannot_read_are_refused() {
         assert!(!egui_can_read(b"not a font"));
         assert!(!egui_can_read(&[]));
-        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else { return };
+        let Ok(data) = std::fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else {
+            return;
+        };
         assert!(egui_can_read(&data));
         // A registered font lays out text in its own family from the next pass.
         let ctx = egui::Context::default();
@@ -733,17 +1030,34 @@ mod tests {
             ui.ctx().add_font(FontInsert {
                 name: "falcon-font-test".into(),
                 data: FontData::from_owned(data.clone()),
-                families: vec![InsertFontFamily { family: family.clone(), priority: egui::FontPriority::Highest }],
+                families: vec![InsertFontFamily {
+                    family: family.clone(),
+                    priority: egui::FontPriority::Highest,
+                }],
             });
         });
         out.textures_delta.clear();
         let mut width = 0.0;
         let mut out = ctx.run_ui(Default::default(), |ui| {
-            assert!(ui.ctx().fonts(|f| f.definitions().families.contains_key(&family)));
-            width = ui.painter().layout_no_wrap("Sphinx".into(), FontId::new(48.0, family.clone()), Color32::WHITE).size().x;
+            assert!(
+                ui.ctx()
+                    .fonts(|f| f.definitions().families.contains_key(&family))
+            );
+            width = ui
+                .painter()
+                .layout_no_wrap(
+                    "Sphinx".into(),
+                    FontId::new(48.0, family.clone()),
+                    Color32::WHITE,
+                )
+                .size()
+                .x;
             // Arial has Latin letters but no kana.
             let fid = FontId::new(20.0, family.clone());
-            assert!(ui.ctx().fonts_mut(|f| f.has_glyph(&fid, 'A') && !f.has_glyph(&fid, 'あ')));
+            assert!(
+                ui.ctx()
+                    .fonts_mut(|f| f.has_glyph(&fid, 'A') && !f.has_glyph(&fid, 'あ'))
+            );
         });
         out.textures_delta.clear();
         assert!(width > 50.0, "{width}");
@@ -770,27 +1084,54 @@ mod tests {
     #[test]
     fn samples_and_glyphs_follow_the_language() {
         for (code, _) in SAMPLE_LANGUAGES {
-            let s = [Specimen::Latin, Specimen::Japanese, Specimen::Korean, Specimen::SimplifiedChinese, Specimen::TraditionalChinese]
-                .into_iter()
-                .find(|s| language_code(*s) == code)
-                .expect("every language has a specimen");
+            let s = [
+                Specimen::Latin,
+                Specimen::Japanese,
+                Specimen::Korean,
+                Specimen::SimplifiedChinese,
+                Specimen::TraditionalChinese,
+            ]
+            .into_iter()
+            .find(|s| language_code(*s) == code)
+            .expect("every language has a specimen");
             let (heading, body, line) = samples(s);
             assert!(!heading.is_empty() && body.contains("\n\n") && line.contains("0123"));
         }
-        assert!(all_chars(Specimen::Japanese).contains(&'あ') && all_chars(Specimen::Japanese).contains(&'ア'));
-        assert!(all_chars(Specimen::Korean).contains(&'가') && all_chars(Specimen::Korean).contains(&'흐'));
+        assert!(
+            all_chars(Specimen::Japanese).contains(&'あ')
+                && all_chars(Specimen::Japanese).contains(&'ア')
+        );
+        assert!(
+            all_chars(Specimen::Korean).contains(&'가')
+                && all_chars(Specimen::Korean).contains(&'흐')
+        );
         assert!(!all_chars(Specimen::Latin).contains(&'あ'));
         assert!(all_chars(Specimen::Latin).contains(&'é'));
-        assert_eq!(glyph_groups(Specimen::Korean).last().unwrap().1.chars().count(), 95);
+        assert_eq!(
+            glyph_groups(Specimen::Korean)
+                .last()
+                .unwrap()
+                .1
+                .chars()
+                .count(),
+            95
+        );
     }
 
     #[test]
     fn info_rows_skip_empty_values() {
-        let info = FontInfo { postscript: "A-B".into(), family: "A".into(), glyphs: Some(12), ..Default::default() };
+        let info = FontInfo {
+            postscript: "A-B".into(),
+            family: "A".into(),
+            glyphs: Some(12),
+            ..Default::default()
+        };
         let rows = info_rows(&info);
         let labels: Vec<_> = rows.iter().map(|r| r.0).collect();
         assert_eq!(labels, ["PostScript Name", "Family", "Glyphs"]);
-        assert!(rows[0].2 && rows[1].2 && !rows[2].2, "names can become the file name; counts can't");
+        assert!(
+            rows[0].2 && rows[1].2 && !rows[2].2,
+            "names can become the file name; counts can't"
+        );
     }
 }
-

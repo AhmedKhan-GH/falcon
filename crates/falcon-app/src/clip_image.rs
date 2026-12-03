@@ -22,9 +22,9 @@ pub fn pixel_type(ext: &str) -> Option<&'static str> {
 /// still in iCloud.
 #[cfg(target_os = "macos")]
 pub fn copy(path: &Path) -> Result<(), String> {
+    use objc2::msg_send;
     use objc2::rc::{Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2::msg_send;
     use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -45,7 +45,8 @@ pub fn copy(path: &Path) -> Result<(), String> {
         let board = board.ok_or("no pasteboard")?;
         let image_class = AnyClass::get(c"NSImage").ok_or("no NSImage")?;
         let alloc: Allocated<AnyObject> = msg_send![image_class, alloc];
-        let image: Option<Retained<AnyObject>> = msg_send![alloc, initWithContentsOfFile: &*ns_path];
+        let image: Option<Retained<AnyObject>> =
+            msg_send![alloc, initWithContentsOfFile: &*ns_path];
         let image = image.ok_or("the picture could not be read")?;
         let tiff: Option<Retained<NSData>> = msg_send![&*image, TIFFRepresentation];
         let tiff = tiff.ok_or("the picture could not be converted")?;
@@ -67,7 +68,11 @@ pub fn copy(path: &Path) -> Result<(), String> {
         let t = NSString::from_str("NSFilenamesPboardType");
         let done: bool = msg_send![&*board, setPropertyList: &*names, forType: &*t];
         ok &= done;
-        if ok { Ok(()) } else { Err("the pasteboard refused a type".into()) }
+        if ok {
+            Ok(())
+        } else {
+            Err("the pasteboard refused a type".into())
+        }
     }
 }
 

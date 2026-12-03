@@ -68,13 +68,22 @@ impl Rename {
     /// to 255 characters.
     pub fn apply(&self, s: &Subject, index: usize, now: DateTime<Local>) -> String {
         let name = match &self.method {
-            Method::Format { template, start } => format_name(template, s, *start as usize + index, now),
+            Method::Format { template, start } => {
+                format_name(template, s, *start as usize + index, now)
+            }
             Method::Replace { find, with } => replace_name(s.name, find, with),
         };
         // Eagle falls back to the original before changing the case. (A
         // replace that empties the name would leave it empty in Eagle.)
-        let name = if name.is_empty() { s.name.to_string() } else { name };
-        change_case(&name, self.case).chars().take(MAX_CHARS).collect()
+        let name = if name.is_empty() {
+            s.name.to_string()
+        } else {
+            name
+        };
+        change_case(&name, self.case)
+            .chars()
+            .take(MAX_CHARS)
+            .collect()
     }
 }
 
@@ -86,7 +95,11 @@ fn parse_regex(find: &str) -> Option<(Regex, bool)> {
     if pattern.is_empty() || !flags.chars().all(|c| c.is_ascii_lowercase()) {
         return None;
     }
-    let re = RegexBuilder::new(pattern).case_insensitive(flags.contains('i')).multi_line(flags.contains('m')).build().ok()?;
+    let re = RegexBuilder::new(pattern)
+        .case_insensitive(flags.contains('i'))
+        .multi_line(flags.contains('m'))
+        .build()
+        .ok()?;
     Some((re, flags.contains('g')))
 }
 
@@ -111,7 +124,10 @@ fn replace_token(text: &mut String, letters: &str, more: bool, with: &str) {
         let mut end = at + want.len();
         if more {
             let last = want.as_bytes()[want.len() - 1];
-            let extra = lower.as_bytes()[end..].iter().take_while(|&&b| b == last).count();
+            let extra = lower.as_bytes()[end..]
+                .iter()
+                .take_while(|&&b| b == last)
+                .count();
             if extra == 0 {
                 from = at + 1;
                 continue;
@@ -146,16 +162,45 @@ fn format_name(template: &str, s: &Subject, n: usize, now: DateTime<Local>) -> S
             replace_token(&mut out, letters, more, &pad(width));
         }
     }
-    let local = |ms: u64| Local.timestamp_millis_opt(ms as i64).single().unwrap_or(now);
-    let dates = [("D", now, '-'), ("M", local(s.modified), '_'), ("B", local(s.created), '_')];
+    let local = |ms: u64| {
+        Local
+            .timestamp_millis_opt(ms as i64)
+            .single()
+            .unwrap_or(now)
+    };
+    let dates = [
+        ("D", now, '-'),
+        ("M", local(s.modified), '_'),
+        ("B", local(s.created), '_'),
+    ];
     for (letter, t, sep) in dates {
         let ymd = format!("%Y{sep}%m{sep}%d");
         let forms = [
-            (format!("{letter}{letter}"), true, t.format("%b %-d, %Y").to_string()),
-            (format!("{letter}{letter}{letter}"), false, t.format("%b %-d, %Y").to_string()),
-            (format!("{letter}{letter}"), false, t.format(&format!("%m{sep}%d")).to_string()),
-            (format!("{letter}HMS"), false, t.format(&format!("{ymd} %H_%M_%S")).to_string()),
-            (format!("{letter}HM"), false, t.format(&format!("{ymd} %H_%M")).to_string()),
+            (
+                format!("{letter}{letter}"),
+                true,
+                t.format("%b %-d, %Y").to_string(),
+            ),
+            (
+                format!("{letter}{letter}{letter}"),
+                false,
+                t.format("%b %-d, %Y").to_string(),
+            ),
+            (
+                format!("{letter}{letter}"),
+                false,
+                t.format(&format!("%m{sep}%d")).to_string(),
+            ),
+            (
+                format!("{letter}HMS"),
+                false,
+                t.format(&format!("{ymd} %H_%M_%S")).to_string(),
+            ),
+            (
+                format!("{letter}HM"),
+                false,
+                t.format(&format!("{ymd} %H_%M")).to_string(),
+            ),
             (letter.to_string(), false, t.format(&ymd).to_string()),
         ];
         for _ in 0..2 {
@@ -215,11 +260,20 @@ mod tests {
     }
 
     fn fmt(template: &str, start: u32) -> Rename {
-        Rename { method: Method::Format { template: template.into(), start }, case: TextCase::Keep }
+        Rename {
+            method: Method::Format {
+                template: template.into(),
+                start,
+            },
+            case: TextCase::Keep,
+        }
     }
 
     fn subject(name: &str) -> Subject<'_> {
-        Subject { name, ..Default::default() }
+        Subject {
+            name,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -228,7 +282,10 @@ mod tests {
         assert_eq!(r.apply(&subject("a"), 0, now()), "Shot 001");
         assert_eq!(r.apply(&subject("a"), 41, now()), "Shot 042");
         assert_eq!(fmt("%n-%NN", 7).apply(&subject("a"), 2, now()), "9-09");
-        assert_eq!(fmt("x%NNNNNNNNNNNN", 0).apply(&subject("a"), 5, now()), "x000000005");
+        assert_eq!(
+            fmt("x%NNNNNNNNNNNN", 0).apply(&subject("a"), 5, now()),
+            "x000000005"
+        );
         // Past the padding the number is written in full.
         assert_eq!(fmt("%N", 1).apply(&subject("a"), 11, now()), "12");
     }
@@ -236,13 +293,28 @@ mod tests {
     #[test]
     fn original_name_dates_and_tags() {
         let tags = vec!["sky".to_string(), "blue".to_string()];
-        let modified = Local.with_ymd_and_hms(2024, 12, 31, 23, 59, 58).unwrap().timestamp_millis() as u64;
-        let s = Subject { name: "Logo", modified, created: modified, tags: &tags, folders: &[] };
+        let modified = Local
+            .with_ymd_and_hms(2024, 12, 31, 23, 59, 58)
+            .unwrap()
+            .timestamp_millis() as u64;
+        let s = Subject {
+            name: "Logo",
+            modified,
+            created: modified,
+            tags: &tags,
+            folders: &[],
+        };
         assert_eq!(fmt("* (%D)", 1).apply(&s, 0, now()), "Logo (2026-03-07)");
-        assert_eq!(fmt("%dd %DHM", 1).apply(&s, 0, now()), "03-07 2026-03-07 09_05");
+        assert_eq!(
+            fmt("%dd %DHM", 1).apply(&s, 0, now()),
+            "03-07 2026-03-07 09_05"
+        );
         assert_eq!(fmt("%DHMS", 1).apply(&s, 0, now()), "2026-03-07 09_05_02");
         assert_eq!(fmt("%DDD", 1).apply(&s, 0, now()), "Mar 7, 2026");
-        assert_eq!(fmt("%M / %bb / %MHMS", 1).apply(&s, 0, now()), "2024_12_31 / 12_31 / 2024_12_31 23_59_58");
+        assert_eq!(
+            fmt("%M / %bb / %MHMS", 1).apply(&s, 0, now()),
+            "2024_12_31 / 12_31 / 2024_12_31 23_59_58"
+        );
         assert_eq!(fmt("* %T", 1).apply(&s, 0, now()), "Logo blue-sky");
         // A lower-case %t is left as typed, as in Eagle.
         assert_eq!(fmt("* %t", 1).apply(&s, 0, now()), "Logo %t");
@@ -256,27 +328,63 @@ mod tests {
 
     #[test]
     fn find_and_replace_plain_and_regex() {
-        let r = |find: &str, with: &str| Rename { method: Method::Replace { find: find.into(), with: with.into() }, case: TextCase::Keep };
+        let r = |find: &str, with: &str| Rename {
+            method: Method::Replace {
+                find: find.into(),
+                with: with.into(),
+            },
+            case: TextCase::Keep,
+        };
         assert_eq!(r("a", "o").apply(&subject("banana"), 0, now()), "bonono");
         assert_eq!(r("/a/", "o").apply(&subject("banana"), 0, now()), "bonana");
-        assert_eq!(r("/A/gi", "o").apply(&subject("banana"), 0, now()), "bonono");
-        assert_eq!(r("/(\\d+)/g", "#$1").apply(&subject("v1 v22"), 0, now()), "v#1 v#22");
+        assert_eq!(
+            r("/A/gi", "o").apply(&subject("banana"), 0, now()),
+            "bonono"
+        );
+        assert_eq!(
+            r("/(\\d+)/g", "#$1").apply(&subject("v1 v22"), 0, now()),
+            "v#1 v#22"
+        );
         // Not a valid regex: plain text.
         assert_eq!(r("/(/", "x").apply(&subject("a/(/b"), 0, now()), "axb");
         // Replacing everything away keeps the name.
-        assert_eq!(r("banana", "").apply(&subject("banana"), 0, now()), "banana");
+        assert_eq!(
+            r("banana", "").apply(&subject("banana"), 0, now()),
+            "banana"
+        );
         assert!(!r("", "x").is_ready());
         assert!(!fmt("", 1).is_ready());
     }
 
     #[test]
     fn text_case_and_length() {
-        let cased = |case| Rename { method: Method::Format { template: "*".into(), start: 1 }, case };
+        let cased = |case| Rename {
+            method: Method::Format {
+                template: "*".into(),
+                start: 1,
+            },
+            case,
+        };
         let s = subject("hello wORLD (draft) élan");
-        assert_eq!(cased(TextCase::Upper).apply(&s, 0, now()), "HELLO WORLD (DRAFT) ÉLAN");
-        assert_eq!(cased(TextCase::Lower).apply(&s, 0, now()), "hello world (draft) élan");
-        assert_eq!(cased(TextCase::Capitalize).apply(&s, 0, now()), "Hello World (Draft) éLan");
+        assert_eq!(
+            cased(TextCase::Upper).apply(&s, 0, now()),
+            "HELLO WORLD (DRAFT) ÉLAN"
+        );
+        assert_eq!(
+            cased(TextCase::Lower).apply(&s, 0, now()),
+            "hello world (draft) élan"
+        );
+        assert_eq!(
+            cased(TextCase::Capitalize).apply(&s, 0, now()),
+            "Hello World (Draft) éLan"
+        );
         let long = "x".repeat(300);
-        assert_eq!(cased(TextCase::Keep).apply(&subject(&long), 0, now()).chars().count(), 255);
+        assert_eq!(
+            cased(TextCase::Keep)
+                .apply(&subject(&long), 0, now())
+                .chars()
+                .count(),
+            255
+        );
     }
 }

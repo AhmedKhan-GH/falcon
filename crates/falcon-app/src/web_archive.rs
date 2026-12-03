@@ -72,14 +72,26 @@ impl Archives {
         self.get_with(key, file, Limits::default(), move || ctx.request_repaint())
     }
 
-    fn get_with(&mut self, key: &str, file: &Path, limits: Limits, wake: impl FnOnce() + Send + 'static) -> State {
+    fn get_with(
+        &mut self,
+        key: &str,
+        file: &Path,
+        limits: Limits,
+        wake: impl FnOnce() + Send + 'static,
+    ) -> State {
         self.used = true;
         if self.job.as_ref().is_none_or(|j| j.key != key) {
             self.clear();
             self.job = Some(start(key, file, limits, wake));
         }
-        let Some(job) = &self.job else { return State::Pending };
-        match &*job.result.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
+        let Some(job) = &self.job else {
+            return State::Pending;
+        };
+        match &*job
+            .result
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
             None => State::Pending,
             Some(Ok(r)) => State::Ready(r.clone()),
             Some(Err(e)) => State::Failed(e.clone()),
@@ -123,12 +135,21 @@ fn start(key: &str, file: &Path, limits: Limits, wake: impl FnOnce() + Send + 's
     let dir = root().join(format!("{pid}-{n}"));
     let result: Slot = Arc::default();
     let cancel = Arc::new(AtomicBool::new(false));
-    let (slot, stop, path, folder) = (result.clone(), cancel.clone(), file.to_path_buf(), dir.clone());
+    let (slot, stop, path, folder) = (
+        result.clone(),
+        cancel.clone(),
+        file.to_path_buf(),
+        dir.clone(),
+    );
     let work = move || {
         let out = std::fs::create_dir_all(&folder)
             .map_err(mhtml::MhtmlError::from)
             .and_then(|()| mhtml::unpack_file(&path, &folder, limits, Policy::Offline))
-            .map(|u| Ready { root: u.root, address: u.address, subject: u.subject })
+            .map(|u| Ready {
+                root: u.root,
+                address: u.address,
+                subject: u.subject,
+            })
             .map_err(|e| e.to_string());
         if stop.load(Ordering::SeqCst) {
             // The viewer moved on while this ran.
@@ -141,13 +162,26 @@ fn start(key: &str, file: &Path, limits: Limits, wake: impl FnOnce() + Send + 's
             }
             let _ = std::fs::remove_dir_all(&folder);
         }
-        *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(out);
+        *slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(out);
         wake();
     };
-    if std::thread::Builder::new().name("falcon-mhtml".into()).spawn(work).is_err() {
-        *result.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Err("no thread".into()));
+    if std::thread::Builder::new()
+        .name("falcon-mhtml".into())
+        .spawn(work)
+        .is_err()
+    {
+        *result
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Err("no thread".into()));
     }
-    Job { key: key.to_string(), dir, result, cancel }
+    Job {
+        key: key.to_string(),
+        dir,
+        result,
+        cancel,
+    }
 }
 
 /// Removes this process's folders (at quit).
@@ -159,15 +193,23 @@ pub fn remove_own() {
 /// Removes folders other falcons left more than [`STALE`] ago.
 fn sweep() {
     let prefix = format!("{}-", std::process::id());
-    remove_where(&root(), |name, age| !name.starts_with(&prefix) && age.is_some_and(|a| a > STALE));
+    remove_where(&root(), |name, age| {
+        !name.starts_with(&prefix) && age.is_some_and(|a| a > STALE)
+    });
 }
 
 /// Removes the folders in `dir` for which `pick(name, age)` holds.
 fn remove_where(dir: &Path, pick: impl Fn(&str, Option<std::time::Duration>) -> bool) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        let age = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok());
+        let age = e
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok());
         if pick(&name, age) && e.file_type().is_ok_and(|t| t.is_dir()) {
             let _ = std::fs::remove_dir_all(e.path());
         }
@@ -198,17 +240,24 @@ mod tests {
         let file = src.path().join("page.mhtml");
         std::fs::write(&file, SAMPLE).unwrap();
         let mut a = Archives::default();
-        let State::Ready(r) = wait(&mut a, "item1", &file) else { panic!("not unpacked") };
+        let State::Ready(r) = wait(&mut a, "item1", &file) else {
+            panic!("not unpacked")
+        };
         let dir = a.dir().unwrap().to_path_buf();
         assert!(dir.starts_with(root()), "under falcon's temp folder");
         assert_eq!(r.root, dir.join("index.html"));
         assert!(r.root.is_file() && dir.read_dir().unwrap().count() == 2);
-        assert!(!dir.starts_with(src.path()), "nothing is written beside the original");
+        assert!(
+            !dir.starts_with(src.path()),
+            "nothing is written beside the original"
+        );
         // A frame that asked keeps it.
         a.end_frame();
         assert!(dir.is_dir());
         // Another item replaces it.
-        let State::Ready(r2) = wait(&mut a, "item2", &file) else { panic!() };
+        let State::Ready(r2) = wait(&mut a, "item2", &file) else {
+            panic!()
+        };
         assert!(!dir.exists(), "the previous archive's folder is removed");
         let dir2 = r2.root.parent().unwrap().to_path_buf();
         assert_ne!(dir, dir2);
@@ -218,7 +267,9 @@ mod tests {
         assert!(!dir2.exists());
         // So does dropping the owner (a preview window closing).
         let mut b = Archives::default();
-        let State::Ready(r3) = wait(&mut b, "item3", &file) else { panic!() };
+        let State::Ready(r3) = wait(&mut b, "item3", &file) else {
+            panic!()
+        };
         drop(b);
         assert!(!r3.root.exists());
     }
@@ -241,9 +292,15 @@ mod tests {
         }
         let prefix = format!("{}-", std::process::id());
         // Pretend "1-0" is old.
-        remove_where(dir.path(), |name, _| !name.starts_with(&prefix) && name == "1-0");
+        remove_where(dir.path(), |name, _| {
+            !name.starts_with(&prefix) && name == "1-0"
+        });
         assert!(!dir.path().join("1-0").exists());
         assert!(dir.path().join("2-0").exists());
-        assert!(dir.path().join(format!("{}-0", std::process::id())).exists());
+        assert!(
+            dir.path()
+                .join(format!("{}-0", std::process::id()))
+                .exists()
+        );
     }
 }

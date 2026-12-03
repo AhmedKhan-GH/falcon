@@ -99,7 +99,15 @@ impl FilterKind {
     /// Whether the chip sits in the bar before the user changes anything:
     /// Eagle pins Color, Tags, Folders, Shape, Rating and Type.
     pub fn pinned_by_default(self) -> bool {
-        matches!(self, FilterKind::Color | FilterKind::Tags | FilterKind::Folders | FilterKind::Shape | FilterKind::Rating | FilterKind::Types)
+        matches!(
+            self,
+            FilterKind::Color
+                | FilterKind::Tags
+                | FilterKind::Folders
+                | FilterKind::Shape
+                | FilterKind::Rating
+                | FilterKind::Types
+        )
     }
 }
 
@@ -126,7 +134,10 @@ pub const HISTORY_LEN: usize = 200;
 
 impl SearchPrefs {
     pub fn is_pinned(&self, kind: FilterKind) -> bool {
-        self.pinned.get(kind.id()).copied().unwrap_or_else(|| kind.pinned_by_default())
+        self.pinned
+            .get(kind.id())
+            .copied()
+            .unwrap_or_else(|| kind.pinned_by_default())
     }
 
     /// Pins or unpins a filter; the default needs no entry.
@@ -149,7 +160,10 @@ impl SearchPrefs {
                 out.push(k);
             }
         }
-        let rest: Vec<FilterKind> = FilterKind::ALL.into_iter().filter(|k| !out.contains(k)).collect();
+        let rest: Vec<FilterKind> = FilterKind::ALL
+            .into_iter()
+            .filter(|k| !out.contains(k))
+            .collect();
         out.extend(rest);
         out
     }
@@ -163,9 +177,15 @@ impl SearchPrefs {
         }
         let mut list = self.ordered();
         list.retain(|k| *k != kind);
-        let at = before.and_then(|b| list.iter().position(|k| *k == b)).unwrap_or(list.len());
+        let at = before
+            .and_then(|b| list.iter().position(|k| *k == b))
+            .unwrap_or(list.len());
         list.insert(at, kind);
-        self.order = if list == FilterKind::ALL { Vec::new() } else { list.iter().map(|k| k.id().to_string()).collect() };
+        self.order = if list == FilterKind::ALL {
+            Vec::new()
+        } else {
+            list.iter().map(|k| k.id().to_string()).collect()
+        };
     }
 }
 
@@ -210,7 +230,9 @@ impl SearchDebounce {
         if edited {
             self.changed_at = Some(now);
         }
-        let Some(at) = self.changed_at else { return SearchPoll::Idle };
+        let Some(at) = self.changed_at else {
+            return SearchPoll::Idle;
+        };
         let left = at + SEARCH_DEBOUNCE - now;
         if submitted || left <= 0.0 {
             self.changed_at = None;
@@ -233,8 +255,21 @@ mod tests {
     #[test]
     fn pins_default_to_eagles_and_store_only_changes() {
         let mut p = SearchPrefs::default();
-        let shown: Vec<_> = FilterKind::ALL.into_iter().filter(|k| p.is_pinned(*k)).collect();
-        assert_eq!(shown, [FilterKind::Color, FilterKind::Tags, FilterKind::Folders, FilterKind::Shape, FilterKind::Rating, FilterKind::Types]);
+        let shown: Vec<_> = FilterKind::ALL
+            .into_iter()
+            .filter(|k| p.is_pinned(*k))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                FilterKind::Color,
+                FilterKind::Tags,
+                FilterKind::Folders,
+                FilterKind::Shape,
+                FilterKind::Rating,
+                FilterKind::Types
+            ]
+        );
         p.set_pinned(FilterKind::Size, true);
         p.set_pinned(FilterKind::Color, false);
         assert!(p.is_pinned(FilterKind::Size) && !p.is_pinned(FilterKind::Color));
@@ -277,14 +312,25 @@ mod tests {
         assert_eq!(o.len(), FilterKind::ALL.len());
         assert_eq!(&o[..2], [FilterKind::Bpm, FilterKind::Tags]);
         assert_eq!(o[2], FilterKind::Color);
-        assert_eq!(o.iter().collect::<std::collections::HashSet<_>>().len(), o.len());
+        assert_eq!(
+            o.iter().collect::<std::collections::HashSet<_>>().len(),
+            o.len()
+        );
     }
 
     #[test]
     fn moving_a_kind_stores_the_full_order() {
         let mut p = SearchPrefs::default();
         p.move_kind(FilterKind::Color, Some(FilterKind::Rating));
-        assert_eq!(&p.ordered()[..4], [FilterKind::Tags, FilterKind::Folders, FilterKind::Shape, FilterKind::Color]);
+        assert_eq!(
+            &p.ordered()[..4],
+            [
+                FilterKind::Tags,
+                FilterKind::Folders,
+                FilterKind::Shape,
+                FilterKind::Color
+            ]
+        );
         assert_eq!(p.order.len(), FilterKind::ALL.len());
         p.move_kind(FilterKind::Rating, Some(FilterKind::Tags));
         assert_eq!(p.ordered()[0], FilterKind::Rating);
@@ -312,9 +358,17 @@ mod tests {
     fn typed_text_applies_after_the_delay_not_before() {
         let mut d = SearchDebounce::default();
         assert_eq!(d.poll(false, false, 0.0), SearchPoll::Idle);
-        assert!(matches!(d.poll(true, false, 1.0), SearchPoll::Wait(w) if (w - SEARCH_DEBOUNCE).abs() < 1e-9));
-        assert!(matches!(d.poll(false, false, 1.0 + SEARCH_DEBOUNCE / 2.0), SearchPoll::Wait(_)));
-        assert_eq!(d.poll(false, false, 1.0 + SEARCH_DEBOUNCE), SearchPoll::Apply);
+        assert!(
+            matches!(d.poll(true, false, 1.0), SearchPoll::Wait(w) if (w - SEARCH_DEBOUNCE).abs() < 1e-9)
+        );
+        assert!(matches!(
+            d.poll(false, false, 1.0 + SEARCH_DEBOUNCE / 2.0),
+            SearchPoll::Wait(_)
+        ));
+        assert_eq!(
+            d.poll(false, false, 1.0 + SEARCH_DEBOUNCE),
+            SearchPoll::Apply
+        );
         assert_eq!(d.poll(false, false, 5.0), SearchPoll::Idle);
     }
 
@@ -333,7 +387,10 @@ mod tests {
         d.poll(true, false, 0.0);
         assert!(matches!(d.poll(true, false, 0.15), SearchPoll::Wait(_)));
         assert!(matches!(d.poll(false, false, 0.25), SearchPoll::Wait(_)));
-        assert_eq!(d.poll(false, false, 0.15 + SEARCH_DEBOUNCE), SearchPoll::Apply);
+        assert_eq!(
+            d.poll(false, false, 0.15 + SEARCH_DEBOUNCE),
+            SearchPoll::Apply
+        );
     }
 
     #[test]

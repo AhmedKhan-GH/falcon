@@ -3,15 +3,27 @@
 
 use std::path::Path;
 
-use crate::{Attachment, Bitmap, Error, Hit, Info, Layer, LayerNode, Link, OutlineEntry, Rect, Result, SearchOptions, Selection};
+use crate::{
+    Attachment, Bitmap, Error, Hit, Info, Layer, LayerNode, Link, OutlineEntry, Rect, Result,
+    SearchOptions, Selection,
+};
 
 /// Printing needs macOS's PDFKit.
-pub fn print(_path: &Path, _password: Option<&str>, _title: &str, _layers: Option<&[bool]>) -> Result<bool> {
+pub fn print(
+    _path: &Path,
+    _password: Option<&str>,
+    _title: &str,
+    _layers: Option<&[bool]>,
+) -> Result<bool> {
     Err(Error("printing needs macOS".into()))
 }
 
 /// Printing needs macOS's PDFKit.
-pub fn open_for_print(_path: &Path, _password: Option<&str>, _layers: Option<&[bool]>) -> Result<Document> {
+pub fn open_for_print(
+    _path: &Path,
+    _password: Option<&str>,
+    _layers: Option<&[bool]>,
+) -> Result<Document> {
     Err(Error("printing needs macOS".into()))
 }
 

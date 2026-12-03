@@ -41,7 +41,9 @@ fn chain<'a>(folders: &'a [Folder], id: &str) -> Option<Vec<&'a Folder>> {
 /// the first copy of each kept, and the result reversed. Empty for an
 /// unknown folder.
 pub fn folder_auto_tags(folders: &[Folder], id: &str) -> Vec<String> {
-    let Some(chain) = chain(folders, id) else { return Vec::new() };
+    let Some(chain) = chain(folders, id) else {
+        return Vec::new();
+    };
     let mut seen = HashSet::new();
     let mut out: Vec<String> = Vec::new();
     for f in chain.iter().rev() {
@@ -114,7 +116,10 @@ impl Library {
         let mut clean: Vec<String> = Vec::new();
         append_new(&mut clean, tags);
         let Some(folder) = chain(&self.metadata.folders, id).and_then(|c| c.last().copied()) else {
-            return Err(Error::Import { path: self.root().to_path_buf(), reason: format!("no folder {id}") });
+            return Err(Error::Import {
+                path: self.root().to_path_buf(),
+                reason: format!("no folder {id}"),
+            });
         };
         if folder.tags == clean {
             return Ok(0);
@@ -162,7 +167,18 @@ mod tests {
 
     fn tree() -> Vec<Folder> {
         vec![
-            folder("top", &["a", "b"], vec![folder("mid", &["c", "b"], vec![folder("leaf", &["d", "e"], vec![]), folder("bare", &[], vec![])])]),
+            folder(
+                "top",
+                &["a", "b"],
+                vec![folder(
+                    "mid",
+                    &["c", "b"],
+                    vec![
+                        folder("leaf", &["d", "e"], vec![]),
+                        folder("bare", &[], vec![]),
+                    ],
+                )],
+            ),
             folder("other", &["x"], vec![]),
         ]
     }
@@ -187,7 +203,10 @@ mod tests {
     #[test]
     fn several_folders_keep_first_copies() {
         let t = tree();
-        assert_eq!(auto_tags_for(&t, &s(&["other", "mid"])), s(&["x", "a", "b", "c"]));
+        assert_eq!(
+            auto_tags_for(&t, &s(&["other", "mid"])),
+            s(&["x", "a", "b", "c"])
+        );
         assert_eq!(auto_tags_for(&t, &s(&["top", "mid"])), s(&["b", "a", "c"]));
         assert!(auto_tags_for(&t, &[]).is_empty());
     }
@@ -227,7 +246,12 @@ mod tests {
         let mut lib = Library::create(tmp.path().join("A.library")).unwrap();
         lib.metadata.folders = tree();
         lib.save_metadata().unwrap();
-        for (id, folders) in [("A1", vec!["leaf"]), ("A2", vec!["top"]), ("A3", vec!["other"]), ("A4", vec!["bare"])] {
+        for (id, folders) in [
+            ("A1", vec!["leaf"]),
+            ("A2", vec!["top"]),
+            ("A3", vec!["other"]),
+            ("A4", vec!["bare"]),
+        ] {
             let mut i = item(&[], &["k"]);
             i.id = id.into();
             i.folders = s(&folders);
@@ -236,13 +260,20 @@ mod tests {
             lib.register_item(i).unwrap();
         }
         // The new list goes to items in "mid" and below; "top" is above.
-        assert_eq!(lib.set_folder_auto_tags("mid", &s(&["n", "k", "n"])).unwrap(), 2);
+        assert_eq!(
+            lib.set_folder_auto_tags("mid", &s(&["n", "k", "n"]))
+                .unwrap(),
+            2
+        );
         assert_eq!(lib.item("A1").unwrap().tags, s(&["k", "n"]));
         assert_eq!(lib.item("A4").unwrap().tags, s(&["k", "n"]));
         assert_eq!(lib.item("A2").unwrap().tags, s(&["k"]));
         assert_eq!(lib.item("A3").unwrap().tags, s(&["k"]));
         let mid = &lib.metadata.folders[0].children[0];
-        assert_eq!((mid.tags.clone(), mid.extend_tags.clone()), (s(&["n", "k"]), None));
+        assert_eq!(
+            (mid.tags.clone(), mid.extend_tags.clone()),
+            (s(&["n", "k"]), None)
+        );
         // The same list again changes nothing.
         assert_eq!(lib.set_folder_auto_tags("mid", &s(&["n", "k"])).unwrap(), 0);
         // Taking a tag off leaves it on the items.

@@ -115,7 +115,10 @@ pub fn advance(
     let (a, b) = bounds(total, range);
     let mut cur = into_range(frame, total, range);
     // Skip whole loops at once after a long pause between repaints.
-    let span: f64 = delays[a..=b].iter().map(|&d| f64::from(frame_delay_ms(d))).sum();
+    let span: f64 = delays[a..=b]
+        .iter()
+        .map(|&d| f64::from(frame_delay_ms(d)))
+        .sum();
     let mut left = offset_ms.max(0.0) + dt_ms.max(0.0);
     if span > 0.0 && left > span * 2.0 {
         left = left % span + span;
@@ -139,13 +142,19 @@ pub fn advance(
 /// ends swap when they cross, as in Eagle.
 pub fn range_with_first(range: Option<LoopRange>, at: usize, total: usize) -> LoopRange {
     let last = range.map_or(total.saturating_sub(1), |r| r.last);
-    LoopRange { first: at.min(last), last: at.max(last) }
+    LoopRange {
+        first: at.min(last),
+        last: at.max(last),
+    }
 }
 
 /// A new loop range after its end handle is dropped on frame `at`.
 pub fn range_with_last(range: Option<LoopRange>, at: usize) -> LoopRange {
     let first = range.map_or(0, |r| r.first);
-    LoopRange { first: first.min(at), last: first.max(at) }
+    LoopRange {
+        first: first.min(at),
+        last: first.max(at),
+    }
 }
 
 /// The frame under `x` on a scrub bar from `left`, `width` wide, of `total`
@@ -180,15 +189,29 @@ pub const SPEEDS: [f32; 11] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 
 /// The next speed step up or down from `speed`.
 pub fn step_speed(speed: f32, up: bool) -> f32 {
     if up {
-        SPEEDS.iter().copied().find(|&s| s > speed + 1e-4).unwrap_or(speed)
+        SPEEDS
+            .iter()
+            .copied()
+            .find(|&s| s > speed + 1e-4)
+            .unwrap_or(speed)
     } else {
-        SPEEDS.iter().rev().copied().find(|&s| s < speed - 1e-4).unwrap_or(speed)
+        SPEEDS
+            .iter()
+            .rev()
+            .copied()
+            .find(|&s| s < speed - 1e-4)
+            .unwrap_or(speed)
     }
 }
 
 /// A speed as the menu shows it: "1x", "0.25x", "1.75x".
 pub fn speed_label(speed: f32) -> String {
-    format!("{}x", format!("{speed:.2}").trim_end_matches('0').trim_end_matches('.'))
+    format!(
+        "{}x",
+        format!("{speed:.2}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -290,7 +313,11 @@ impl GifIndex {
         }
         let (sw, sh) = (w.u16().map_err(err)?, w.u16().map_err(err)?);
         let [packed, _bg, _aspect] = w.bytes().map_err(err)?;
-        let palette = if packed & 0x80 != 0 { Some(w.vec(table_len(packed)).map_err(err)?) } else { None };
+        let palette = if packed & 0x80 != 0 {
+            Some(w.vec(table_len(packed)).map_err(err)?)
+        } else {
+            None
+        };
         let mut frames = Vec::new();
         // The graphic control extension for the next image.
         let mut control: Option<(gif::DisposalMethod, u16, Option<u8>)> = None;
@@ -303,8 +330,13 @@ impl GifIndex {
                             let size = w.byte()?;
                             if size >= 4 {
                                 let [p, d0, d1, t] = w.bytes()?;
-                                let dispose = gif::DisposalMethod::from_u8((p >> 2) & 7).unwrap_or(gif::DisposalMethod::Any);
-                                control = Some((dispose, u16::from_le_bytes([d0, d1]), (p & 1 != 0).then_some(t)));
+                                let dispose = gif::DisposalMethod::from_u8((p >> 2) & 7)
+                                    .unwrap_or(gif::DisposalMethod::Any);
+                                control = Some((
+                                    dispose,
+                                    u16::from_le_bytes([d0, d1]),
+                                    (p & 1 != 0).then_some(t),
+                                ));
                                 w.r.seek_relative(i64::from(size - 4))?;
                                 w.pos += u64::from(size - 4);
                             } else {
@@ -317,11 +349,18 @@ impl GifIndex {
                     0x2C => {
                         let (left, top, width, height) = (w.u16()?, w.u16()?, w.u16()?, w.u16()?);
                         let p = w.byte()?;
-                        let local = if p & 0x80 != 0 { Some(w.vec(table_len(p))?) } else { None };
+                        let local = if p & 0x80 != 0 {
+                            Some(w.vec(table_len(p))?)
+                        } else {
+                            None
+                        };
                         let start = w.pos;
                         w.byte()?;
                         w.skip_blocks()?;
-                        let (dispose, delay_cs, transparent) = control.take().unwrap_or((gif::DisposalMethod::Any, 0, None));
+                        let (dispose, delay_cs, transparent) =
+                            control
+                                .take()
+                                .unwrap_or((gif::DisposalMethod::Any, 0, None));
                         frames.push(FrameRef {
                             left,
                             top,
@@ -342,10 +381,18 @@ impl GifIndex {
         let _ = walk();
         // A last frame cut short is dropped.
         let end = w.r.seek(std::io::SeekFrom::End(0)).map_err(err)?;
-        while frames.last().is_some_and(|f| f.data.0 + f.data.1 as u64 > end) {
+        while frames
+            .last()
+            .is_some_and(|f| f.data.0 + f.data.1 as u64 > end)
+        {
             frames.pop();
         }
-        Ok(GifIndex { w: sw, h: sh, palette, frames })
+        Ok(GifIndex {
+            w: sw,
+            h: sh,
+            palette,
+            frames,
+        })
     }
 }
 
@@ -373,7 +420,9 @@ impl GifSource {
     /// Indexes `path`; `budget` bounds the bytes spent on checkpoints.
     fn open(path: &Path, budget: usize) -> Result<GifSource, String> {
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        let index = GifIndex::read(std::io::BufReader::new(file.try_clone().map_err(|e| e.to_string())?))?;
+        let index = GifIndex::read(std::io::BufReader::new(
+            file.try_clone().map_err(|e| e.to_string())?,
+        ))?;
         let (w, h) = (u32::from(index.w), u32::from(index.h));
         if w == 0 || h == 0 || u64::from(w) * u64::from(h) > MAX_PIXELS {
             return Err(trf("unsupported GIF size {w}×{h}", &[("w", &w), ("h", &h)]));
@@ -387,13 +436,33 @@ impl GifSource {
         if let Some(p) = &index.palette {
             decoder.set_global_palette(p.clone());
         }
-        let delays = index.frames.iter().map(|f| u32::from(f.delay_cs) * 10).collect();
+        let delays = index
+            .frames
+            .iter()
+            .map(|f| u32::from(f.delay_cs) * 10)
+            .collect();
         let canvas_bytes = (w * h * 4) as usize;
         let n = index.frames.len();
-        let every = (n * canvas_bytes).div_ceil(budget.max(1)).clamp(8, n.max(8)).next_multiple_of(8);
+        let every = (n * canvas_bytes)
+            .div_ceil(budget.max(1))
+            .clamp(8, n.max(8))
+            .next_multiple_of(8);
         let canvas = vec![0; canvas_bytes];
         let checkpoints = BTreeMap::from([(0, canvas.clone())]);
-        Ok(GifSource { w, h, file, index, delays, decoder, canvas, next: 0, checkpoints, every, data: Vec::new(), pixels: Vec::new() })
+        Ok(GifSource {
+            w,
+            h,
+            file,
+            index,
+            delays,
+            decoder,
+            canvas,
+            next: 0,
+            checkpoints,
+            every,
+            data: Vec::new(),
+            pixels: Vec::new(),
+        })
     }
 
     /// Bytes held by checkpoints.
@@ -409,7 +478,9 @@ impl GifSource {
         let f = &self.index.frames[k];
         let (at, len) = f.data;
         let mut raw = vec![0; len];
-        self.file.seek(std::io::SeekFrom::Start(at)).map_err(|e| e.to_string())?;
+        self.file
+            .seek(std::io::SeekFrom::Start(at))
+            .map_err(|e| e.to_string())?;
         self.file.read_exact(&mut raw).map_err(|e| e.to_string())?;
         // The minimum code size, then the sub-blocks without their lengths.
         self.data.clear();
@@ -420,7 +491,8 @@ impl GifSource {
             if n == 0 {
                 break;
             }
-            self.data.extend_from_slice(&raw[(i + 1).min(raw.len())..(i + 1 + n).min(raw.len())]);
+            self.data
+                .extend_from_slice(&raw[(i + 1).min(raw.len())..(i + 1 + n).min(raw.len())]);
             i += 1 + n;
         }
         let frame = gif::Frame {
@@ -436,8 +508,11 @@ impl GifSource {
             palette: f.palette.clone(),
             buffer: std::borrow::Cow::Borrowed(&self.data),
         };
-        self.pixels.resize(usize::from(f.width) * usize::from(f.height) * 4, 0);
-        self.decoder.decode_lzw_encoded_frame_into_buffer(&frame, &mut self.pixels).map_err(|e| e.to_string())
+        self.pixels
+            .resize(usize::from(f.width) * usize::from(f.height) * 4, 0);
+        self.decoder
+            .decode_lzw_encoded_frame_into_buffer(&frame, &mut self.pixels)
+            .map_err(|e| e.to_string())
     }
 
     /// Draws frame `next` onto the canvas, returns the picture if asked,
@@ -476,7 +551,9 @@ impl GifSource {
                 }
             }
         }
-        let out = keep.then(|| RgbaImage::from_raw(self.w, self.h, self.canvas.clone())).flatten();
+        let out = keep
+            .then(|| RgbaImage::from_raw(self.w, self.h, self.canvas.clone()))
+            .flatten();
         match f.dispose {
             gif::DisposalMethod::Background => {
                 for y in y0..y1 {
@@ -487,7 +564,8 @@ impl GifSource {
                 if let Some(s) = saved {
                     let row = (x1 - x0) * 4;
                     for (n, y) in (y0..y1).enumerate() {
-                        self.canvas[(y * cw + x0) * 4..(y * cw + x1) * 4].copy_from_slice(&s[n * row..(n + 1) * row]);
+                        self.canvas[(y * cw + x0) * 4..(y * cw + x1) * 4]
+                            .copy_from_slice(&s[n * row..(n + 1) * row]);
                     }
                 }
             }
@@ -513,7 +591,11 @@ impl Source for GifSource {
         }
         // Going back, or far ahead: start from the nearest snapshot.
         if i < self.next || i - self.next > self.every {
-            let (&k, c) = self.checkpoints.range(..=i).next_back().expect("frame 0 is always a checkpoint");
+            let (&k, c) = self
+                .checkpoints
+                .range(..=i)
+                .next_back()
+                .expect("frame 0 is always a checkpoint");
             if k > self.next || i < self.next {
                 self.canvas.copy_from_slice(c);
                 self.next = k;
@@ -630,8 +712,20 @@ impl SeqSource {
             Kind::WebP => webp_info(r),
             _ => apng_info(r),
         };
-        let icc = if info.is_some() { Self::profile(path, kind) } else { None };
-        Ok(info.map(|(size, delays)| SeqSource { path: path.to_path_buf(), kind, size, delays, frames: None, next: 0, icc }))
+        let icc = if info.is_some() {
+            Self::profile(path, kind)
+        } else {
+            None
+        };
+        Ok(info.map(|(size, delays)| SeqSource {
+            path: path.to_path_buf(),
+            kind,
+            size,
+            delays,
+            frames: None,
+            next: 0,
+            icc,
+        }))
     }
 
     fn profile(path: &Path, kind: Kind) -> Option<Vec<u8>> {
@@ -641,16 +735,25 @@ impl SeqSource {
             Kind::WebP => image::codecs::webp::WebPDecoder::new(r).ok()?.icc_profile(),
             _ => image::codecs::png::PngDecoder::new(r).ok()?.icc_profile(),
         };
-        icc.ok().flatten().filter(|icc| falcon_library::color::changes_rgb(icc))
+        icc.ok()
+            .flatten()
+            .filter(|icc| falcon_library::color::changes_rgb(icc))
     }
 
     fn start(&self) -> Result<image::Frames<'static>, String> {
         use image::AnimationDecoder;
-        let r = std::io::BufReader::new(std::fs::File::open(&self.path).map_err(|e| e.to_string())?);
+        let r =
+            std::io::BufReader::new(std::fs::File::open(&self.path).map_err(|e| e.to_string())?);
         let e = |e: image::ImageError| e.to_string();
         Ok(match self.kind {
-            Kind::WebP => image::codecs::webp::WebPDecoder::new(r).map_err(e)?.into_frames(),
-            _ => image::codecs::png::PngDecoder::new(r).map_err(e)?.apng().map_err(e)?.into_frames(),
+            Kind::WebP => image::codecs::webp::WebPDecoder::new(r)
+                .map_err(e)?
+                .into_frames(),
+            _ => image::codecs::png::PngDecoder::new(r)
+                .map_err(e)?
+                .apng()
+                .map_err(e)?
+                .into_frames(),
         })
     }
 }
@@ -671,12 +774,18 @@ impl Source for SeqSource {
         }
         let frames = self.frames.as_mut().expect("started above");
         while self.next <= i {
-            let f = frames.next().ok_or_else(|| trf("no frame {i}", &[("i", &i)]))?.map_err(|e| e.to_string());
+            let f = frames
+                .next()
+                .ok_or_else(|| trf("no frame {i}", &[("i", &i)]))?
+                .map_err(|e| e.to_string());
             self.next += 1;
             if self.next > i {
                 let frame = f.map(image::Frame::into_buffer)?;
                 return Ok(match &self.icc {
-                    Some(icc) => falcon_library::color::to_srgb(image::DynamicImage::ImageRgba8(frame), icc).into_rgba8(),
+                    Some(icc) => {
+                        falcon_library::color::to_srgb(image::DynamicImage::ImageRgba8(frame), icc)
+                            .into_rgba8()
+                    }
                     None => frame,
                 });
             }
@@ -748,7 +857,10 @@ enum Req {
 }
 
 enum Msg {
-    Info { size: (u32, u32), delays: Vec<u32> },
+    Info {
+        size: (u32, u32),
+        delays: Vec<u32>,
+    },
     /// One frame or none: not an animation.
     Still,
     Failed(String),
@@ -773,10 +885,20 @@ fn fit(img: RgbaImage, max: Option<u32>) -> RgbaImage {
 }
 
 fn color_image(img: &RgbaImage) -> egui::ColorImage {
-    egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw())
+    egui::ColorImage::from_rgba_unmultiplied(
+        [img.width() as usize, img.height() as usize],
+        img.as_raw(),
+    )
 }
 
-fn worker(path: PathBuf, kind: Kind, opts: Opts, ctx: egui::Context, rx: Receiver<Req>, tx: Sender<Msg>) {
+fn worker(
+    path: PathBuf,
+    kind: Kind,
+    opts: Opts,
+    ctx: egui::Context,
+    rx: Receiver<Req>,
+    tx: Sender<Msg>,
+) {
     let send = |m: Msg| {
         let ok = tx.send(m).is_ok();
         ctx.request_repaint();
@@ -793,7 +915,10 @@ fn worker(path: PathBuf, kind: Kind, opts: Opts, ctx: egui::Context, rx: Receive
         send(Msg::Still);
         return;
     }
-    if !send(Msg::Info { size: src.size(), delays: src.delays().to_vec() }) {
+    if !send(Msg::Info {
+        size: src.size(),
+        delays: src.delays().to_vec(),
+    }) {
         return;
     }
     let mut want: std::collections::VecDeque<usize> = Default::default();
@@ -828,8 +953,16 @@ fn worker(path: PathBuf, kind: Kind, opts: Opts, ctx: egui::Context, rx: Receive
             }
         }
         let msg = match thumb {
-            Some(i) => src.frame(i).ok().map(|img| Msg::Thumb(i, color_image(&fit(img, Some(THUMB_SIDE))))),
-            None => want.pop_front().and_then(|i| Some(Msg::Frame(i, color_image(&fit(src.frame(i).ok()?, opts.max_side))))),
+            Some(i) => src
+                .frame(i)
+                .ok()
+                .map(|img| Msg::Thumb(i, color_image(&fit(img, Some(THUMB_SIDE))))),
+            None => want.pop_front().and_then(|i| {
+                Some(Msg::Frame(
+                    i,
+                    color_image(&fit(src.frame(i).ok()?, opts.max_side)),
+                ))
+            }),
         };
         if let Some(m) = msg
             && !send(m)
@@ -856,7 +989,11 @@ pub struct Opts {
 impl Opts {
     /// For the viewer: frames at up to 4096 px, 128 MB of frames.
     pub fn viewer() -> Opts {
-        Opts { max_side: Some(4096), frame_budget: 128 << 20, checkpoint_budget: 48 << 20 }
+        Opts {
+            max_side: Some(4096),
+            frame_budget: 128 << 20,
+            checkpoint_budget: 48 << 20,
+        }
     }
 }
 
@@ -911,12 +1048,17 @@ impl Player {
         let (tx, wrx) = mpsc::channel();
         let (wtx, rx) = mpsc::channel();
         let c = ctx.clone();
-        let _ = std::thread::Builder::new().name("anim".into()).spawn(move || worker(path, kind, opts, c, wrx, wtx));
+        let _ = std::thread::Builder::new()
+            .name("anim".into())
+            .spawn(move || worker(path, kind, opts, c, wrx, wtx));
         Player {
             ctx: ctx.clone(),
             tx,
             rx,
-            name: format!("anim-{}", SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)),
+            name: format!(
+                "anim-{}",
+                SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ),
             state: State::Opening,
             delays: Vec::new(),
             cap: 2,
@@ -985,7 +1127,11 @@ impl Player {
                     if self.gray {
                         crate::logic::grayscale_rgba(img.as_raw_mut());
                     }
-                    let tex = self.ctx.load_texture(format!("{}-{i}", self.name), img, egui::TextureOptions::LINEAR);
+                    let tex = self.ctx.load_texture(
+                        format!("{}-{i}", self.name),
+                        img,
+                        egui::TextureOptions::LINEAR,
+                    );
                     self.frames.insert(i, tex);
                     self.evict();
                 }
@@ -993,7 +1139,11 @@ impl Player {
                     if self.gray {
                         crate::logic::grayscale_rgba(img.as_raw_mut());
                     }
-                    let tex = self.ctx.load_texture(format!("{}-t{i}", self.name), img, egui::TextureOptions::LINEAR);
+                    let tex = self.ctx.load_texture(
+                        format!("{}-t{i}", self.name),
+                        img,
+                        egui::TextureOptions::LINEAR,
+                    );
                     if self.thumbs.len() >= THUMB_CAP
                         && let Some(&far) = self.thumbs.keys().max_by_key(|&&k| k.abs_diff(i))
                     {
@@ -1012,7 +1162,14 @@ impl Player {
         }
         if self.playing && self.frames.contains_key(&self.frame) {
             let frames = &self.frames;
-            let (f, o) = advance(&self.delays, self.range, self.frame, self.offset, dt * f64::from(self.speed), |i| frames.contains_key(&i));
+            let (f, o) = advance(
+                &self.delays,
+                self.range,
+                self.frame,
+                self.offset,
+                dt * f64::from(self.speed),
+                |i| frames.contains_key(&i),
+            );
             self.frame = f;
             self.offset = o;
         }
@@ -1023,7 +1180,8 @@ impl Player {
         if self.playing {
             let d = f64::from(frame_delay_ms(self.delays[self.frame]));
             let wait = ((d - self.offset) / f64::from(self.speed)).max(4.0);
-            self.ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait / 1000.0));
+            self.ctx
+                .request_repaint_after(std::time::Duration::from_secs_f64(wait / 1000.0));
         }
     }
 
@@ -1065,7 +1223,11 @@ impl Player {
     }
 
     fn request(&mut self) {
-        let missing: Vec<usize> = self.wanted().into_iter().filter(|i| !self.frames.contains_key(i)).collect();
+        let missing: Vec<usize> = self
+            .wanted()
+            .into_iter()
+            .filter(|i| !self.frames.contains_key(i))
+            .collect();
         // Ask again only for something new; the worker is still on the rest.
         if missing.iter().any(|i| !self.requested.contains(i)) {
             let _ = self.tx.send(Req::Want(missing.clone()));
@@ -1078,7 +1240,12 @@ impl Player {
         let total = self.count().max(1);
         while self.frames.len() > self.cap {
             let cur = self.frame;
-            let far = self.frames.keys().copied().filter(|&k| k != cur).max_by_key(|&k| (k + total - cur) % total);
+            let far = self
+                .frames
+                .keys()
+                .copied()
+                .filter(|&k| k != cur)
+                .max_by_key(|&k| (k + total - cur) % total);
             match far {
                 Some(k) => {
                     self.frames.remove(&k);
@@ -1125,7 +1292,10 @@ impl Player {
             let _ = self.tx.send(Req::Thumb(i));
         }
         // The nearest one held stands in meanwhile.
-        self.thumbs.iter().min_by_key(|(k, _)| k.abs_diff(i)).map(|(_, t)| t.clone())
+        self.thumbs
+            .iter()
+            .min_by_key(|(k, _)| k.abs_diff(i))
+            .map(|(_, t)| t.clone())
     }
 
     /// Asks for frame `i` at full size; [`Player::take_export`] returns it.
@@ -1147,7 +1317,11 @@ pub const MAX_CARDS: usize = 24;
 impl Opts {
     /// For a grid card or hover preview drawn `side` pixels across.
     pub fn card(side: u32, frame_budget: usize) -> Opts {
-        Opts { max_side: Some(side.max(16)), frame_budget, checkpoint_budget: 8 << 20 }
+        Opts {
+            max_side: Some(side.max(16)),
+            frame_budget,
+            checkpoint_budget: 8 << 20,
+        }
     }
 }
 
@@ -1188,7 +1362,8 @@ impl Cards {
     /// Whether card `id` may start playing: not a known still, and room
     /// for another player.
     pub fn may_play(&self, id: &str) -> bool {
-        !self.stills.contains(id) && (self.players.contains_key(id) || self.players.len() < MAX_CARDS)
+        !self.stills.contains(id)
+            && (self.players.contains_key(id) || self.players.len() < MAX_CARDS)
     }
 
     /// Whether card `id` has a player already.
@@ -1198,7 +1373,16 @@ impl Cards {
 
     /// Keeps card `id` playing in `frame`, starting it if needed.
     #[allow(clippy::too_many_arguments)]
-    pub fn play(&mut self, ctx: &egui::Context, id: &str, path: PathBuf, kind: Kind, side: u32, frame: u64, now: f64) {
+    pub fn play(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        path: PathBuf,
+        kind: Kind,
+        side: u32,
+        frame: u64,
+        now: f64,
+    ) {
         if !self.may_play(id) {
             return;
         }
@@ -1218,12 +1402,23 @@ impl Cards {
 
     /// The frame to draw on card `id`, while it plays.
     pub fn texture(&self, id: &str) -> Option<&egui::TextureHandle> {
-        self.players.get(id).filter(|(p, _)| p.state == State::Ready).and_then(|(p, _)| p.texture())
+        self.players
+            .get(id)
+            .filter(|(p, _)| p.state == State::Ready)
+            .and_then(|(p, _)| p.texture())
     }
 
     /// Plays item `id` in the hover preview, `side` pixels across, and
     /// returns the frame to draw.
-    pub fn popup(&mut self, ctx: &egui::Context, id: &str, path: PathBuf, kind: Kind, side: u32, now: f64) -> Option<&egui::TextureHandle> {
+    pub fn popup(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        path: PathBuf,
+        kind: Kind,
+        side: u32,
+        now: f64,
+    ) -> Option<&egui::TextureHandle> {
         if self.stills.contains(id) {
             return None;
         }
@@ -1240,7 +1435,11 @@ impl Cards {
             return None;
         }
         let (_, p) = self.popup.as_ref()?;
-        if p.state == State::Ready { p.texture() } else { None }
+        if p.state == State::Ready {
+            p.texture()
+        } else {
+            None
+        }
     }
 
     /// Drops the hover preview's player.
@@ -1263,7 +1462,12 @@ pub(crate) mod tests {
         enc.set_repeat(gif::Repeat::Infinite).unwrap();
         for k in 0..n {
             let mut f = if k == 0 {
-                gif::Frame { width: w, height: h, buffer: vec![2u8; w as usize * h as usize].into(), ..Default::default() }
+                gif::Frame {
+                    width: w,
+                    height: h,
+                    buffer: vec![2u8; w as usize * h as usize].into(),
+                    ..Default::default()
+                }
             } else {
                 let s = 4u16.min(w).min(h);
                 let left = (k as u16 * 3) % (w - s + 1);
@@ -1280,7 +1484,18 @@ pub(crate) mod tests {
                 // Some frames bring their own palette and are interlaced.
                 let local = (k % 4 == 3).then(|| vec![9u8, 9, 9, 200, 100, 50, 1, 2, 3, 4, 5, 6]);
                 let interlaced = k % 4 == 3;
-                gif::Frame { left, top, width: s, height: s, dispose, transparent: Some(3), palette: local, interlaced, buffer: buf.into(), ..Default::default() }
+                gif::Frame {
+                    left,
+                    top,
+                    width: s,
+                    height: s,
+                    dispose,
+                    transparent: Some(3),
+                    palette: local,
+                    interlaced,
+                    buffer: buf.into(),
+                    ..Default::default()
+                }
             };
             f.delay = delay_cs;
             if k == 0 {
@@ -1319,7 +1534,11 @@ pub(crate) mod tests {
         let all = |_| true;
         assert_eq!(advance(&d, None, 0, 0.0, 50.0, all), (0, 50.0));
         assert_eq!(advance(&d, None, 0, 50.0, 60.0, all), (1, 10.0));
-        assert_eq!(advance(&d, None, 2, 40.0, 20.0, all), (0, 10.0), "wraps to the first frame");
+        assert_eq!(
+            advance(&d, None, 2, 40.0, 20.0, all),
+            (0, 10.0),
+            "wraps to the first frame"
+        );
         // Waits on the last decoded frame.
         assert_eq!(advance(&d, None, 0, 90.0, 500.0, |i| i == 0), (0, 100.0));
         // A loop range keeps playback in 1..=2.
@@ -1334,10 +1553,17 @@ pub(crate) mod tests {
 
     #[test]
     fn range_handles() {
-        assert_eq!(range_with_first(None, 3, 10), LoopRange { first: 3, last: 9 });
+        assert_eq!(
+            range_with_first(None, 3, 10),
+            LoopRange { first: 3, last: 9 }
+        );
         assert_eq!(range_with_last(None, 5), LoopRange { first: 0, last: 5 });
         let r = Some(LoopRange { first: 3, last: 6 });
-        assert_eq!(range_with_first(r, 8, 10), LoopRange { first: 6, last: 8 }, "crossed ends swap");
+        assert_eq!(
+            range_with_first(r, 8, 10),
+            LoopRange { first: 6, last: 8 },
+            "crossed ends swap"
+        );
         assert_eq!(range_with_last(r, 1), LoopRange { first: 1, last: 3 });
     }
 
@@ -1354,7 +1580,10 @@ pub(crate) mod tests {
 
     #[test]
     fn labels_and_speeds() {
-        assert_eq!(counter_label(11, 1500), ("0012".to_string(), "/ 1500".to_string()));
+        assert_eq!(
+            counter_label(11, 1500),
+            ("0012".to_string(), "/ 1500".to_string())
+        );
         assert_eq!(counter_label(0, 9), ("1".to_string(), "/ 9".to_string()));
         assert_eq!(speed_label(1.0), "1x");
         assert_eq!(speed_label(0.25), "0.25x");
@@ -1371,11 +1600,13 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.gif");
         write_gif(&path, 20, 12, 30, 4);
-        let reference: Vec<RgbaImage> = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
-            .unwrap()
-            .into_frames()
-            .map(|f| f.unwrap().into_buffer())
-            .collect();
+        let reference: Vec<RgbaImage> = image::codecs::gif::GifDecoder::new(
+            std::io::BufReader::new(std::fs::File::open(&path).unwrap()),
+        )
+        .unwrap()
+        .into_frames()
+        .map(|f| f.unwrap().into_buffer())
+        .collect();
         // A tiny checkpoint budget forces snapshots every 8 frames.
         let src = GifSource::open(&path, 1).unwrap();
         assert_eq!(src.size(), (20, 12));
@@ -1384,7 +1615,10 @@ pub(crate) mod tests {
         let mut src = GifSource::open(&path, 20 * 12 * 4 * 4).unwrap();
         assert_eq!(src.every, 8);
         // In order, backwards and jumping about.
-        let order: Vec<usize> = (0..30).chain((0..30).rev()).chain([3, 27, 9, 0, 17, 16, 29]).collect();
+        let order: Vec<usize> = (0..30)
+            .chain((0..30).rev())
+            .chain([3, 27, 9, 0, 17, 16, 29])
+            .collect();
         for i in order {
             assert!(src.frame(i).unwrap() == reference[i], "frame {i} differs");
         }
@@ -1396,7 +1630,12 @@ pub(crate) mod tests {
         let path = dir.path().join("cut.gif");
         write_gif(&path, 20, 12, 30, 4);
         let len = std::fs::metadata(&path).unwrap().len();
-        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(len * 2 / 3).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(len * 2 / 3)
+            .unwrap();
         let mut src = GifSource::open(&path, 1 << 20).unwrap();
         let n = src.delays().len();
         assert!(n > 5 && n < 30, "{n} frames");
@@ -1419,7 +1658,11 @@ pub(crate) mod tests {
         for i in (0..5000).step_by(7).chain([4999, 0, 2500]) {
             src.frame(i).unwrap();
         }
-        assert!(src.checkpoint_bytes() <= budget + canvas, "checkpoints use {} bytes", src.checkpoint_bytes());
+        assert!(
+            src.checkpoint_bytes() <= budget + canvas,
+            "checkpoints use {} bytes",
+            src.checkpoint_bytes()
+        );
         // Only an index of the frames is held, not their data.
         assert_eq!(src.index.frames.len(), 5000);
     }
@@ -1430,7 +1673,11 @@ pub(crate) mod tests {
         let path = dir.path().join("long.gif");
         write_gif(&path, 64, 48, 5000, 2);
         let ctx = egui::Context::default();
-        let opts = Opts { max_side: None, frame_budget: 40 * 64 * 48 * 4, checkpoint_budget: 1 << 20 };
+        let opts = Opts {
+            max_side: None,
+            frame_budget: 40 * 64 * 48 * 4,
+            checkpoint_budget: 1 << 20,
+        };
         let mut p = Player::open(&ctx, path, Kind::Gif, opts);
         let mut now = 0.0;
         let start = std::time::Instant::now();
@@ -1459,7 +1706,13 @@ pub(crate) mod tests {
 
     /// `n` frames of a `w`×`h` picture whose colour changes each frame.
     fn pictures(w: u32, h: u32, n: usize) -> Vec<Vec<u8>> {
-        (0..n).map(|k| (0..w * h).flat_map(|p| [(k * 40) as u8, (p % 256) as u8, 200, 255]).collect()).collect()
+        (0..n)
+            .map(|k| {
+                (0..w * h)
+                    .flat_map(|p| [(k * 40) as u8, (p % 256) as u8, 200, 255])
+                    .collect()
+            })
+            .collect()
     }
 
     fn write_webp(path: &Path, w: u32, h: u32, delays: &[i32]) {
@@ -1494,7 +1747,12 @@ pub(crate) mod tests {
         let mut info = png::Info::with_size(1, 1);
         info.color_type = png::ColorType::Rgba;
         info.bit_depth = png::BitDepth::Eight;
-        info.icc_profile = Some(moxcms::ColorProfile::new_display_p3().encode().unwrap().into());
+        info.icc_profile = Some(
+            moxcms::ColorProfile::new_display_p3()
+                .encode()
+                .unwrap()
+                .into(),
+        );
         let mut enc = png::Encoder::with_info(std::fs::File::create(&path).unwrap(), info).unwrap();
         enc.set_animated(2, 0).unwrap();
         let mut writer = enc.write_header().unwrap();
@@ -1544,7 +1802,11 @@ pub(crate) mod tests {
         write_apng(&path, 12, 9, &[(1, 10), (25, 1000), (3, 0)]);
         let mut src = open_seq(&path, Kind::Png);
         assert_eq!(src.size(), (12, 9));
-        assert_eq!(src.delays(), &[100, 25, 30], "a zero denominator means hundredths");
+        assert_eq!(
+            src.delays(),
+            &[100, 25, 30],
+            "a zero denominator means hundredths"
+        );
         let f1 = src.frame(1).unwrap();
         assert_eq!(f1.dimensions(), (12, 9));
         assert!(src.frame(0).unwrap() != f1);
@@ -1605,7 +1867,11 @@ pub(crate) mod tests {
                     p.request_export(3);
                     asked = true;
                 }
-                thumb = thumb.or_else(|| p.thumb(7).filter(|_| p.thumbs.contains_key(&7)).map(|t| t.size()));
+                thumb = thumb.or_else(|| {
+                    p.thumb(7)
+                        .filter(|_| p.thumbs.contains_key(&7))
+                        .map(|t| t.size())
+                });
                 export = export.or_else(|| p.take_export());
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
@@ -1627,7 +1893,8 @@ pub(crate) mod tests {
         let mut cards = Cards::default();
         let start = std::time::Instant::now();
         let mut frame = 1;
-        while (cards.texture("g").is_none() || cards.playing("s")) && start.elapsed().as_secs() < 10 {
+        while (cards.texture("g").is_none() || cards.playing("s")) && start.elapsed().as_secs() < 10
+        {
             cards.begin(frame);
             cards.play(&ctx, "g", gif.clone(), Kind::Gif, 20, frame, 0.0);
             cards.play(&ctx, "s", still.clone(), Kind::WebP, 20, frame, 0.0);
@@ -1649,7 +1916,11 @@ pub(crate) mod tests {
         let want = cfg!(target_os = "macos").then_some(Kind::ImageIo);
         assert_eq!(kind("AVIF"), want);
         assert_eq!(kind("heics"), want);
-        assert_eq!(card_kind("avif"), want, "animated AVIFs play when hovered, as in Eagle");
+        assert_eq!(
+            card_kind("avif"),
+            want,
+            "animated AVIFs play when hovered, as in Eagle"
+        );
         assert_eq!(kind("heic"), None, "HEIC photos are stills");
     }
 
@@ -1660,14 +1931,25 @@ pub(crate) mod tests {
     fn imageio_sequences_play() {
         use falcon_library::imageio::{WriteFrame, write};
         let dir = tempfile::tempdir().unwrap();
-        let pics: Vec<RgbaImage> = [0u8, 120, 240].iter().map(|&b| RgbaImage::from_pixel(16, 8, image::Rgba([0, 0, b, 255]))).collect();
-        let frames: Vec<WriteFrame> = pics.iter().map(|image| WriteFrame { image, orientation: 1, delay: Some(0.2) }).collect();
+        let pics: Vec<RgbaImage> = [0u8, 120, 240]
+            .iter()
+            .map(|&b| RgbaImage::from_pixel(16, 8, image::Rgba([0, 0, b, 255])))
+            .collect();
+        let frames: Vec<WriteFrame> = pics
+            .iter()
+            .map(|image| WriteFrame {
+                image,
+                orientation: 1,
+                delay: Some(0.2),
+            })
+            .collect();
         let seq = dir.path().join("seq.heics");
         write(&seq, "heics", &frames).unwrap();
         let ctx = egui::Context::default();
         let mut p = Player::open(&ctx, seq, Kind::ImageIo, Opts::viewer());
         let start = std::time::Instant::now();
-        while (p.state == State::Opening || p.texture().is_none()) && start.elapsed().as_secs() < 10 {
+        while (p.state == State::Opening || p.texture().is_none()) && start.elapsed().as_secs() < 10
+        {
             p.update(0.0);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
@@ -1675,7 +1957,16 @@ pub(crate) mod tests {
         assert_eq!(p.texture().map(|t| t.size()), Some([16, 8]));
 
         let avif = dir.path().join("still.avif");
-        if write(&avif, "avif", &frames[..1].iter().map(|f| WriteFrame { delay: None, ..*f }).collect::<Vec<_>>()).is_ok() {
+        if write(
+            &avif,
+            "avif",
+            &frames[..1]
+                .iter()
+                .map(|f| WriteFrame { delay: None, ..*f })
+                .collect::<Vec<_>>(),
+        )
+        .is_ok()
+        {
             let mut p = Player::open(&ctx, avif, Kind::ImageIo, Opts::viewer());
             let start = std::time::Instant::now();
             while p.state == State::Opening && start.elapsed().as_secs() < 5 {

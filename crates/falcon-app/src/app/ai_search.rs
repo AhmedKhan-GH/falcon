@@ -28,7 +28,10 @@ pub(crate) struct AiSearch {
 
 impl AiSearch {
     pub(crate) fn start(ctx: &eframe::egui::Context) -> AiSearch {
-        AiSearch { engine: Engine::start(ctx), ..Default::default() }
+        AiSearch {
+            engine: Engine::start(ctx),
+            ..Default::default()
+        }
     }
 }
 
@@ -36,7 +39,9 @@ impl App {
     /// Once a frame: follows the shown library and the preference, and takes
     /// a search's answer.
     pub(crate) fn ai_tick(&mut self) {
-        let Some(engine) = self.ai.engine.clone() else { return };
+        let Some(engine) = self.ai.engine.clone() else {
+            return;
+        };
         engine.tick();
         let same = match (&self.ai.library, &self.ws.lib) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -55,7 +60,12 @@ impl App {
         // the root is read under the lock, and the search is the worker's.
         if self.ws.ai.waiting && self.ai_view_allowed() && self.ws.ai.pending.is_none() {
             let status = engine.status();
-            let ready = status.phase == Phase::Ready && self.ws.lib.as_ref().is_some_and(|lib| status.index_ready(lock(lib).root()));
+            let ready = status.phase == Phase::Ready
+                && self
+                    .ws
+                    .lib
+                    .as_ref()
+                    .is_some_and(|lib| status.index_ready(lock(lib).root()));
             if ready && let Some(query) = self.ws.ai.release() {
                 self.ai_start(query);
             }
@@ -64,7 +74,9 @@ impl App {
             Some(rx) => match rx.try_recv() {
                 Ok(answer) => Some(answer),
                 Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => Some(Err(SearchError::Failed(tr("the search stopped").to_string()))),
+                Err(TryRecvError::Disconnected) => Some(Err(SearchError::Failed(
+                    tr("the search stopped").to_string(),
+                ))),
             },
             None => None,
         };
@@ -89,7 +101,10 @@ impl App {
         {
             self.ws.search_typed = text.to_string();
         }
-        self.ws.ai.image = rules.image_item().map(|id| lib.item(id).map_or_else(|| id.to_string(), |item| item.name.clone()));
+        self.ws.ai.image = rules.image_item().map(|id| {
+            lib.item(id)
+                .map_or_else(|| id.to_string(), |item| item.name.clone())
+        });
         self.ws.ai.restore(rules);
     }
 
@@ -103,7 +118,10 @@ impl App {
 
     /// Whether searches can be started: the model is in and turned on.
     pub(crate) fn ai_ready(&self) -> bool {
-        self.ai.engine.as_ref().is_some_and(|e| e.status().searchable())
+        self.ai
+            .engine
+            .as_ref()
+            .is_some_and(|e| e.status().searchable())
     }
 
     /// Whether this view can show AI results: not the tag or duplicates pages.
@@ -118,7 +136,9 @@ impl App {
     }
 
     fn ai_start(&mut self, query: Query) {
-        let Some(engine) = &self.ai.engine else { return };
+        let Some(engine) = &self.ai.engine else {
+            return;
+        };
         self.ws.ai.pending = Some(engine.search(query));
     }
 
@@ -170,7 +190,11 @@ impl App {
         self.ws.search_debounce.reset();
         self.ws.ai.image = Some(label);
         // Only an item can be saved: the format holds no other picture.
-        self.ws.ai.begin(if let Query::Item(id) = &query { SavedAiRules::for_item(id) } else { SavedAiRules::default() });
+        self.ws.ai.begin(if let Query::Item(id) = &query {
+            SavedAiRules::for_item(id)
+        } else {
+            SavedAiRules::default()
+        });
         self.ai_start(query);
     }
 
@@ -181,30 +205,45 @@ impl App {
 
     /// Visual Match with a picture on disk.
     pub(crate) fn ai_similar_to_file(&mut self, path: PathBuf) {
-        let label = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let label = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         self.ai_image_search(label, Query::ImageFile(path));
     }
 
     /// The camera's Choose Image.
     pub(crate) fn ai_choose_image(&mut self) {
-        let extensions = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "avif"];
-        if let Some(path) = crate::dialog_owner::file_dialog().set_title(tr("Choose Image")).add_filter(tr("Images"), &extensions).pick_file() {
+        let extensions = [
+            "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "avif",
+        ];
+        if let Some(path) = crate::dialog_owner::file_dialog()
+            .set_title(tr("Choose Image"))
+            .add_filter(tr("Images"), &extensions)
+            .pick_file()
+        {
             self.ai_similar_to_file(path);
         }
     }
 
     /// The camera's Paste Image: a copied file or copied pixels.
     pub(crate) fn ai_paste_image(&mut self) {
-        let Ok(mut clip) = arboard::Clipboard::new() else { return };
+        let Ok(mut clip) = arboard::Clipboard::new() else {
+            return;
+        };
         if let Ok(files) = clip.get().file_list()
             && let Some(first) = files.into_iter().next()
         {
             self.ai_similar_to_file(first);
             return;
         }
-        let picture = clip.get_image().ok().and_then(|img| image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned()));
+        let picture = clip.get_image().ok().and_then(|img| {
+            image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
+        });
         match picture {
-            Some(buffer) => self.ai_image_search(tr("Pasted image").to_string(), Query::Image(Box::new(image::DynamicImage::ImageRgba8(buffer)))),
+            Some(buffer) => self.ai_image_search(
+                tr("Pasted image").to_string(),
+                Query::Image(Box::new(image::DynamicImage::ImageRgba8(buffer))),
+            ),
             None => self.flash(tr("The clipboard has no picture")),
         }
     }
@@ -229,7 +268,10 @@ impl App {
     /// A file dropped on the search box is searched by, not imported.
     /// Returns the drop when it's for the import.
     pub(crate) fn ai_take_drop(&mut self, dropped: Vec<PathBuf>, at: Option<Pos2>) -> Vec<PathBuf> {
-        let on_box = self.ws.viewer.is_none() && at.zip(self.ws.ai.search_rect).is_some_and(|(pos, rect)| rect.contains(pos));
+        let on_box = self.ws.viewer.is_none()
+            && at
+                .zip(self.ws.ai.search_rect)
+                .is_some_and(|(pos, rect)| rect.contains(pos));
         if !on_box || !self.ai_ready() {
             return dropped;
         }

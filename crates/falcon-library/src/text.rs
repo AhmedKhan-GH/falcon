@@ -30,8 +30,22 @@ pub const PREVIEW_UNITS: usize = 32 * 1024;
 /// The keys of a text item's `metadata.json` in the order Eagle writes
 /// them: no `width`, `height` or `palettes`, and `text` just before
 /// `lastModified`.
-pub const RECORD_KEYS: [&str; 14] =
-    ["id", "name", "size", "btime", "mtime", "ext", "tags", "folders", "isDeleted", "url", "annotation", "modificationTime", "text", "lastModified"];
+pub const RECORD_KEYS: [&str; 14] = [
+    "id",
+    "name",
+    "size",
+    "btime",
+    "mtime",
+    "ext",
+    "tags",
+    "folders",
+    "isDeleted",
+    "url",
+    "annotation",
+    "modificationTime",
+    "text",
+    "lastModified",
+];
 
 /// The start of `text` that fits in [`PREVIEW_UNITS`] UTF-16 code units,
 /// never splitting a character.
@@ -51,7 +65,9 @@ pub fn cut(text: &str) -> &str {
 pub fn preview(path: &Path) -> std::io::Result<String> {
     // Every character takes at most 4 bytes, so this is always enough.
     let mut bytes = Vec::new();
-    fs::File::open(path)?.take(PREVIEW_UNITS as u64 * 4).read_to_end(&mut bytes)?;
+    fs::File::open(path)?
+        .take(PREVIEW_UNITS as u64 * 4)
+        .read_to_end(&mut bytes)?;
     Ok(cut(&String::from_utf8_lossy(&bytes)).to_string())
 }
 
@@ -62,7 +78,10 @@ impl Library {
     /// own undo in the editor, and reverting only the metadata would leave
     /// it describing a file it no longer matches.
     pub fn save_text(&mut self, id: &str, text: &str) -> Result<()> {
-        let mut item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let mut item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         if !item.ext.eq_ignore_ascii_case("txt") {
             return Err(self.invalid(format!("{}.{} is not a text file", item.name, item.ext)));
         }
@@ -71,7 +90,9 @@ impl Library {
         }
         let raw = item.original_path(self.root());
         let stamp = crate::edit::now_ms();
-        let tmp = raw.with_file_name(crate::disk_name::on_disk(&format!("{}.{}.{stamp}", item.name, item.ext)).as_ref());
+        let tmp = raw.with_file_name(
+            crate::disk_name::on_disk(&format!("{}.{}.{stamp}", item.name, item.ext)).as_ref(),
+        );
         let written = (|| -> std::io::Result<()> {
             let mut f = fs::File::create(&tmp)?;
             f.write_all(text.as_bytes())?;
@@ -84,7 +105,11 @@ impl Library {
         }
         let meta = fs::metadata(&raw).map_err(|e| Error::io(&raw, e))?;
         item.size = meta.len();
-        item.mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(item.mtime, |d| d.as_millis() as u64);
+        item.mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(item.mtime, |d| d.as_millis() as u64);
         // The card shows the new text.
         item.extra.insert(TEXT_KEY.into(), cut(text).into());
         let journal = self.journal.take();
@@ -119,11 +144,21 @@ mod tests {
         assert_eq!(after.size, 19);
         assert!(after.mtime >= before.mtime);
         assert_eq!(after.btime, before.btime, "the birth time is kept");
-        assert_eq!(after.modification_time, before.modification_time, "the import time is kept");
+        assert_eq!(
+            after.modification_time, before.modification_time,
+            "the import time is kept"
+        );
         assert!(after.last_modified > before.last_modified);
         // Nothing is left beside the original.
-        let names: Vec<String> = fs::read_dir(after.info_dir(lib.root())).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-        assert_eq!(names.iter().filter(|n| n.starts_with("Notes.txt")).count(), 1, "{names:?}");
+        let names: Vec<String> = fs::read_dir(after.info_dir(lib.root()))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names.iter().filter(|n| n.starts_with("Notes.txt")).count(),
+            1,
+            "{names:?}"
+        );
         // And it reads back from disk the same way.
         let reopened = Library::open(lib.root()).unwrap();
         assert_eq!(reopened.item(&id).unwrap().size, 19);

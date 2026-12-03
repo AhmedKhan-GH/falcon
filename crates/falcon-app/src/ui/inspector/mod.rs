@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, Pos2, Rect, RichText,
-    Sense, Stroke, StrokeKind, Ui, Vec2, vec2,
+    self, Align2, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2,
+    vec2,
 };
 use falcon_library::model::Item;
 use falcon_library::search::ColorQuery;
@@ -14,13 +14,13 @@ use crate::app::{Action, App, EditBuf, Fold, MultiEditBuf};
 use crate::colors;
 use crate::icons as ic;
 use crate::loader::{Tier, job_for};
-use crate::toast::{Kind as ToastKind, Life, Toast};
 use crate::locale::{tr, tr_n, trf};
 use crate::logic::{self, Scope};
 use crate::theme::{self as t, font};
+use crate::toast::{Kind as ToastKind, Life, Toast};
 use crate::ui::widgets::{
-    ChipClick, divider, ext_placeholder, field, folder_chip, icon, icon_button, prop,
-    rating, tag_chip_removable, wide_button, window_drag,
+    ChipClick, divider, ext_placeholder, field, folder_chip, icon, icon_button, prop, rating,
+    tag_chip_removable, wide_button, window_drag,
 };
 
 /// Seconds after the last keystroke that a folder description saves.
@@ -32,17 +32,31 @@ pub(crate) mod tag_picker;
 /// The saved name and description of a folder, or of a smart folder.
 pub(crate) fn folder_texts(lib: &Library, id: &str, smart: bool) -> Option<(String, String)> {
     if !smart {
-        return logic::find_folder(&lib.metadata.folders, id).map(|f| (f.name.clone(), f.description.clone()));
+        return logic::find_folder(&lib.metadata.folders, id)
+            .map(|f| (f.name.clone(), f.description.clone()));
     }
     fn find(list: &[falcon_library::smart::SmartFolder], id: &str) -> Option<(String, String)> {
-        list.iter().find_map(|f| if f.id == id { Some((f.name.clone(), f.description.clone())) } else { find(&f.children, id) })
+        list.iter().find_map(|f| {
+            if f.id == id {
+                Some((f.name.clone(), f.description.clone()))
+            } else {
+                find(&f.children, id)
+            }
+        })
     }
     find(&lib.smart_folders(), id)
 }
 
 /// The action that renames a folder or a smart folder from the inspector.
 pub(crate) fn rename_action(id: &str, name: &str, smart: bool) -> Action {
-    if smart { Action::Organize(crate::ui::organize::OrgAction::RenameSmart(id.to_string(), name.to_string())) } else { Action::RenameFolder(id.to_string(), name.to_string()) }
+    if smart {
+        Action::Organize(crate::ui::organize::OrgAction::RenameSmart(
+            id.to_string(),
+            name.to_string(),
+        ))
+    } else {
+        Action::RenameFolder(id.to_string(), name.to_string())
+    }
 }
 
 impl App {
@@ -50,32 +64,49 @@ impl App {
         let full = ui.max_rect();
         let p = ui.painter().clone();
         p.rect_filled(full, 0.0, t::p().panel);
-        p.vline(full.left() + 0.5, full.y_range(), Stroke::new(1.0, t::p().divider));
+        p.vline(
+            full.left() + 0.5,
+            full.y_range(),
+            Stroke::new(1.0, t::p().divider),
+        );
         let header = Rect::from_min_size(full.min, vec2(full.width(), t::BAR_HEIGHT));
         window_drag(ui, header, "inspector");
-        if icon_button(ui, Pos2::new(full.right() - 24.0, header.center().y), ic::PUSH_PIN, 17.0, true, tr("Hide inspector"))
-            .clicked()
+        if icon_button(
+            ui,
+            Pos2::new(full.right() - 24.0, header.center().y),
+            ic::PUSH_PIN,
+            17.0,
+            true,
+            tr("Hide inspector"),
+        )
+        .clicked()
         {
             self.show_inspector = false;
         }
-        let body = Rect::from_min_max(Pos2::new(full.left() + 16.0, header.bottom() + 8.0), Pos2::new(full.right() - 16.0, full.bottom()));
+        let body = Rect::from_min_max(
+            Pos2::new(full.left() + 16.0, header.bottom() + 8.0),
+            Pos2::new(full.right() - 16.0, full.bottom()),
+        );
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
-        egui::ScrollArea::vertical().id_salt("inspector").auto_shrink([false, false]).show(&mut ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 9.0;
-            if !self.ws.selected.is_empty() {
-                self.flush_folder_edit(lib, None);
-            }
-            match self.ws.selected.len() {
-                0 => self.scope_inspector(ui, lib),
-                1 => {
-                    let id = self.ws.selected[0].clone();
-                    if let Some(item) = lib.item(&id).cloned() {
-                        self.item_inspector(ui, lib, item);
-                    }
+        egui::ScrollArea::vertical()
+            .id_salt("inspector")
+            .auto_shrink([false, false])
+            .show(&mut ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 9.0;
+                if !self.ws.selected.is_empty() {
+                    self.flush_folder_edit(lib, None);
                 }
-                n => self.multi_inspector(ui, lib, n),
-            }
-        });
+                match self.ws.selected.len() {
+                    0 => self.scope_inspector(ui, lib),
+                    1 => {
+                        let id = self.ws.selected[0].clone();
+                        if let Some(item) = lib.item(&id).cloned() {
+                            self.item_inspector(ui, lib, item);
+                        }
+                    }
+                    n => self.multi_inspector(ui, lib, n),
+                }
+            });
     }
 
     /// A section title that folds the section away when clicked, with an
@@ -87,9 +118,29 @@ impl App {
         if resp.clicked() {
             *closed = !*closed;
         }
-        let color = if resp.hovered() { t::p().text } else { t::p().text_muted };
-        icon(ui, Pos2::new(rect.left() + 6.0, rect.center().y), if *closed { ic::CARET_RIGHT } else { ic::CARET_DOWN }, 10.0, color);
-        ui.painter().text(rect.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, text, font(13.0), color);
+        let color = if resp.hovered() {
+            t::p().text
+        } else {
+            t::p().text_muted
+        };
+        icon(
+            ui,
+            Pos2::new(rect.left() + 6.0, rect.center().y),
+            if *closed {
+                ic::CARET_RIGHT
+            } else {
+                ic::CARET_DOWN
+            },
+            10.0,
+            color,
+        );
+        ui.painter().text(
+            rect.left_center() + vec2(16.0, 0.0),
+            Align2::LEFT_CENTER,
+            text,
+            font(13.0),
+            color,
+        );
         !*closed
     }
 
@@ -97,13 +148,25 @@ impl App {
     /// with focus still in them (the scope or the selection changed), unless
     /// they are still shown for folder `shown`.
     pub(crate) fn flush_folder_edit(&mut self, lib: &Library, shown: Option<&str>) {
-        let Some((id, name, desc, smart)) = self.ws.folder_edit.take_if(|(id, ..)| shown != Some(id.as_str())) else { return };
-        let Some((old_name, old_desc)) = folder_texts(lib, &id, smart) else { return };
+        let Some((id, name, desc, smart)) = self
+            .ws
+            .folder_edit
+            .take_if(|(id, ..)| shown != Some(id.as_str()))
+        else {
+            return;
+        };
+        let Some((old_name, old_desc)) = folder_texts(lib, &id, smart) else {
+            return;
+        };
         if !name.trim().is_empty() && name.trim() != old_name {
             self.ws.actions.push(rename_action(&id, name.trim(), smart));
         }
         if desc != old_desc {
-            self.ws.actions.push(if smart { Action::SetSmartDescription(id, desc) } else { Action::SetFolderDescription(id, desc) });
+            self.ws.actions.push(if smart {
+                Action::SetSmartDescription(id, desc)
+            } else {
+                Action::SetFolderDescription(id, desc)
+            });
         }
     }
 
@@ -118,7 +181,10 @@ impl App {
         };
         // The smart folder open, as (id, name, description), if it exists.
         let smart = smart_id.and_then(|id| folder_texts(lib, &id, true).map(|(n, d)| (id, n, d)));
-        let shown = folder.as_ref().map(|f| (f.id.clone(), f.name.clone(), f.description.clone(), false)).or_else(|| smart.map(|(i, n, d)| (i, n, d, true)));
+        let shown = folder
+            .as_ref()
+            .map(|f| (f.id.clone(), f.name.clone(), f.description.clone(), false))
+            .or_else(|| smart.map(|(i, n, d)| (i, n, d, true)));
         self.flush_folder_edit(lib, shown.as_ref().map(|s| s.0.as_str()));
         if let Some((id, saved_name, saved_desc, is_smart)) = &shown {
             // A folder's name saves when the field loses focus (Return does
@@ -127,7 +193,12 @@ impl App {
             // An emptied name goes back to the saved one, as in Eagle. A
             // smart folder's are edited the same way.
             if self.ws.folder_edit.is_none() {
-                self.ws.folder_edit = Some((id.clone(), saved_name.clone(), saved_desc.clone(), *is_smart));
+                self.ws.folder_edit = Some((
+                    id.clone(),
+                    saved_name.clone(),
+                    saved_desc.clone(),
+                    *is_smart,
+                ));
             }
             let (_, name, desc, _) = self.ws.folder_edit.as_mut().expect("set above");
             let r = field(ui, name, tr("Name"), 33.0, false, "scope-name");
@@ -147,14 +218,22 @@ impl App {
             let now = ui.input(|i| i.time);
             if r.changed() {
                 ui.data_mut(|d| d.insert_temp(typed_at, now));
-                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(DESC_SAVE_DELAY));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f64(DESC_SAVE_DELAY));
             }
-            let due = r.has_focus() && ui.data(|d| d.get_temp::<f64>(typed_at)).is_some_and(|t| now - t >= DESC_SAVE_DELAY);
+            let due = r.has_focus()
+                && ui
+                    .data(|d| d.get_temp::<f64>(typed_at))
+                    .is_some_and(|t| now - t >= DESC_SAVE_DELAY);
             if r.lost_focus() || due {
                 ui.data_mut(|d| d.remove::<f64>(typed_at));
                 if desc != saved_desc {
                     let (id, text) = (id.clone(), desc.clone());
-                    self.ws.actions.push(if *is_smart { Action::SetSmartDescription(id, text) } else { Action::SetFolderDescription(id, text) });
+                    self.ws.actions.push(if *is_smart {
+                        Action::SetSmartDescription(id, text)
+                    } else {
+                        Action::SetFolderDescription(id, text)
+                    });
                 }
             } else if !r.has_focus() {
                 desc.clone_from(saved_desc);
@@ -162,20 +241,28 @@ impl App {
         } else {
             // Other scopes have fixed names.
             let mut name = self.ws.scope.title(&lib.metadata.folders);
-            ui.add_enabled_ui(false, |ui| field(ui, &mut name, tr("Name"), 33.0, false, "scope-name"));
+            ui.add_enabled_ui(false, |ui| {
+                field(ui, &mut name, tr("Name"), 33.0, false, "scope-name")
+            });
         }
         divider(ui);
         let items: Vec<&Item> = self.ws.order.iter().filter_map(|id| lib.item(id)).collect();
         let size: u64 = items.iter().map(|i| i.size).sum();
         if self.fold_heading(ui, Fold::Properties, tr("Properties")) {
             // A locked folder keeps its count and size to itself.
-            let shut = folder.as_ref().is_some_and(|f| crate::organize::is_shut(f, &self.ws.org.unlocked));
+            let shut = folder
+                .as_ref()
+                .is_some_and(|f| crate::organize::is_shut(f, &self.ws.org.unlocked));
             if !shut {
                 prop(ui, tr("Items"), &items.len().to_string());
                 prop(ui, tr("Size"), &logic::format_size(size));
             }
             if let Some(f) = &folder {
-                prop(ui, tr("Date Imported"), &logic::format_ms(f.modification_time));
+                prop(
+                    ui,
+                    tr("Date Imported"),
+                    &logic::format_ms(f.modification_time),
+                );
                 self.password_row(ui, f);
             }
         }
@@ -188,10 +275,30 @@ impl App {
     fn password_row(&mut self, ui: &mut Ui, f: &falcon_library::model::Folder) {
         use crate::ui::organize::PasswordMode;
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 13.0), Sense::hover());
-        ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, tr("Password"), font(12.0), t::p().text);
-        let mut cell = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(Pos2::new(rect.left() + 90.0, rect.top()), rect.right_bottom())).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        ui.painter().text(
+            rect.left_center(),
+            Align2::LEFT_CENTER,
+            tr("Password"),
+            font(12.0),
+            t::p().text,
+        );
+        let mut cell = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_max(
+                    Pos2::new(rect.left() + 90.0, rect.top()),
+                    rect.right_bottom(),
+                ))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
         cell.spacing_mut().item_spacing.x = 2.0;
-        let link = |ui: &mut Ui, text: &str| ui.add(egui::Button::new(RichText::new(text).size(12.0).color(t::p().primary)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+        let link = |ui: &mut Ui, text: &str| {
+            ui.add(
+                egui::Button::new(RichText::new(text).size(12.0).color(t::p().primary))
+                    .frame(false),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        };
         if f.password.is_empty() {
             if link(&mut cell, tr("Create")) {
                 self.open_password(f, PasswordMode::New);
@@ -210,7 +317,12 @@ impl App {
     }
 
     pub(crate) fn multi_inspector(&mut self, ui: &mut Ui, lib: &Library, n: usize) {
-        let items: Vec<&Item> = self.ws.selected.iter().filter_map(|id| lib.item(id)).collect();
+        let items: Vec<&Item> = self
+            .ws
+            .selected
+            .iter()
+            .filter_map(|id| lib.item(id))
+            .collect();
         let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
         let size: u64 = items.iter().map(|i| i.size).sum();
 
@@ -219,20 +331,31 @@ impl App {
         let (stack, _) = ui.allocate_exact_size(vec2(w, 150.0), Sense::hover());
         for (k, item) in items.iter().take(3).enumerate().rev() {
             let off = (k as f32 - 1.0) * 14.0;
-            let r = Rect::from_center_size(stack.center() + vec2(off, -off * 0.4), Vec2::splat(112.0));
-            ui.painter().rect_filled(r, CornerRadius::same(6), t::p().field);
-            ui.painter().rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, t::p().field_border), StrokeKind::Inside);
+            let r =
+                Rect::from_center_size(stack.center() + vec2(off, -off * 0.4), Vec2::splat(112.0));
+            ui.painter()
+                .rect_filled(r, CornerRadius::same(6), t::p().field);
+            ui.painter().rect_stroke(
+                r,
+                CornerRadius::same(6),
+                Stroke::new(1.0, t::p().field_border),
+                StrokeKind::Inside,
+            );
             if let Some(tex) = self.ws.loader.get(&item.id, Tier::Grid).cloned() {
                 let ts = tex.size_vec2();
                 let sc = ((r.width() - 10.0) / ts.x).min((r.height() - 10.0) / ts.y);
                 let ir = Rect::from_center_size(r.center(), ts * sc);
-                egui::Image::new((tex.id(), ir.size())).corner_radius(4).paint_at(ui, ir);
+                egui::Image::new((tex.id(), ir.size()))
+                    .corner_radius(4)
+                    .paint_at(ui, ir);
             }
             if let Some(j) = job_for(item, lib.root(), Tier::Grid) {
                 self.ws.frame_jobs.push(j);
             }
         }
-        ui.vertical_centered(|ui| ui.label(RichText::new(tr_n(n, "{n} item selected", "{n} items selected")).size(15.0)));
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(tr_n(n, "{n} item selected", "{n} items selected")).size(15.0))
+        });
 
         // Eagle's multi-selection inspector has no name field, but the note
         // and URL apply to every item: each shows the value they share, or
@@ -241,19 +364,34 @@ impl App {
             logic::shared_text(items.iter().map(|i| i.annotation.as_str())).to_string(),
             logic::shared_text(items.iter().map(|i| i.url.as_str())).to_string(),
         );
-        if self.ws.multi_edit.as_ref().is_none_or(|m| m.ids != ids || (m.shown != shown && !ui.ctx().egui_wants_keyboard_input())) {
-            self.ws.multi_edit = Some(MultiEditBuf { ids: ids.clone(), notes: shown.0.clone(), url: shown.1.clone(), shown: shown.clone() });
+        if self.ws.multi_edit.as_ref().is_none_or(|m| {
+            m.ids != ids || (m.shown != shown && !ui.ctx().egui_wants_keyboard_input())
+        }) {
+            self.ws.multi_edit = Some(MultiEditBuf {
+                ids: ids.clone(),
+                notes: shown.0.clone(),
+                url: shown.1.clone(),
+                shown: shown.clone(),
+            });
         }
         let m = self.ws.multi_edit.as_mut().unwrap();
         let mut edits = Vec::new();
-        let notes_hint = if shown.0.is_empty() && items.iter().any(|i| !i.annotation.is_empty()) { tr("Multiple notes") } else { tr("Notes...") };
+        let notes_hint = if shown.0.is_empty() && items.iter().any(|i| !i.annotation.is_empty()) {
+            tr("Multiple notes")
+        } else {
+            tr("Notes...")
+        };
         let r = field(ui, &mut m.notes, notes_hint, 54.0, true, "multi-notes");
         if r.lost_focus() && m.notes != m.shown.0 {
             let action = Action::SetNotes(ids.clone(), m.notes.clone());
             m.shown.0 = m.notes.clone();
             edits.push(action);
         }
-        let url_hint = if shown.1.is_empty() && items.iter().any(|i| !i.url.is_empty()) { tr("Multiple URLs") } else { "http://" };
+        let url_hint = if shown.1.is_empty() && items.iter().any(|i| !i.url.is_empty()) {
+            tr("Multiple URLs")
+        } else {
+            "http://"
+        };
         let r = field(ui, &mut m.url, url_hint, 33.0, false, "multi-url");
         if r.lost_focus() && m.url.trim() != m.shown.1 {
             m.url = m.url.trim().to_string();
@@ -279,21 +417,37 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for fid in logic::shared_folders(&items) {
-                    let Some(f) = logic::find_folder(&lib.metadata.folders, &fid) else { continue };
-                    let path = logic::folder_path(&lib.metadata.folders, &fid).unwrap_or_else(|| f.name.clone());
+                    let Some(f) = logic::find_folder(&lib.metadata.folders, &fid) else {
+                        continue;
+                    };
+                    let path = logic::folder_path(&lib.metadata.folders, &fid)
+                        .unwrap_or_else(|| f.name.clone());
                     match folder_chip(ui, &f.name, &path) {
                         Some(ChipClick::Remove) => remove_folder = Some(fid),
                         Some(ChipClick::Open) => open_folder = Some(fid),
                         None => {}
                     }
                 }
-                let add = ui.add(egui::Button::new(RichText::new(format!("{}  {}", ic::PLUS, tr("Add All to Folder"))).size(12.0).color(t::p().text_muted)).frame(false));
+                let add = ui.add(
+                    egui::Button::new(
+                        RichText::new(format!("{}  {}", ic::PLUS, tr("Add All to Folder")))
+                            .size(12.0)
+                            .color(t::p().text_muted),
+                    )
+                    .frame(false),
+                );
                 if add.clicked() {
-                    self.open_add_to_folders(lib, ids.clone(), crate::folder_picker::Variant::Panel);
+                    self.open_add_to_folders(
+                        lib,
+                        ids.clone(),
+                        crate::folder_picker::Variant::Panel,
+                    );
                 }
             });
             if let Some(fid) = remove_folder {
-                self.ws.actions.push(Action::RemoveFromFolder(ids.clone(), fid));
+                self.ws
+                    .actions
+                    .push(Action::RemoveFromFolder(ids.clone(), fid));
             }
             if let Some(fid) = open_folder {
                 self.go(Scope::Folder(fid));
@@ -302,8 +456,15 @@ impl App {
 
         divider(ui);
         if self.fold_heading(ui, Fold::Properties, tr("Properties")) {
-            let stars: HashSet<u64> = items.iter().map(|i| i.extra.get("star").and_then(|v| v.as_u64()).unwrap_or(0)).collect();
-            let shown = if stars.len() == 1 { stars.into_iter().next().unwrap_or(0) } else { 0 };
+            let stars: HashSet<u64> = items
+                .iter()
+                .map(|i| i.extra.get("star").and_then(|v| v.as_u64()).unwrap_or(0))
+                .collect();
+            let shown = if stars.len() == 1 {
+                stars.into_iter().next().unwrap_or(0)
+            } else {
+                0
+            };
             if let Some(star) = rating(ui, shown) {
                 self.push_bulk(ids.len(), Action::BatchRating(ids.clone(), star));
             }
@@ -312,7 +473,11 @@ impl App {
         }
         ui.add_space(4.0);
         let trash = self.ws.scope == Scope::Trash;
-        let label = if trash { tr("Restore All") } else { tr("Move All to Trash") };
+        let label = if trash {
+            tr("Restore All")
+        } else {
+            tr("Move All to Trash")
+        };
         if wide_button(ui, ic::TRASH, label, true).clicked() {
             let n = ids.len();
             if trash {
@@ -348,7 +513,13 @@ impl App {
     /// The menu of the inspector's tag area (Eagle's tag input menu):
     /// copy, paste and clear the tags of `ids`, or for one chip `tag`,
     /// show its items, copy just it, or paste.
-    pub(crate) fn tag_area_menu(&mut self, ui: &mut Ui, tags: &[String], ids: &[String], tag: Option<&str>) {
+    pub(crate) fn tag_area_menu(
+        &mut self,
+        ui: &mut Ui,
+        tags: &[String],
+        ids: &[String],
+        tag: Option<&str>,
+    ) {
         use crate::shortcuts::Command as C;
         ui.set_min_width(190.0);
         if let Some(tag) = tag {
@@ -361,19 +532,37 @@ impl App {
             }
         } else {
             let keys = self.shortcut_text(ui.ctx(), C::CopyTags);
-            if ui.add_enabled(!tags.is_empty(), egui::Button::new(tr("Copy Tags")).shortcut_text(keys)).clicked() {
+            if ui
+                .add_enabled(
+                    !tags.is_empty(),
+                    egui::Button::new(tr("Copy Tags")).shortcut_text(keys),
+                )
+                .clicked()
+            {
                 let ctx = ui.ctx().clone();
                 self.copy_tags(&ctx, tags.to_vec());
             }
         }
         let keys = self.shortcut_text(ui.ctx(), C::PasteTags);
-        if ui.add_enabled(self.copied_tags.is_some(), egui::Button::new(tr("Paste Tags")).shortcut_text(keys)).clicked() {
+        if ui
+            .add_enabled(
+                self.copied_tags.is_some(),
+                egui::Button::new(tr("Paste Tags")).shortcut_text(keys),
+            )
+            .clicked()
+        {
             self.paste_tags(ids.to_vec());
         }
         if tag.is_none() {
             ui.separator();
             let keys = self.shortcut_text(ui.ctx(), C::ClearTags);
-            if ui.add_enabled(!tags.is_empty(), egui::Button::new(tr("Clear Tags")).shortcut_text(keys)).clicked() {
+            if ui
+                .add_enabled(
+                    !tags.is_empty(),
+                    egui::Button::new(tr("Clear Tags")).shortcut_text(keys),
+                )
+                .clicked()
+            {
                 self.ws.actions.push(Action::ClearTags(ids.to_vec()));
             }
         }
@@ -381,31 +570,53 @@ impl App {
 
     /// The inspector's tags: a chip per tag (its × takes the tag off `ids`)
     /// and the button that opens the tag picker, as in Eagle.
-    pub(crate) fn tag_field(&mut self, ui: &mut Ui, lib: &Library, tags: &[String], ids: &[String]) {
+    pub(crate) fn tag_field(
+        &mut self,
+        ui: &mut Ui,
+        lib: &Library,
+        tags: &[String],
+        ids: &[String],
+    ) {
         let mut remove = None;
         let mut open = None;
         // The area senses clicks behind its chips: right-clicking between
         // them offers copy, paste and clear.
-        let area = ui.scope_builder(egui::UiBuilder::new().sense(Sense::click()), |ui| ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for tag in tags {
-                let chip = tag_chip_removable(ui, tag, App::tag_dot(lib, tag));
-                if chip.clicked() {
-                    remove = Some(tag.clone());
+        let area = ui.scope_builder(egui::UiBuilder::new().sense(Sense::click()), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for tag in tags {
+                    let chip = tag_chip_removable(ui, tag, App::tag_dot(lib, tag));
+                    if chip.clicked() {
+                        remove = Some(tag.clone());
+                    }
+                    chip.context_menu(|ui| self.tag_area_menu(ui, tags, ids, Some(tag)));
                 }
-                chip.context_menu(|ui| self.tag_area_menu(ui, tags, ids, Some(tag)));
-            }
-            let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::TagPanel);
-            let label = if tags.is_empty() { format!("{}  {}", ic::PLUS, tr("Add Tags")) } else { ic::PLUS.to_string() };
-            let b = ui.add(egui::Button::new(RichText::new(label).size(12.0).color(t::p().text_muted)).frame(false));
-            let b = b.on_hover_text(if keys.is_empty() { tr("Add tags").to_string() } else { trf("Add tags  ({keys})", &[("keys", &keys)]) });
-            if b.clicked() {
-                open = Some(b.rect.left_center());
-            }
-        }));
-        area.response.context_menu(|ui| self.tag_area_menu(ui, tags, ids, None));
+                let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::TagPanel);
+                let label = if tags.is_empty() {
+                    format!("{}  {}", ic::PLUS, tr("Add Tags"))
+                } else {
+                    ic::PLUS.to_string()
+                };
+                let b = ui.add(
+                    egui::Button::new(RichText::new(label).size(12.0).color(t::p().text_muted))
+                        .frame(false),
+                );
+                let b = b.on_hover_text(if keys.is_empty() {
+                    tr("Add tags").to_string()
+                } else {
+                    trf("Add tags  ({keys})", &[("keys", &keys)])
+                });
+                if b.clicked() {
+                    open = Some(b.rect.left_center());
+                }
+            })
+        });
+        area.response
+            .context_menu(|ui| self.tag_area_menu(ui, tags, ids, None));
         if let Some(tag) = remove {
-            self.ws.actions.push(Action::RemoveTags(ids.to_vec(), vec![tag]));
+            self.ws
+                .actions
+                .push(Action::RemoveTags(ids.to_vec(), vec![tag]));
         }
         if let Some(at) = open {
             let ctx = ui.ctx().clone();
@@ -425,14 +636,24 @@ impl App {
         let w = ui.available_width();
 
         // Preview.
-        let aspect = if item.width > 0 && item.height > 0 { item.height as f32 / item.width as f32 } else { 1.0 };
+        let aspect = if item.width > 0 && item.height > 0 {
+            item.height as f32 / item.width as f32
+        } else {
+            1.0
+        };
         let ph = (w * aspect).clamp(80.0, 260.0);
         let (prect, presp) = ui.allocate_exact_size(vec2(w, ph), Sense::click());
         if let Some(tex) = self.ws.loader.get(&item.id, Tier::Preview) {
-            let ts = if item.width > 0 { vec2(item.width as f32, item.height as f32) } else { tex.size_vec2() };
+            let ts = if item.width > 0 {
+                vec2(item.width as f32, item.height as f32)
+            } else {
+                tex.size_vec2()
+            };
             let scale = (prect.width() / ts.x).min(prect.height() / ts.y).min(1.0);
             let r = Rect::from_center_size(prect.center(), ts * scale);
-            egui::Image::new((tex.id(), r.size())).corner_radius(4).paint_at(ui, r);
+            egui::Image::new((tex.id(), r.size()))
+                .corner_radius(4)
+                .paint_at(ui, r);
         } else if !thumbnail::is_supported(&item.ext) && item.thumbnail_path(lib.root()).is_none() {
             ext_placeholder(ui, prect, &item.ext);
         }
@@ -455,13 +676,26 @@ impl App {
                 }
                 let color = Color32::from_rgb(c.color[0], c.color[1], c.color[2]);
                 ui.painter().circle_filled(center, d / 2.0, color);
-                let marked = c.extra.get(falcon_library::item_ops::MARKED_KEY).and_then(|v| v.as_bool()).unwrap_or(false);
+                let marked = c
+                    .extra
+                    .get(falcon_library::item_ops::MARKED_KEY)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 if marked {
-                    ui.painter().circle_stroke(center, d / 2.0 + 1.0, Stroke::new(2.0, t::p().primary));
+                    ui.painter().circle_stroke(
+                        center,
+                        d / 2.0 + 1.0,
+                        Stroke::new(2.0, t::p().primary),
+                    );
                 } else {
-                    ui.painter().circle_stroke(center, d / 2.0, Stroke::new(1.0, t::p().divider));
+                    ui.painter()
+                        .circle_stroke(center, d / 2.0, Stroke::new(1.0, t::p().divider));
                 }
-                let hit = ui.interact(Rect::from_center_size(center, Vec2::splat(d)), ui.scope_id().with(("swatch", n)), Sense::click());
+                let hit = ui.interact(
+                    Rect::from_center_size(center, Vec2::splat(d)),
+                    ui.scope_id().with(("swatch", n)),
+                    Sense::click(),
+                );
                 let hex = logic::hex(c.color);
                 hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hex));
                 let mut similar = hit.secondary_clicked();
@@ -524,7 +758,14 @@ impl App {
             it.name = edit.name.trim().to_string();
             changed = Some(it);
         }
-        let r = field(ui, &mut edit.notes, tr("Notes..."), 54.0, true, "item-notes");
+        let r = field(
+            ui,
+            &mut edit.notes,
+            tr("Notes..."),
+            54.0,
+            true,
+            "item-notes",
+        );
         if r.lost_focus() && edit.notes != item.annotation {
             let mut it = changed.clone().unwrap_or_else(|| item.clone());
             it.annotation = edit.notes.clone();
@@ -544,10 +785,17 @@ impl App {
                 changed = Some(it);
             } else {
                 edit.url = item.url.clone();
-                self.set_toast(Toast::new(tr("Not a valid link"), ToastKind::Info, Life::Normal));
+                self.set_toast(Toast::new(
+                    tr("Not a valid link"),
+                    ToastKind::Info,
+                    Life::Normal,
+                ));
             }
         }
-        if open_link && let Some(t) = crate::urls::link_target(&item.url, |p| std::path::Path::new(p).exists()) {
+        if open_link
+            && let Some(t) =
+                crate::urls::link_target(&item.url, |p| std::path::Path::new(p).exists())
+        {
             crate::urls::open_link(&t);
         }
 
@@ -565,15 +813,24 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for fid in &item.folders {
-                    let name = logic::find_folder(&lib.metadata.folders, fid).map_or_else(|| fid.clone(), |f| f.name.clone());
-                    let path = logic::folder_path(&lib.metadata.folders, fid).unwrap_or_else(|| name.clone());
+                    let name = logic::find_folder(&lib.metadata.folders, fid)
+                        .map_or_else(|| fid.clone(), |f| f.name.clone());
+                    let path = logic::folder_path(&lib.metadata.folders, fid)
+                        .unwrap_or_else(|| name.clone());
                     match folder_chip(ui, &name, &path) {
                         Some(ChipClick::Remove) => remove_folder = Some(fid.clone()),
                         Some(ChipClick::Open) => open_folder = Some(fid.clone()),
                         None => {}
                     }
                 }
-                let add = ui.add(egui::Button::new(RichText::new(format!("{}  {}", ic::PLUS, tr("Add Category"))).size(12.0).color(t::p().text_muted)).frame(false));
+                let add = ui.add(
+                    egui::Button::new(
+                        RichText::new(format!("{}  {}", ic::PLUS, tr("Add Category")))
+                            .size(12.0)
+                            .color(t::p().text_muted),
+                    )
+                    .frame(false),
+                );
                 // The Add to Folders picker, as Eagle's folder panel.
                 if add.clicked() {
                     pick_folders = true;
@@ -595,7 +852,11 @@ impl App {
             self.ws.scroll_to = Some(item.id.clone());
         }
         if pick_folders {
-            self.open_add_to_folders(lib, vec![item.id.clone()], crate::folder_picker::Variant::Panel);
+            self.open_add_to_folders(
+                lib,
+                vec![item.id.clone()],
+                crate::folder_picker::Variant::Panel,
+            );
         }
 
         self.comment_list(ui, &item);
@@ -612,18 +873,39 @@ impl App {
                 changed = Some(it);
             }
             if item.width > 0 {
-                prop(ui, tr("Dimensions"), &format!("{} × {}", item.width, item.height));
+                prop(
+                    ui,
+                    tr("Dimensions"),
+                    &format!("{} × {}", item.width, item.height),
+                );
             }
             if let Some(reason) = self.image.psd.fallback_reason(&item.id) {
                 prop(ui, tr("Render"), &reason);
             }
             prop(ui, tr("Size"), &logic::format_size(item.size));
             let type_row = prop(ui, tr("Type"), &item.ext.to_uppercase());
-            let type_hit = ui.interact(type_row.rect, ui.scope_id().with("type-row"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Click to change the extension"));
+            let type_hit = ui
+                .interact(
+                    type_row.rect,
+                    ui.scope_id().with("type-row"),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(tr("Click to change the extension"));
             if type_hit.clicked() {
-                self.ws.ext_dialog = Some(crate::ui::dialogs::ext::ExtDialog { id: item.id.clone(), current: item.ext.to_lowercase(), text: item.ext.clone(), uid: egui::Id::unique("change-extension"), focused: false });
+                self.ws.ext_dialog = Some(crate::ui::dialogs::ext::ExtDialog {
+                    id: item.id.clone(),
+                    current: item.ext.to_lowercase(),
+                    text: item.ext.clone(),
+                    uid: egui::Id::unique("change-extension"),
+                    focused: false,
+                });
             }
-            prop(ui, tr("Date Imported"), &logic::format_ms(item.modification_time));
+            prop(
+                ui,
+                tr("Date Imported"),
+                &logic::format_ms(item.modification_time),
+            );
             prop(ui, tr("Date Created"), &logic::format_ms(item.btime));
             prop(ui, tr("Date Modified"), &logic::format_ms(item.mtime));
             crate::ui::viewer::audio::media_props(ui, &item);
@@ -644,7 +926,9 @@ impl App {
             match lib.update_item(it) {
                 Ok(()) => {
                     if let Some(e) = self.ws.edit.as_mut() {
-                        e.name = lib.item(&item.id).map_or(e.name.clone(), |i| i.name.clone());
+                        e.name = lib
+                            .item(&item.id)
+                            .map_or(e.name.clone(), |i| i.name.clone());
                     }
                 }
                 Err(e) => self.flash_error(trf("Could not save: {error}", &[("error", &e)])),
@@ -675,7 +959,11 @@ mod tests {
     /// its menu is open.
     fn frame(ctx: &egui::Context, events: Vec<Event>) -> (bool, bool) {
         let (mut filter, mut open) = (false, false);
-        let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))), ..Default::default() };
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
         let mut out = ctx.run_ui(input, |ui| {
             let hit = ui.allocate_response(vec2(16.0, 16.0), Sense::click());
             filter = hit.secondary_clicked();
@@ -687,7 +975,12 @@ mod tests {
 
     fn click(ctx: &egui::Context, button: PointerButton) -> (bool, bool) {
         let at = pos2(8.0, 8.0);
-        let press = |pressed| Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE };
+        let press = |pressed| Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
         frame(ctx, vec![Event::PointerMoved(at)]);
         frame(ctx, vec![press(true)]);
         let released = frame(ctx, vec![press(false)]);

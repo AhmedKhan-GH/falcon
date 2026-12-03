@@ -19,7 +19,11 @@ const LABEL_W: f32 = 58.0;
 
 /// `+1.0 EV`, `-0.5 EV`, `0.0 EV`.
 fn label(stops: f32) -> String {
-    if stops.abs() < 0.05 { "0.0 EV".to_string() } else { format!("{stops:+.1} EV") }
+    if stops.abs() < 0.05 {
+        "0.0 EV".to_string()
+    } else {
+        format!("{stops:+.1} EV")
+    }
 }
 
 /// The slider's value for a pointer at fraction `f` (0..1) of the track.
@@ -36,13 +40,30 @@ impl App {
             return right;
         }
         let mut stops = self.image.exposure.clamp(RANGE.0, RANGE.1);
-        let text = Rect::from_min_max(Pos2::new(right - LABEL_W, cy - 9.0), Pos2::new(right, cy + 9.0));
-        let track = Rect::from_min_max(Pos2::new(text.left() - 8.0 - TRACK_W, cy - 9.0), Pos2::new(text.left() - 8.0, cy + 9.0));
-        let resp = ui.interact(track, ui.scope_id().with("viewer-exposure-slider"), Sense::click_and_drag());
-        let label_resp = ui.interact(text, ui.scope_id().with("viewer-exposure-label"), Sense::click());
+        let text = Rect::from_min_max(
+            Pos2::new(right - LABEL_W, cy - 9.0),
+            Pos2::new(right, cy + 9.0),
+        );
+        let track = Rect::from_min_max(
+            Pos2::new(text.left() - 8.0 - TRACK_W, cy - 9.0),
+            Pos2::new(text.left() - 8.0, cy + 9.0),
+        );
+        let resp = ui.interact(
+            track,
+            ui.scope_id().with("viewer-exposure-slider"),
+            Sense::click_and_drag(),
+        );
+        let label_resp = ui.interact(
+            text,
+            ui.scope_id().with("viewer-exposure-label"),
+            Sense::click(),
+        );
         if resp.double_clicked() || label_resp.double_clicked() {
             stops = 0.0;
-        } else if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.clicked()) {
+        } else if let Some(p) = resp
+            .interact_pointer_pos()
+            .filter(|_| resp.dragged() || resp.clicked())
+        {
             stops = stops_at((p.x - track.left()) / track.width());
         }
         resp.on_hover_text(tr("Exposure (double-click to reset)"));
@@ -50,12 +71,30 @@ impl App {
         let painter = ui.painter();
         let y = track.center().y;
         let f = (stops - RANGE.0) / (RANGE.1 - RANGE.0);
-        let (zero, knob) = (track.left() + track.width() * (-RANGE.0 / (RANGE.1 - RANGE.0)), track.left() + f * track.width());
-        painter.line_segment([Pos2::new(track.left(), y), Pos2::new(track.right(), y)], egui::Stroke::new(2.0, t::p().divider));
-        painter.line_segment([Pos2::new(zero, y), Pos2::new(knob, y)], egui::Stroke::new(2.0, t::p().text_muted));
-        painter.line_segment([Pos2::new(zero, y - 4.0), Pos2::new(zero, y + 4.0)], egui::Stroke::new(1.0, t::p().text_muted));
+        let (zero, knob) = (
+            track.left() + track.width() * (-RANGE.0 / (RANGE.1 - RANGE.0)),
+            track.left() + f * track.width(),
+        );
+        painter.line_segment(
+            [Pos2::new(track.left(), y), Pos2::new(track.right(), y)],
+            egui::Stroke::new(2.0, t::p().divider),
+        );
+        painter.line_segment(
+            [Pos2::new(zero, y), Pos2::new(knob, y)],
+            egui::Stroke::new(2.0, t::p().text_muted),
+        );
+        painter.line_segment(
+            [Pos2::new(zero, y - 4.0), Pos2::new(zero, y + 4.0)],
+            egui::Stroke::new(1.0, t::p().text_muted),
+        );
         painter.circle_filled(Pos2::new(knob, y), 6.0, egui::Color32::WHITE);
-        painter.text(Pos2::new(text.right(), cy), Align2::RIGHT_CENTER, label(stops), mono(12.0), t::p().text_value);
+        painter.text(
+            Pos2::new(text.right(), cy),
+            Align2::RIGHT_CENTER,
+            label(stops),
+            mono(12.0),
+            t::p().text_value,
+        );
         self.image.exposure = stops;
         self.ws.loader.set_exposure(hdr::stops_to_exposure(stops));
         track.left() - 14.0

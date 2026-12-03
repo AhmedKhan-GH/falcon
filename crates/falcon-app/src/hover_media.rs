@@ -56,7 +56,11 @@ pub fn frame_side(card_pixels: f32) -> u32 {
 /// screen's rate at most (and at least a few times a second, or for a clip
 /// that states no rate).
 pub fn repaint_after(fps: f32) -> f64 {
-    let frame = if fps > 0.0 { 1.0 / f64::from(fps) } else { 1.0 / 30.0 };
+    let frame = if fps > 0.0 {
+        1.0 / f64::from(fps)
+    } else {
+        1.0 / 30.0
+    };
     (frame * 0.9).clamp(1.0 / 60.0, 1.0 / 15.0)
 }
 
@@ -141,15 +145,26 @@ impl Preview {
     pub fn start(ctx: &egui::Context, path: PathBuf, side: u32) -> Preview {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
-        let _ = std::thread::Builder::new().name("falcon-hover-video".into()).spawn(move || {
-            let _ = tx.send(Prepared::new(&path, side));
-            ctx.request_repaint();
-        });
+        let _ = std::thread::Builder::new()
+            .name("falcon-hover-video".into())
+            .spawn(move || {
+                let _ = tx.send(Prepared::new(&path, side));
+                ctx.request_repaint();
+            });
         Preview::waiting(rx)
     }
 
     fn waiting(rx: mpsc::Receiver<falcon_video::Result<Prepared>>) -> Preview {
-        Preview { rx, video: None, frame: None, failed: false, seeks: SeekGate::default(), running: false, sound: None, mixer_tried: false }
+        Preview {
+            rx,
+            video: None,
+            frame: None,
+            failed: false,
+            seeks: SeekGate::default(),
+            running: false,
+            sound: None,
+            mixer_tried: false,
+        }
     }
 
     /// Makes the player once the worker is done, runs it (looping at the
@@ -178,8 +193,13 @@ impl Preview {
         self.seeks.arrived();
         let img = crate::ui::viewer::video::color_image(&f, gray);
         match &mut self.frame {
-            Some(tex) if tex.size() == [f.width, f.height] => tex.set_partial([0, 0], img, egui::TextureOptions::LINEAR),
-            _ => self.frame = Some(ctx.load_texture("hover-video-frame", img, egui::TextureOptions::LINEAR)),
+            Some(tex) if tex.size() == [f.width, f.height] => {
+                tex.set_partial([0, 0], img, egui::TextureOptions::LINEAR)
+            }
+            _ => {
+                self.frame =
+                    Some(ctx.load_texture("hover-video-frame", img, egui::TextureOptions::LINEAR))
+            }
         }
     }
 
@@ -211,7 +231,12 @@ impl Preview {
     /// through falcon's output, the system player through its own), and
     /// notes that it was asked for.
     pub fn take_mixer_wish(&mut self) -> bool {
-        let wanted = !self.mixer_tried && falcon_video::ffmpeg_available() && self.video.as_ref().is_some_and(|v| v.borrow().needs_mixer());
+        let wanted = !self.mixer_tried
+            && falcon_video::ffmpeg_available()
+            && self
+                .video
+                .as_ref()
+                .is_some_and(|v| v.borrow().needs_mixer());
         self.mixer_tried |= wanted;
         wanted
     }
@@ -285,7 +310,15 @@ impl VideoHover {
     /// [`SCRUB_REST`] the player plays and its time is shown. Returns
     /// whether the preview is playing (false while scrubbing), and the time
     /// to seek to when the pointer moved.
-    pub fn step(&mut self, now: f64, x: Option<f32>, left: f32, width: f32, duration: f64, clock: f64) -> (bool, Option<f64>) {
+    pub fn step(
+        &mut self,
+        now: f64,
+        x: Option<f32>,
+        left: f32,
+        width: f32,
+        duration: f64,
+        clock: f64,
+    ) -> (bool, Option<f64>) {
         let mut seek = None;
         match (x, self.last_x) {
             (Some(p), Some(last)) if p != last => {
@@ -326,7 +359,16 @@ impl HoverMedia {
     /// The hovered video card's state, started afresh for a new card.
     pub fn video_for(&mut self, id: &str, now: f64, frame: u64) -> &mut VideoHover {
         if self.video.as_ref().is_none_or(|v| v.id != id) {
-            self.video = Some(VideoHover { id: id.to_string(), since: now, preview: None, t: 0.0, last_x: None, moved_at: now, label_until: 0.0, seen: frame });
+            self.video = Some(VideoHover {
+                id: id.to_string(),
+                since: now,
+                preview: None,
+                t: 0.0,
+                last_x: None,
+                moved_at: now,
+                label_until: 0.0,
+                seen: frame,
+            });
         }
         let v = self.video.as_mut().expect("just set");
         v.seen = frame;
@@ -338,7 +380,12 @@ impl HoverMedia {
     pub fn audio_for(&mut self, id: &str, now: f64, frame: u64) -> &mut AudioHover {
         if self.audio.as_ref().is_none_or(|a| a.id != id) {
             self.player.stop();
-            self.audio = Some(AudioHover { id: id.to_string(), since: now, started: false, seen: frame });
+            self.audio = Some(AudioHover {
+                id: id.to_string(),
+                since: now,
+                started: false,
+                seen: frame,
+            });
         }
         let a = self.audio.as_mut().expect("just set");
         a.seen = frame;
@@ -399,7 +446,9 @@ impl HoverMedia {
 
     /// Whether the pointer was on card `id`'s button in the frame before `frame`.
     pub fn over_toggle(&self, id: &str, frame: u64) -> bool {
-        self.toggle_over.as_ref().is_some_and(|(i, f)| i == id && f + 1 >= frame)
+        self.toggle_over
+            .as_ref()
+            .is_some_and(|(i, f)| i == id && f + 1 >= frame)
     }
 }
 
@@ -417,10 +466,24 @@ mod tests {
 
     #[test]
     fn repaints_follow_the_clip() {
-        assert!((repaint_after(24.0) - 0.9 / 24.0).abs() < 1e-9, "a little under a frame");
-        assert_eq!(repaint_after(120.0), 1.0 / 60.0, "the screen's rate at most");
-        assert_eq!(repaint_after(1.0), 1.0 / 15.0, "the bar and label still move");
-        assert!((repaint_after(0.0) - 0.9 / 30.0).abs() < 1e-9, "no stated rate");
+        assert!(
+            (repaint_after(24.0) - 0.9 / 24.0).abs() < 1e-9,
+            "a little under a frame"
+        );
+        assert_eq!(
+            repaint_after(120.0),
+            1.0 / 60.0,
+            "the screen's rate at most"
+        );
+        assert_eq!(
+            repaint_after(1.0),
+            1.0 / 15.0,
+            "the bar and label still move"
+        );
+        assert!(
+            (repaint_after(0.0) - 0.9 / 30.0).abs() < 1e-9,
+            "no stated rate"
+        );
     }
 
     #[test]
@@ -437,11 +500,24 @@ mod tests {
         assert_eq!(g.take(0.06), Some(3.0), "the picture came: the latest goes");
         g.want(4.0);
         assert_eq!(g.take(0.06 + SEEK_GAP - 0.01), None);
-        assert_eq!(g.take(0.06 + SEEK_GAP), Some(4.0), "no picture in time: it goes anyway");
+        assert_eq!(
+            g.take(0.06 + SEEK_GAP),
+            Some(4.0),
+            "no picture in time: it goes anyway"
+        );
     }
 
     fn hover(now: f64) -> VideoHover {
-        VideoHover { id: "a".into(), since: now, preview: None, t: 0.0, last_x: None, moved_at: now, label_until: 0.0, seen: 0 }
+        VideoHover {
+            id: "a".into(),
+            since: now,
+            preview: None,
+            t: 0.0,
+            last_x: None,
+            moved_at: now,
+            label_until: 0.0,
+            seen: 0,
+        }
     }
 
     #[test]
@@ -458,17 +534,34 @@ mod tests {
         assert_eq!(v.step(0.3, Some(50.0), 0.0, 200.0, 20.0, 0.1), (true, None));
         assert_eq!((v.last_x, v.label_until, v.t), (Some(50.0), 0.0, 0.1));
         // A move maps the pointer across the picture onto the clip and seeks.
-        assert_eq!(v.step(0.4, Some(100.0), 0.0, 200.0, 20.0, 0.2), (false, Some(10.0)), "scrubbing is paused");
+        assert_eq!(
+            v.step(0.4, Some(100.0), 0.0, 200.0, 20.0, 0.2),
+            (false, Some(10.0)),
+            "scrubbing is paused"
+        );
         assert_eq!(v.t, 10.0);
         assert!((v.label_until - 1.0).abs() < 1e-9);
-        assert_eq!(v.step(0.5, Some(100.0), 0.0, 200.0, 20.0, 9.0), (false, None), "still inside the rest time");
+        assert_eq!(
+            v.step(0.5, Some(100.0), 0.0, 200.0, 20.0, 9.0),
+            (false, None),
+            "still inside the rest time"
+        );
         assert_eq!(v.t, 10.0, "the player's old time isn't shown");
         // Rested for 0.2 s: playing on, the time is the player's.
-        assert_eq!(v.step(0.61, Some(100.0), 0.0, 200.0, 20.0, 10.5), (true, None));
+        assert_eq!(
+            v.step(0.61, Some(100.0), 0.0, 200.0, 20.0, 10.5),
+            (true, None)
+        );
         assert_eq!(v.t, 10.5);
         // Off the picture the last position is kept; the left edge is time 0, the right the end.
-        assert_eq!(v.step(0.7, Some(0.0), 0.0, 200.0, 20.0, 10.6), (false, Some(0.0)));
-        assert_eq!(v.step(0.8, Some(500.0), 0.0, 200.0, 20.0, 0.0), (false, Some(20.0)));
+        assert_eq!(
+            v.step(0.7, Some(0.0), 0.0, 200.0, 20.0, 10.6),
+            (false, Some(0.0))
+        );
+        assert_eq!(
+            v.step(0.8, Some(500.0), 0.0, 200.0, 20.0, 0.0),
+            (false, Some(20.0))
+        );
         assert_eq!(v.step(1.5, None, 0.0, 200.0, 20.0, 0.5), (true, None));
         assert_eq!(v.t, 0.5, "past the end the player loops");
         assert_eq!(v.last_x, Some(500.0));
@@ -488,8 +581,14 @@ mod tests {
         let same = h.video_for("a", 0.1, 2);
         assert!(same.preview.is_some(), "the same card keeps its player");
         assert_eq!(h.video_for("b", 0.2, 3).id, "b");
-        assert!(h.video.as_ref().is_some_and(|v| v.preview.is_none()), "the new card waits for its delay");
-        assert!(a.send(Err(falcon_video::Error("late".into()))).is_err(), "the old card's worker has nobody to hand to");
+        assert!(
+            h.video.as_ref().is_some_and(|v| v.preview.is_none()),
+            "the new card waits for its delay"
+        );
+        assert!(
+            a.send(Err(falcon_video::Error("late".into()))).is_err(),
+            "the old card's worker has nobody to hand to"
+        );
     }
 
     #[test]
@@ -498,14 +597,23 @@ mod tests {
         let (p, a) = reading();
         h.video_for("a", 0.0, 1).preview = Some(p);
         h.end_frame(1);
-        assert!(a.send(Err(falcon_video::Error("still".into()))).is_ok(), "drawn in this frame");
+        assert!(
+            a.send(Err(falcon_video::Error("still".into()))).is_ok(),
+            "drawn in this frame"
+        );
         h.end_frame(2);
         assert!(h.video.is_none());
-        assert!(a.send(Err(falcon_video::Error("gone".into()))).is_err(), "no waiting for another frame");
+        assert!(
+            a.send(Err(falcon_video::Error("gone".into()))).is_err(),
+            "no waiting for another frame"
+        );
         let (p, b) = reading();
         h.video_for("b", 0.0, 3).preview = Some(p);
         h.stop_all();
-        assert!(b.send(Err(falcon_video::Error("hidden".into()))).is_err(), "hiding the window ends it too");
+        assert!(
+            b.send(Err(falcon_video::Error("hidden".into()))).is_err(),
+            "hiding the window ends it too"
+        );
     }
 
     #[test]
@@ -513,8 +621,12 @@ mod tests {
         let ctx = egui::Context::default();
         let (mut p, tx) = reading();
         p.poll(&ctx, false);
-        assert!(!p.failed && p.frame().is_none() && p.clock().is_none(), "still reading");
-        tx.send(Err(falcon_video::Error("not a video".into()))).unwrap();
+        assert!(
+            !p.failed && p.frame().is_none() && p.clock().is_none(),
+            "still reading"
+        );
+        tx.send(Err(falcon_video::Error("not a video".into())))
+            .unwrap();
         p.poll(&ctx, false);
         assert!(p.failed && p.frame().is_none());
         let (mut p, tx) = reading();
@@ -532,12 +644,21 @@ mod tests {
         h.video_for("a", 0.0, 5);
         h.audio_for("x", 0.0, 5);
         h.end_frame(5);
-        assert!(h.video.is_some() && h.audio.is_some(), "both were drawn in frame 5");
+        assert!(
+            h.video.is_some() && h.audio.is_some(),
+            "both were drawn in frame 5"
+        );
         h.video_for("a", 0.0, 6);
         h.end_frame(6);
-        assert!(h.video.is_some() && h.audio.is_none(), "the audio card was not drawn in frame 6");
+        assert!(
+            h.video.is_some() && h.audio.is_none(),
+            "the audio card was not drawn in frame 6"
+        );
         h.end_frame(7);
-        assert!(h.video.is_none(), "the pointer left: no waiting for another frame");
+        assert!(
+            h.video.is_none(),
+            "the pointer left: no waiting for another frame"
+        );
         assert!(h.player.loaded().is_none());
     }
 
@@ -549,7 +670,12 @@ mod tests {
         h.set_toggle_over("a", true, 1);
         assert!(h.over_toggle("a", 2) && !h.over_toggle("a", 3) && !h.over_toggle("b", 2));
         h.stop_all();
-        assert!(h.video.is_none() && h.audio.is_none() && h.player.loaded().is_none() && !h.over_toggle("a", 2));
+        assert!(
+            h.video.is_none()
+                && h.audio.is_none()
+                && h.player.loaded().is_none()
+                && !h.over_toggle("a", 2)
+        );
     }
 
     #[test]

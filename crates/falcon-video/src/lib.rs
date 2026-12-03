@@ -77,9 +77,18 @@ pub const RATES: [f32; 11] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4
 /// in [`RATES`] moves to the nearest step in that direction.
 pub fn step_rate(rate: f32, up: bool) -> f32 {
     if up {
-        RATES.iter().copied().find(|&r| r > rate + 1e-4).unwrap_or(rate)
+        RATES
+            .iter()
+            .copied()
+            .find(|&r| r > rate + 1e-4)
+            .unwrap_or(rate)
     } else {
-        RATES.iter().rev().copied().find(|&r| r < rate - 1e-4).unwrap_or(rate)
+        RATES
+            .iter()
+            .rev()
+            .copied()
+            .find(|&r| r < rate - 1e-4)
+            .unwrap_or(rate)
     }
 }
 
@@ -121,7 +130,10 @@ fn switch_for_no_frame(elapsed: Duration, had_frame: bool, ffmpeg: bool) -> bool
 
 /// Runs `system`, and when it fails and FFmpeg is present, `ffmpeg`. The
 /// system's error is kept unless FFmpeg was tried.
-fn either<T>(system: impl FnOnce() -> Result<T>, ffmpeg: impl FnOnce() -> falcon_ffmpeg::Result<T>) -> Result<T> {
+fn either<T>(
+    system: impl FnOnce() -> Result<T>,
+    ffmpeg: impl FnOnce() -> falcon_ffmpeg::Result<T>,
+) -> Result<T> {
     match system() {
         Ok(v) => Ok(v),
         Err(e) if !ffmpeg_available() => Err(e),
@@ -138,7 +150,10 @@ pub fn probe(path: &Path) -> Result<Info> {
 /// The picture at `secs`, turned the way the track asks. Safe to call
 /// from any thread.
 pub fn frame_at(path: &Path, secs: f64) -> Result<Frame> {
-    either(|| sys::frame_at(path, secs), || falcon_ffmpeg::frame_at(path, secs))
+    either(
+        || sys::frame_at(path, secs),
+        || falcon_ffmpeg::frame_at(path, secs),
+    )
 }
 
 /// Decodes small pictures of one file quickly, for previews such as the
@@ -164,7 +179,11 @@ impl Grabber {
             || sys::Grabber::open(path, max_side).map(Grab::System),
             || falcon_ffmpeg::Grabber::open(path, max_side).map(Grab::Ffmpeg),
         )?;
-        Ok(Grabber { grab: RefCell::new(grab), path: path.to_path_buf(), max_side })
+        Ok(Grabber {
+            grab: RefCell::new(grab),
+            path: path.to_path_buf(),
+            max_side,
+        })
     }
 
     /// The picture at `secs`, scaled down to fit the size given to `open`.
@@ -179,7 +198,9 @@ impl Grabber {
                 Ok(f) => Ok(f),
                 Err(e) if !ffmpeg_available() => Err(e),
                 Err(e) => {
-                    let Ok(mut g) = falcon_ffmpeg::Grabber::open(&self.path, self.max_side) else { return Err(e) };
+                    let Ok(mut g) = falcon_ffmpeg::Grabber::open(&self.path, self.max_side) else {
+                        return Err(e);
+                    };
                     let f = g.grab(secs).map_err(Error::from);
                     *grab = Grab::Ffmpeg(g);
                     f
@@ -250,7 +271,11 @@ impl Prepared {
                 Readied::Ffmpeg(player, sound)
             }
         };
-        Ok(Prepared { readied, path: path.to_path_buf(), max_side })
+        Ok(Prepared {
+            readied,
+            path: path.to_path_buf(),
+            max_side,
+        })
     }
 
     /// The player, paused at the start. Main thread only. FFmpeg's sound
@@ -261,7 +286,10 @@ impl Prepared {
             return Err(Error("video playback runs on the main thread".into()));
         }
         let (inner, held_sound) = match self.readied {
-            Readied::System(p) => (Inner::System(sys::Video::start(p, Some(self.max_side))?), None),
+            Readied::System(p) => (
+                Inner::System(sys::Video::start(p, Some(self.max_side))?),
+                None,
+            ),
             Readied::Ffmpeg(p, sound) => (Inner::Ffmpeg(p), sound),
         };
         let mut video = Video {
@@ -338,7 +366,20 @@ impl Video {
             Err(e) if !ffmpeg_available() => return Err(e),
             Err(_) => Inner::Ffmpeg(open_ffmpeg(path, mixer.as_ref())?),
         };
-        Ok(Video { inner, path: path.to_path_buf(), mixer, volume: 1.0, muted: false, fallback_error: None, opened: Instant::now(), had_frame: false, held_frame: None, preview_side: None, held_sound: None, opening: None })
+        Ok(Video {
+            inner,
+            path: path.to_path_buf(),
+            mixer,
+            volume: 1.0,
+            muted: false,
+            fallback_error: None,
+            opened: Instant::now(),
+            had_frame: false,
+            held_frame: None,
+            preview_side: None,
+            held_sound: None,
+            opening: None,
+        })
     }
 
     /// Which back end is playing.
@@ -369,7 +410,9 @@ impl Video {
     /// is not reported.
     pub fn error(&self) -> Option<String> {
         match &self.inner {
-            Inner::System(v) => v.error().filter(|_| self.fallback_error.is_some() || !ffmpeg_available()),
+            Inner::System(v) => v
+                .error()
+                .filter(|_| self.fallback_error.is_some() || !ffmpeg_available()),
             Inner::Ffmpeg(_) => None,
         }
     }
@@ -519,8 +562,13 @@ impl Video {
     /// [`Video::frame`] (a busy main thread can be that late) is kept, not
     /// taken for a player that drew nothing.
     fn check_first_frame(&mut self) {
-        let Inner::System(v) = &mut self.inner else { return };
-        if self.fallback_error.is_some() || self.opening.is_some() || !switch_for_no_frame(self.opened.elapsed(), self.had_frame, ffmpeg_available()) {
+        let Inner::System(v) = &mut self.inner else {
+            return;
+        };
+        if self.fallback_error.is_some()
+            || self.opening.is_some()
+            || !switch_for_no_frame(self.opened.elapsed(), self.had_frame, ffmpeg_available())
+        {
             return;
         }
         if let Some(f) = v.frame() {
@@ -535,7 +583,9 @@ impl Video {
     /// so tests needn't find a file it never draws.
     #[doc(hidden)]
     pub fn expire_first_frame_time(&mut self) {
-        self.opened = Instant::now().checked_sub(NO_FRAME_LIMIT).unwrap_or(self.opened);
+        self.opened = Instant::now()
+            .checked_sub(NO_FRAME_LIMIT)
+            .unwrap_or(self.opened);
     }
 
     /// Replaces the failed system player with FFmpeg's, carrying over the
@@ -564,7 +614,9 @@ impl Video {
         let opened = match rx.try_recv() {
             Ok(r) => r,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err(falcon_ffmpeg::Error("the FFmpeg worker stopped".into())),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(falcon_ffmpeg::Error("the FFmpeg worker stopped".into()))
+            }
         };
         self.opening = None;
         match opened {
@@ -582,8 +634,15 @@ impl Video {
 
     /// Puts FFmpeg's player in the system player's place, as it was.
     fn take_over(&mut self, mut p: falcon_ffmpeg::Player) {
-        let Inner::System(old) = &self.inner else { return };
-        let (rate, looping, playing, at) = (old.rate(), old.looping(), old.is_playing(), old.current_time());
+        let Inner::System(old) = &self.inner else {
+            return;
+        };
+        let (rate, looping, playing, at) = (
+            old.rate(),
+            old.looping(),
+            old.is_playing(),
+            old.current_time(),
+        );
         p.set_volume(self.volume);
         p.set_muted(self.muted || self.held_sound.is_some());
         p.set_rate(rate);
@@ -650,9 +709,16 @@ mod tests {
 
     #[test]
     fn a_player_with_no_picture_after_the_limit_switches() {
-        let (before, at, after) = (Duration::from_millis(1499), NO_FRAME_LIMIT, Duration::from_secs(60));
+        let (before, at, after) = (
+            Duration::from_millis(1499),
+            NO_FRAME_LIMIT,
+            Duration::from_secs(60),
+        );
         assert!(!switch_for_no_frame(Duration::ZERO, false, true));
-        assert!(!switch_for_no_frame(before, false, true), "still within its time");
+        assert!(
+            !switch_for_no_frame(before, false, true),
+            "still within its time"
+        );
         assert!(switch_for_no_frame(at, false, true));
         assert!(switch_for_no_frame(after, false, true));
     }

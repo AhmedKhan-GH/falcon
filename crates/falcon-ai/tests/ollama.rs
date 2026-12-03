@@ -38,27 +38,48 @@ fn real_ollama_text_stream_object_and_image() {
     println!("models: {} in {:?}", list.len(), at.elapsed());
 
     let at = Instant::now();
-    let hi = Request { messages: vec![Message::text(Role::User, "Reply with the single word: ready")], ..Default::default() };
+    let hi = Request {
+        messages: vec![Message::text(
+            Role::User,
+            "Reply with the single word: ready",
+        )],
+        ..Default::default()
+    };
     let text = c.generate_text(&model, &hi, &no).unwrap();
     println!("text in {:?}: {text}", at.elapsed());
     assert!(text.to_lowercase().contains("ready"), "{text}");
 
     let at = Instant::now();
     let mut pieces = 0;
-    let streamed = c.stream_text(&model, &hi, &no, &mut |_| pieces += 1).unwrap();
+    let streamed = c
+        .stream_text(&model, &hi, &no, &mut |_| pieces += 1)
+        .unwrap();
     println!("stream in {:?}: {pieces} pieces: {streamed}", at.elapsed());
     assert!(pieces >= 1);
 
     let schema = json!({"type":"object","properties":{"tags":{"type":"array","items":{"type":"string"}}},"required":["tags"],"additionalProperties":false});
     let at = Instant::now();
-    let ask = Request { system: Some("Reply with JSON only.".into()), messages: vec![Message::text(Role::User, "Give three tags for a photo of a cat on a sofa.")], ..Default::default() };
+    let ask = Request {
+        system: Some("Reply with JSON only.".into()),
+        messages: vec![Message::text(
+            Role::User,
+            "Give three tags for a photo of a cat on a sofa.",
+        )],
+        ..Default::default()
+    };
     let object = c.generate_object(&model, &ask, &schema, &no).unwrap();
     println!("object in {:?}: {object}", at.elapsed());
     assert!(!object["tags"].as_array().unwrap().is_empty());
 
     let at = Instant::now();
     let see = Request {
-        messages: vec![Message::user(vec![Part::Text("What colour fills this image? Reply with one word.".into()), Part::Image { mime: "image/png".into(), data: Arc::new(red_png()) }])],
+        messages: vec![Message::user(vec![
+            Part::Text("What colour fills this image? Reply with one word.".into()),
+            Part::Image {
+                mime: "image/png".into(),
+                data: Arc::new(red_png()),
+            },
+        ])],
         ..Default::default()
     };
     let colour = c.generate_text(&model, &see, &no).unwrap();

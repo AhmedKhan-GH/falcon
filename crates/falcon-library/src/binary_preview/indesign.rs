@@ -38,7 +38,9 @@ fn area(img: &DynamicImage) -> u64 {
 fn xmp_image(stretch: &[u8]) -> Option<DynamicImage> {
     let text = stretch.strip_prefix(OPEN)?.strip_suffix(CLOSE)?;
     let clean = strip_entities(text)?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(clean).ok()?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(clean)
+        .ok()?;
     decode(&bytes)
 }
 
@@ -79,13 +81,20 @@ mod tests {
     fn jpeg(w: u32, h: u32) -> Vec<u8> {
         let mut out = Vec::new();
         DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([200, 20, 30])))
-            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg)
+            .write_to(
+                &mut std::io::Cursor::new(&mut out),
+                image::ImageFormat::Jpeg,
+            )
             .unwrap();
         out
     }
 
     fn tag(b64: &str) -> String {
-        let wrapped: String = b64.as_bytes().chunks(76).map(|c| format!("{}&#xA;", std::str::from_utf8(c).unwrap())).collect();
+        let wrapped: String = b64
+            .as_bytes()
+            .chunks(76)
+            .map(|c| format!("{}&#xA;", std::str::from_utf8(c).unwrap()))
+            .collect();
         format!("<xmpGImg:image>{wrapped}</xmpGImg:image>")
     }
 
@@ -107,14 +116,31 @@ mod tests {
     #[test]
     fn takes_the_largest_thumbnail() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(size(dir.path(), "a.indd", &indd_with(&[jpeg(32, 32), jpeg(64, 48)])), Some((64, 48)));
-        assert_eq!(size(dir.path(), "b.indd", &indd_with(&[jpeg(64, 48), jpeg(32, 32)])), Some((64, 48)));
+        assert_eq!(
+            size(
+                dir.path(),
+                "a.indd",
+                &indd_with(&[jpeg(32, 32), jpeg(64, 48)])
+            ),
+            Some((64, 48))
+        );
+        assert_eq!(
+            size(
+                dir.path(),
+                "b.indd",
+                &indd_with(&[jpeg(64, 48), jpeg(32, 32)])
+            ),
+            Some((64, 48))
+        );
     }
 
     #[test]
     fn template_file_is_read() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(size(dir.path(), "a.indt", &indd_with(&[jpeg(20, 10)])), Some((20, 10)));
+        assert_eq!(
+            size(dir.path(), "a.indt", &indd_with(&[jpeg(20, 10)])),
+            Some((20, 10))
+        );
     }
 
     #[test]
@@ -159,7 +185,10 @@ mod tests {
 
     #[test]
     fn entity_stripper() {
-        assert_eq!(strip_entities(b"ab&#xA;c d&#10;\n&#X0d;e").unwrap(), b"abcde");
+        assert_eq!(
+            strip_entities(b"ab&#xA;c d&#10;\n&#X0d;e").unwrap(),
+            b"abcde"
+        );
         assert!(strip_entities(b"ab&#xA").is_none());
         assert!(strip_entities(b"ab&").is_none());
         assert!(strip_entities(b"&#;").is_none());
