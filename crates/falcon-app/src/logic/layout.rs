@@ -113,7 +113,10 @@ pub fn place(
                 let n = (i + 1 - start) as f32;
                 let avail = width - gap * (n - 1.0);
                 let last = i + 1 == aspects.len();
-                if sum * size >= avail || last {
+                // A clamped banner that fills a row alone takes the next item
+                // with it, so it never occupies a whole row by itself.
+                let banner_alone = i == start && aspect(a) > JUSTIFIED_ASPECT_MAX && !last;
+                if (sum * size >= avail && !banner_alone) || last {
                     // Full rows are scaled to fill; the last keeps `size`.
                     let h = if sum * size >= avail {
                         avail / sum
@@ -285,6 +288,20 @@ mod tests {
             (places[2][2] - 100.0).abs() < 0.01,
             "square stays 1x: {}",
             places[2][2]
+        );
+    }
+
+    #[test]
+    fn justified_keeps_the_next_item_with_a_wide_banner() {
+        // The clamped banner (2.5 x 200 = 500) fills the 400 px row alone, so
+        // the square joins it and the row scales to fit.
+        let (places, _, _) = place(Layout::Justified, &[10.0, 1.0], 400.0, 200.0, 0.0, 0.0, 0.0);
+        assert_eq!(places[0][1], places[1][1], "banner and square share a row");
+        assert!(
+            (places[0][2] + places[1][2] - 400.0).abs() < 0.01,
+            "row fills the width: {} + {}",
+            places[0][2],
+            places[1][2]
         );
     }
 }

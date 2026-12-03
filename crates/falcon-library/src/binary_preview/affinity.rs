@@ -15,10 +15,15 @@ const THMB_TAG: &[u8; 8] = b"\xff\xff\xff\xffThmb";
 const PNG_SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const THMB_HEADER: usize = 29;
 const TAIL: u64 = 2 << 20;
+/// How many `Thmb` tags the tail scan tries, from the end, before it gives up.
+/// The tag bytes can also occur inside PNG text data, so the last match is not
+/// always the block.
+const MAX_TAIL_CANDIDATES: usize = 8;
 
 /// Extracts the PNG preview inside an Affinity file. Checks the `Thmb` offset
 /// stated at byte 24 of the `nsrP#Inf` header first, then scans the last
-/// [`TAIL`] bytes in case an older file omits the pointer.
+/// [`TAIL`] bytes in case an older file omits the pointer, trying up to
+/// [`MAX_TAIL_CANDIDATES`] tags from the end.
 pub(super) fn read(mut file: File, _path: &Path) -> Option<DynamicImage> {
     let len = file.metadata().ok()?.len();
     let head = read_head(&mut file, 32)?;
@@ -31,8 +36,12 @@ pub(super) fn read(mut file: File, _path: &Path) -> Option<DynamicImage> {
     }
     let tail_start = len.saturating_sub(TAIL);
     let tail = read_at(&mut file, len, tail_start, len - tail_start, TAIL as usize)?;
-    let at = tail.windows(THMB_TAG.len()).rposition(|w| w == THMB_TAG)?;
-    decode_thmb_slice(tail.get(at..)?)
+    tail.windows(THMB_TAG.len())
+        .enumerate()
+        .rev()
+        .filter(|(_, w)| *w == THMB_TAG)
+        .take(MAX_TAIL_CANDIDATES)
+        .find_map(|(at, _)| decode_thmb_slice(tail.get(at..)?))
 }
 
 fn read_thmb_at(file: &mut File, file_len: u64, off: u64) -> Option<DynamicImage> {
@@ -133,6 +142,17 @@ mod tests {
     fn falls_back_to_tail_scan_when_pointer_misses() {
         let bytes = affinity_file(128, Some(32), Some(&png(40, 30)));
         let img = read_bytes(&bytes).expect("tail fallback finds Thmb");
+        assert_eq!((img.width(), img.height()), (40, 30));
+    }
+
+    #[test]
+    fn tail_scan_skips_a_later_false_tag() {
+        // The pointer misses, and the tag bytes appear again after the real
+        // block, as they can inside PNG text data.
+        let mut bytes = affinity_file(128, Some(32), Some(&png(40, 30)));
+        bytes.extend_from_slice(THMB_TAG);
+        bytes.extend_from_slice(b"text");
+        let img = read_bytes(&bytes).expect("earlier Thmb block is used");
         assert_eq!((img.width(), img.height()), (40, 30));
     }
 
