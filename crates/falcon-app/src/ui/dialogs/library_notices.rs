@@ -15,9 +15,9 @@ use falcon_library::{Error, Library};
 
 use crate::app::{App, Workspace, import, lock};
 use crate::locale::{tr, tr_n, tr_nf, trf};
-use crate::watch::Change;
 use crate::theme as t;
 use crate::ui::widgets::window_drag;
+use crate::watch::Change;
 
 /// A message that needs acknowledging, shown in a modal.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +28,10 @@ pub(crate) struct Alert {
 
 impl Alert {
     pub fn new(title: impl Into<String>, body: impl Into<String>) -> Self {
-        Alert { title: title.into(), body: body.into() }
+        Alert {
+            title: title.into(),
+            body: body.into(),
+        }
     }
 }
 
@@ -39,7 +42,11 @@ pub(crate) fn alert_for(e: &Error) -> Option<Alert> {
             tr("Made by a newer Eagle"),
             trf(
                 "{name} was last saved by Eagle {version}. Falcon reads libraries up to Eagle {supported}, so it won't open or change this one. Open it in Eagle, or use a newer falcon.",
-                &[("name", &name(path)), ("version", version), ("supported", &falcon_library::library::APP_VERSION)],
+                &[
+                    ("name", &name(path)),
+                    ("version", version),
+                    ("supported", &falcon_library::library::APP_VERSION),
+                ],
             ),
         )),
         Error::SyncConflict(path) => Some(Alert::new(
@@ -54,14 +61,25 @@ pub(crate) fn alert_for(e: &Error) -> Option<Alert> {
 }
 
 fn name(path: &std::path::Path) -> String {
-    path.file_stem().map_or_else(|| path.display().to_string(), |s| s.to_string_lossy().into_owned())
+    path.file_stem().map_or_else(
+        || path.display().to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }
 
 impl App {
     /// Shows `alert` (replacing any shown).
     pub(crate) fn show_alert(&mut self, alert: Alert) {
-        let text = if alert.body.is_empty() { alert.title.clone() } else { format!("{}\n{}", alert.title, alert.body) };
-        self.notices.record(&text, crate::notice_history::Kind::Notice, crate::notice_history::now());
+        let text = if alert.body.is_empty() {
+            alert.title.clone()
+        } else {
+            format!("{}\n{}", alert.title, alert.body)
+        };
+        self.notices.record(
+            &text,
+            crate::notice_history::Kind::Notice,
+            crate::notice_history::now(),
+        );
         self.alert = Some(alert);
     }
 
@@ -72,9 +90,16 @@ impl App {
             ui.set_width(340.0);
             ui.label(RichText::new(&a.title).size(15.0));
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| ui.label(RichText::new(&a.body).color(t::p().text_muted)));
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .show(ui, |ui| {
+                    ui.label(RichText::new(&a.body).color(t::p().text_muted))
+                });
             ui.add_space(10.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.button(tr("OK")).clicked()).inner
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.button(tr("OK")).clicked()
+            })
+            .inner
         });
         if modal.inner || modal.should_close() {
             self.alert = None;
@@ -93,7 +118,9 @@ impl App {
     /// writes other than the refused metadata go out first; a library that
     /// can no longer be opened (now made by a newer Eagle, or gone) closes.
     pub(crate) fn reload_after_conflict(&mut self) {
-        let (Some(shared), Some(root)) = (self.ws.lib.clone(), self.ws.root.clone()) else { return };
+        let (Some(shared), Some(root)) = (self.ws.lib.clone(), self.ws.root.clone()) else {
+            return;
+        };
         let _ = lock(&shared).flush();
         match crate::install_dir::guard(&root).and_then(|()| Library::open(&root)) {
             Ok(fresh) => {
@@ -116,7 +143,15 @@ impl App {
                 }
             }
             Err(e) => {
-                let alert = alert_for(&e).unwrap_or_else(|| Alert::new(tr("Library closed"), trf("Falcon couldn't read the library again: {error}", &[("error", &e)])));
+                let alert = alert_for(&e).unwrap_or_else(|| {
+                    Alert::new(
+                        tr("Library closed"),
+                        trf(
+                            "Falcon couldn't read the library again: {error}",
+                            &[("error", &e)],
+                        ),
+                    )
+                });
                 self.close_workspace(self.others.slot());
                 self.show_alert(alert);
             }
@@ -147,7 +182,9 @@ impl App {
             if changes.is_empty() {
                 continue;
             }
-            let Some(shared) = ws.lib.clone() else { continue };
+            let Some(shared) = ws.lib.clone() else {
+                continue;
+            };
             let mut lib = lock(&shared);
             for change in changes {
                 match change {
@@ -163,7 +200,9 @@ impl App {
                         for id in got.changed.iter().chain(&got.removed) {
                             ws.loader.forget(id);
                         }
-                        if ws.edit.as_ref().is_some_and(|e| got.changed.contains(&e.id) || got.removed.contains(&e.id)) {
+                        if ws.edit.as_ref().is_some_and(|e| {
+                            got.changed.contains(&e.id) || got.removed.contains(&e.id)
+                        }) {
                             ws.edit = None;
                         }
                     }
@@ -172,11 +211,21 @@ impl App {
             }
         }
         for (root, warnings) in storage {
-            let text = warnings.iter().map(crate::storage::Warning::message).collect::<Vec<_>>().join(" ");
+            let text = warnings
+                .iter()
+                .map(crate::storage::Warning::message)
+                .collect::<Vec<_>>()
+                .join(" ");
             if warnings.iter().any(crate::storage::Warning::is_serious) {
-                self.show_alert(Alert::new(trf("{name} may not save changes", &[("name", &name(&root))]), text));
+                self.show_alert(Alert::new(
+                    trf("{name} may not save changes", &[("name", &name(&root))]),
+                    text,
+                ));
             } else {
-                self.flash(trf("{name}: {text}", &[("name", &name(&root)), ("text", &text)]));
+                self.flash(trf(
+                    "{name}: {text}",
+                    &[("name", &name(&root)), ("text", &text)],
+                ));
             }
         }
         for root in vanished {
@@ -195,7 +244,8 @@ impl App {
             Some(w) => w,
             None if i == self.others.slot() => {
                 let mut empty = Workspace::new(&self.ctx, None);
-                (empty.sort, empty.increase, empty.layout) = (self.ws.sort, self.ws.increase, self.ws.layout);
+                (empty.sort, empty.increase, empty.layout) =
+                    (self.ws.sort, self.ws.increase, self.ws.layout);
                 std::mem::replace(&mut self.ws, empty)
             }
             None => return,
@@ -217,11 +267,23 @@ impl App {
     /// The missing-library screen, when no library is open.
     pub(crate) fn missing_page(&mut self, ui: &mut egui::Ui) {
         let r = ui.max_rect();
-        window_drag(ui, egui::Rect::from_min_size(r.min, egui::vec2(r.width(), t::BAR_HEIGHT)), "missing");
+        window_drag(
+            ui,
+            egui::Rect::from_min_size(r.min, egui::vec2(r.width(), t::BAR_HEIGHT)),
+            "missing",
+        );
         ui.painter().rect_filled(r, 0.0, t::p().main);
         let card = egui::Rect::from_center_size(r.center(), egui::vec2(420.0, 240.0));
-        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(card).layout(egui::Layout::top_down(egui::Align::Center)));
-        c.label(RichText::new(crate::icons::FOLDER_OPEN).font(t::font(40.0)).color(t::p().text_muted));
+        let mut c = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(card)
+                .layout(egui::Layout::top_down(egui::Align::Center)),
+        );
+        c.label(
+            RichText::new(crate::icons::FOLDER_OPEN)
+                .font(t::font(40.0))
+                .color(t::p().text_muted),
+        );
         c.add_space(6.0);
         self.missing_contents(&mut c, false);
     }
@@ -243,8 +305,14 @@ impl App {
     /// Title, path and the ways out: Try Again, Select Another Path…, and
     /// Create a New Library (plus Close in the dialog).
     fn missing_contents(&mut self, ui: &mut egui::Ui, dialog: bool) {
-        let Some(path) = self.missing.clone() else { return };
-        ui.label(RichText::new(tr("Library not found")).size(17.0).color(t::p().text));
+        let Some(path) = self.missing.clone() else {
+            return;
+        };
+        ui.label(
+            RichText::new(tr("Library not found"))
+                .size(17.0)
+                .color(t::p().text),
+        );
         ui.add_space(4.0);
         ui.label(RichText::new(trf("There is no library folder at {path}. It may have been moved, renamed or deleted, or its drive isn't connected.", &[("path", &crate::workspaces::tilde(&path))])).color(t::p().text_muted));
         ui.add_space(12.0);
@@ -253,7 +321,9 @@ impl App {
                 self.retry_missing(path.clone());
             }
             if ui.button(tr("Select Another Path…")).clicked()
-                && let Some(p) = self.library_folder_dialog(tr("Open Eagle Library")).pick_folder()
+                && let Some(p) = self
+                    .library_folder_dialog(tr("Open Eagle Library"))
+                    .pick_folder()
             {
                 // Found elsewhere: once it opens, the old place leaves the history.
                 self.replace_missing(path.clone(), p);
@@ -264,8 +334,15 @@ impl App {
         });
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr("Can't find it?")).size(12.0).color(t::p().text_muted));
-            if ui.link(RichText::new(tr("Create a new library")).size(12.0)).clicked() {
+            ui.label(
+                RichText::new(tr("Can't find it?"))
+                    .size(12.0)
+                    .color(t::p().text_muted),
+            );
+            if ui
+                .link(RichText::new(tr("Create a new library")).size(12.0))
+                .clicked()
+            {
                 self.new_library();
             }
         });
@@ -277,7 +354,13 @@ pub(crate) enum Merge {
     /// Asking, with what would come in.
     Confirm { into: PathBuf, plan: Box<MergePlan> },
     /// Copying item folders on a background thread.
-    Copying { into: PathBuf, plan: Arc<MergePlan>, done: Arc<AtomicUsize>, cancel: Arc<AtomicBool>, rx: Receiver<Copied> },
+    Copying {
+        into: PathBuf,
+        plan: Arc<MergePlan>,
+        done: Arc<AtomicUsize>,
+        cancel: Arc<AtomicBool>,
+        rx: Receiver<Copied>,
+    },
 }
 
 type Copied = (Vec<String>, Vec<(String, String)>);
@@ -285,16 +368,26 @@ type Copied = (Vec<String>, Vec<(String, String)>);
 impl App {
     /// Library ▸ Merge Another Library…: pick a library and ask.
     pub(crate) fn merge_library(&mut self) {
-        let (Some(shared), Some(into)) = (self.ws.lib.clone(), self.ws.root.clone()) else { return };
+        let (Some(shared), Some(into)) = (self.ws.lib.clone(), self.ws.root.clone()) else {
+            return;
+        };
         if self.merge.is_some() {
             return;
         }
-        let Some(source) = self.library_folder_dialog(tr("Choose a Library to Merge In")).pick_folder() else {
+        let Some(source) = self
+            .library_folder_dialog(tr("Choose a Library to Merge In"))
+            .pick_folder()
+        else {
             return;
         };
         let planned = merge::plan(&lock(&shared), &source);
         match planned {
-            Ok(plan) => self.merge = Some(Merge::Confirm { into, plan: Box::new(plan) }),
+            Ok(plan) => {
+                self.merge = Some(Merge::Confirm {
+                    into,
+                    plan: Box::new(plan),
+                })
+            }
             Err(e) => self.show_alert(Alert::new(tr("Can't merge that library"), e.to_string())),
         }
     }
@@ -302,7 +395,9 @@ impl App {
     /// The merge's confirmation and progress dialogs, and its last step
     /// once the copy is done.
     pub(crate) fn merge_dialogs(&mut self, ctx: &egui::Context) {
-        let Some(state) = self.merge.take() else { return };
+        let Some(state) = self.merge.take() else {
+            return;
+        };
         self.merge = match state {
             Merge::Confirm { into, plan } => {
                 let (folders, items) = plan.counts();
@@ -339,7 +434,13 @@ impl App {
                     Some(true) => Some(start_copy(ctx, into, *plan)),
                 }
             }
-            Merge::Copying { into, plan, done, cancel, rx } => match rx.try_recv() {
+            Merge::Copying {
+                into,
+                plan,
+                done,
+                cancel,
+                rx,
+            } => match rx.try_recv() {
                 Ok((copied, failed)) => {
                     self.finish_merge(&into, &plan, &copied, failed.len());
                     None
@@ -349,18 +450,36 @@ impl App {
                     let n = done.load(Ordering::Relaxed);
                     egui::Modal::new(egui::Id::unique("merge-progress")).show(ctx, |ui| {
                         ui.set_width(320.0);
-                        ui.label(RichText::new(trf("Merging {name}", &[("name", &name(&plan.source))])).size(15.0));
+                        ui.label(
+                            RichText::new(trf("Merging {name}", &[("name", &name(&plan.source))]))
+                                .size(15.0),
+                        );
                         ui.add_space(6.0);
-                        ui.add(egui::ProgressBar::new(n as f32 / total as f32).text(trf("{done} of {total}", &[("done", &n), ("total", &plan.item_dirs.len())])));
+                        ui.add(egui::ProgressBar::new(n as f32 / total as f32).text(trf(
+                            "{done} of {total}",
+                            &[("done", &n), ("total", &plan.item_dirs.len())],
+                        )));
                         ui.add_space(8.0);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add_enabled(!cancel.load(Ordering::Relaxed), egui::Button::new(tr("Stop"))).clicked() {
+                            if ui
+                                .add_enabled(
+                                    !cancel.load(Ordering::Relaxed),
+                                    egui::Button::new(tr("Stop")),
+                                )
+                                .clicked()
+                            {
                                 cancel.store(true, Ordering::Relaxed);
                             }
                         });
                     });
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
-                    Some(Merge::Copying { into, plan, done, cancel, rx })
+                    Some(Merge::Copying {
+                        into,
+                        plan,
+                        done,
+                        cancel,
+                        rx,
+                    })
                 }
             },
         };
@@ -368,8 +487,21 @@ impl App {
 
     /// Merges the folder tree and registers the copied items in the
     /// library they were copied into (wherever it sits in the switcher).
-    fn finish_merge(&mut self, into: &std::path::Path, plan: &MergePlan, copied: &[String], failed: usize) {
-        let Some(shared) = self.others.iter(&self.ws).find(|w| w.root.as_deref() == Some(into)).and_then(|w| w.lib.clone()) else { return };
+    fn finish_merge(
+        &mut self,
+        into: &std::path::Path,
+        plan: &MergePlan,
+        copied: &[String],
+        failed: usize,
+    ) {
+        let Some(shared) = self
+            .others
+            .iter(&self.ws)
+            .find(|w| w.root.as_deref() == Some(into))
+            .and_then(|w| w.lib.clone())
+        else {
+            return;
+        };
         let result = lock(&shared).finish_merge(plan, copied);
         match result {
             Ok(r) => {
@@ -378,13 +510,24 @@ impl App {
                     &[
                         ("items", &tr_n(r.items, "{n} item", "{n} items")),
                         ("folders", &tr_n(r.folders, "{n} folder", "{n} folders")),
-                        ("others", &tr_n(r.smart_folders + r.tag_groups, "{n} smart folder or tag group", "{n} smart folders or tag groups")),
+                        (
+                            "others",
+                            &tr_n(
+                                r.smart_folders + r.tag_groups,
+                                "{n} smart folder or tag group",
+                                "{n} smart folders or tag groups",
+                            ),
+                        ),
                         ("name", &name(&plan.source)),
                     ],
                 );
                 if failed > 0 {
                     body.push(' ');
-                    body.push_str(&tr_n(failed, "{n} item could not be copied.", "{n} items could not be copied."));
+                    body.push_str(&tr_n(
+                        failed,
+                        "{n} item could not be copied.",
+                        "{n} items could not be copied.",
+                    ));
                 }
                 if copied.len() < plan.item_dirs.len() && failed == 0 {
                     body.push(' ');
@@ -392,16 +535,31 @@ impl App {
                 }
                 self.show_alert(Alert::new(tr("Merge finished"), body));
             }
-            Err(e) => self.show_alert(Alert::new(tr("Merge not finished"), trf("The items were copied, but the folders couldn't be saved: {error}", &[("error", &e)]))),
+            Err(e) => self.show_alert(Alert::new(
+                tr("Merge not finished"),
+                trf(
+                    "The items were copied, but the folders couldn't be saved: {error}",
+                    &[("error", &e)],
+                ),
+            )),
         }
     }
 }
 
 fn start_copy(ctx: &egui::Context, into: PathBuf, plan: MergePlan) -> Merge {
     let plan = Arc::new(plan);
-    let (done, cancel) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (done, cancel) = (
+        Arc::new(AtomicUsize::new(0)),
+        Arc::new(AtomicBool::new(false)),
+    );
     let (tx, rx) = std::sync::mpsc::channel();
-    let (p, d, c, root, ctx2) = (plan.clone(), done.clone(), cancel.clone(), into.clone(), ctx.clone());
+    let (p, d, c, root, ctx2) = (
+        plan.clone(),
+        done.clone(),
+        cancel.clone(),
+        into.clone(),
+        ctx.clone(),
+    );
     std::thread::spawn(move || {
         let out = merge::copy_items(&root, &p, &c, |n, _| {
             d.store(n, Ordering::Relaxed);
@@ -410,14 +568,28 @@ fn start_copy(ctx: &egui::Context, into: PathBuf, plan: MergePlan) -> Merge {
         let _ = tx.send(out);
         ctx2.request_repaint();
     });
-    Merge::Copying { into, plan, done, cancel, rx }
+    Merge::Copying {
+        into,
+        plan,
+        done,
+        cancel,
+        rx,
+    }
 }
 
 /// Importing an `.eaglepack`: Eagle confirms the disk space it takes,
 /// then asks about items the library already has.
 pub(crate) enum PackAsk {
-    Space { path: PathBuf, folder: Option<String>, preview: PackPreview },
-    Duplicates { path: PathBuf, folder: Option<String>, preview: PackPreview },
+    Space {
+        path: PathBuf,
+        folder: Option<String>,
+        preview: PackPreview,
+    },
+    Duplicates {
+        path: PathBuf,
+        folder: Option<String>,
+        preview: PackPreview,
+    },
 }
 
 impl App {
@@ -426,7 +598,11 @@ impl App {
         if self.ws.lib.is_none() {
             return;
         }
-        if let Some(path) = crate::dialog_owner::file_dialog().set_title(tr("Import Eagle Package")).add_filter("Eagle Package", &["eaglepack"]).pick_file() {
+        if let Some(path) = crate::dialog_owner::file_dialog()
+            .set_title(tr("Import Eagle Package"))
+            .add_filter("Eagle Package", &["eaglepack"])
+            .pick_file()
+        {
             let folder = self.scope_folders().into_iter().next();
             self.preview_pack_import(path, folder);
         }
@@ -435,16 +611,32 @@ impl App {
     /// Reads the pack and asks; `folder` takes every item of an items pack
     /// (a dropped pack goes into the folder it was dropped on).
     pub(crate) fn preview_pack_import(&mut self, path: PathBuf, folder: Option<String>) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let preview = pack::preview_pack(&lock(&shared), &path);
         match preview {
-            Ok(preview) => self.pack_ask = Some(PackAsk::Space { path, folder, preview }),
-            Err(e) => self.show_alert(Alert::new(tr("Can't import the package"), trf("It may be incomplete or damaged; export or download it again. ({error})", &[("error", &e)]))),
+            Ok(preview) => {
+                self.pack_ask = Some(PackAsk::Space {
+                    path,
+                    folder,
+                    preview,
+                })
+            }
+            Err(e) => self.show_alert(Alert::new(
+                tr("Can't import the package"),
+                trf(
+                    "It may be incomplete or damaged; export or download it again. ({error})",
+                    &[("error", &e)],
+                ),
+            )),
         }
     }
 
     pub(crate) fn pack_dialogs(&mut self, ctx: &egui::Context) {
-        let Some(ask) = self.pack_ask.take() else { return };
+        let Some(ask) = self.pack_ask.take() else {
+            return;
+        };
         let (title, body, yes, no) = match &ask {
             PackAsk::Space { path, preview, .. } => (
                 trf("Import {name}?", &[("name", &name(path))]),
@@ -483,12 +675,31 @@ impl App {
         let closed = modal.should_close();
         match (ask, answer) {
             (PackAsk::Space { .. }, Some(false)) | (PackAsk::Space { .. }, None) if closed => {}
-            (PackAsk::Space { path, folder, preview }, Some(true)) if preview.duplicates > 0 => self.pack_ask = Some(PackAsk::Duplicates { path, folder, preview }),
-            (PackAsk::Space { path, folder, .. }, Some(true)) => self.start_pack_import(path, folder, false),
+            (
+                PackAsk::Space {
+                    path,
+                    folder,
+                    preview,
+                },
+                Some(true),
+            ) if preview.duplicates > 0 => {
+                self.pack_ask = Some(PackAsk::Duplicates {
+                    path,
+                    folder,
+                    preview,
+                })
+            }
+            (PackAsk::Space { path, folder, .. }, Some(true)) => {
+                self.start_pack_import(path, folder, false)
+            }
             (PackAsk::Space { .. }, Some(false)) => {}
-            (PackAsk::Duplicates { path, folder, .. }, Some(keep)) => self.start_pack_import(path, folder, !keep),
+            (PackAsk::Duplicates { path, folder, .. }, Some(keep)) => {
+                self.start_pack_import(path, folder, !keep)
+            }
             // Dismissing Eagle's duplicates question (Esc) imports everything.
-            (PackAsk::Duplicates { path, folder, .. }, None) if closed => self.start_pack_import(path, folder, false),
+            (PackAsk::Duplicates { path, folder, .. }, None) if closed => {
+                self.start_pack_import(path, folder, false)
+            }
             (ask, None) => self.pack_ask = Some(ask),
         }
     }
@@ -498,16 +709,35 @@ impl App {
     /// File ▸ Import ▸ Inboard Backup…: one folder per Inboard folder, then
     /// the images, with their names, tags, links, trashed state and dates.
     pub(crate) fn import_inboard_dialog(&mut self) {
-        let Some(shared) = self.ws.lib.clone() else { return };
-        let Some(dir) = crate::dialog_owner::file_dialog().set_title(tr("Choose an Inboard Backup Folder")).pick_folder() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
+        let Some(dir) = crate::dialog_owner::file_dialog()
+            .set_title(tr("Choose an Inboard Backup Folder"))
+            .pick_folder()
+        else {
+            return;
+        };
         let backup = match falcon_library::inboard::read(&dir) {
             Ok(b) => b,
             Err(_) if !falcon_library::inboard::is_backup(&dir) => {
-                self.show_alert(Alert::new(tr("Not an Inboard backup"), trf("{path} has no {file}.", &[("path", &crate::workspaces::tilde(&dir)), ("file", &falcon_library::inboard::INDEX)])));
+                self.show_alert(Alert::new(
+                    tr("Not an Inboard backup"),
+                    trf(
+                        "{path} has no {file}.",
+                        &[
+                            ("path", &crate::workspaces::tilde(&dir)),
+                            ("file", &falcon_library::inboard::INDEX),
+                        ],
+                    ),
+                ));
                 return;
             }
             Err(e) => {
-                self.show_alert(Alert::new(tr("Can't read the Inboard backup"), e.to_string()));
+                self.show_alert(Alert::new(
+                    tr("Can't read the Inboard backup"),
+                    e.to_string(),
+                ));
                 return;
             }
         };
@@ -519,7 +749,10 @@ impl App {
                     Ok(id) => ids.push(id),
                     Err(e) => {
                         drop(lib);
-                        self.show_alert(Alert::new(tr("Can't import the Inboard backup"), trf("A folder couldn't be created: {error}", &[("error", &e)])));
+                        self.show_alert(Alert::new(
+                            tr("Can't import the Inboard backup"),
+                            trf("A folder couldn't be created: {error}", &[("error", &e)]),
+                        ));
                         return;
                     }
                 }
@@ -530,7 +763,11 @@ impl App {
             .items
             .iter()
             .map(|it| {
-                let folders: Vec<String> = it.folders.iter().filter_map(|t| map.get(t).cloned()).collect();
+                let folders: Vec<String> = it
+                    .folders
+                    .iter()
+                    .filter_map(|t| map.get(t).cloned())
+                    .collect();
                 let mut opts = self.prefs.import_options(folders);
                 for t in &it.tags {
                     if !opts.tags.contains(t) {
@@ -541,15 +778,27 @@ impl App {
                 opts.name = (!it.name.trim().is_empty()).then(|| it.name.clone());
                 opts.trashed = it.trashed;
                 opts.added_at = it.added_at;
-                import::Job { path: it.file.clone(), opts }
+                import::Job {
+                    path: it.file.clone(),
+                    opts,
+                }
             })
             .collect();
         let mut note = trf(
             "Importing {images} and {folders} from Inboard",
-            &[("images", &tr_n(jobs.len(), "{n} image", "{n} images")), ("folders", &tr_n(ids.len(), "{n} folder", "{n} folders"))],
+            &[
+                ("images", &tr_n(jobs.len(), "{n} image", "{n} images")),
+                ("folders", &tr_n(ids.len(), "{n} folder", "{n} folders")),
+            ],
         );
         if backup.missing > 0 {
-            note = trf("{note}; {files} missing from the backup", &[("note", &note), ("files", &tr_n(backup.missing, "{n} file", "{n} files"))]);
+            note = trf(
+                "{note}; {files} missing from the backup",
+                &[
+                    ("note", &note),
+                    ("files", &tr_n(backup.missing, "{n} file", "{n} files")),
+                ],
+            );
         }
         self.flash(note);
         self.spawn_import(jobs);
@@ -592,12 +841,16 @@ impl App {
     /// Writes what is pending, reads the shown library again, rebuilds its
     /// `mtime.json` and drops every decoded thumbnail and preview.
     fn empty_cache_and_reload(&mut self) {
-        let (Some(shared), Some(root)) = (self.ws.lib.clone(), self.ws.root.clone()) else { return };
+        let (Some(shared), Some(root)) = (self.ws.lib.clone(), self.ws.root.clone()) else {
+            return;
+        };
         if let Err(e) = self.ws.flush_and_backup() {
             self.flash(trf("Could not save: {error}", &[("error", &e)]));
             return;
         }
-        let fresh = crate::install_dir::guard(&root).and_then(|()| Library::open_or_restore(&root)).and_then(|(mut lib, _)| lib.rebuild_mtime().map(|()| lib));
+        let fresh = crate::install_dir::guard(&root)
+            .and_then(|()| Library::open_or_restore(&root))
+            .and_then(|(mut lib, _)| lib.rebuild_mtime().map(|()| lib));
         match fresh {
             Ok(fresh) => {
                 let ids: Vec<String> = {
@@ -654,11 +907,17 @@ impl App {
                 n.store(b, Ordering::Relaxed);
                 ctx.request_repaint();
             };
-            let result = crate::install_dir::guard(&p).and_then(|()| Library::open_or_restore_with_progress(&p, &progress));
+            let result = crate::install_dir::guard(&p)
+                .and_then(|()| Library::open_or_restore_with_progress(&p, &progress));
             let _ = tx.send(result);
             ctx.request_repaint();
         });
-        self.loading = Some(Loading { path, done, total, rx });
+        self.loading = Some(Loading {
+            path,
+            done,
+            total,
+            rx,
+        });
     }
 
     /// Takes a finished background load.
@@ -678,18 +937,33 @@ impl App {
     /// The loading screen's text: the library, then what is being read.
     fn loading_lines(&self) -> Option<(String, String, Option<f32>)> {
         let l = self.loading.as_ref()?;
-        let (done, total) = (l.done.load(Ordering::Relaxed), l.total.load(Ordering::Relaxed));
+        let (done, total) = (
+            l.done.load(Ordering::Relaxed),
+            l.total.load(Ordering::Relaxed),
+        );
         let (line, frac) = loading_status(done, total);
-        Some((trf("Opening {name}", &[("name", &name(&l.path))]), line, frac))
+        Some((
+            trf("Opening {name}", &[("name", &name(&l.path))]),
+            line,
+            frac,
+        ))
     }
 
     /// The loading screen, when no library is open.
     pub(crate) fn loading_page(&mut self, ui: &mut egui::Ui) {
         let r = ui.max_rect();
-        window_drag(ui, egui::Rect::from_min_size(r.min, egui::vec2(r.width(), t::BAR_HEIGHT)), "loading");
+        window_drag(
+            ui,
+            egui::Rect::from_min_size(r.min, egui::vec2(r.width(), t::BAR_HEIGHT)),
+            "loading",
+        );
         ui.painter().rect_filled(r, 0.0, t::p().main);
         let card = egui::Rect::from_center_size(r.center(), egui::vec2(320.0, 120.0));
-        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(card).layout(egui::Layout::top_down(egui::Align::Center)));
+        let mut c = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(card)
+                .layout(egui::Layout::top_down(egui::Align::Center)),
+        );
         self.loading_contents(&mut c);
     }
 
@@ -705,7 +979,9 @@ impl App {
     }
 
     fn loading_contents(&mut self, ui: &mut egui::Ui) {
-        let Some((title, line, frac)) = self.loading_lines() else { return };
+        let Some((title, line, frac)) = self.loading_lines() else {
+            return;
+        };
         ui.label(RichText::new(title).size(15.0).color(t::p().text));
         ui.add_space(6.0);
         let bar = match frac {
@@ -715,7 +991,8 @@ impl App {
         ui.add(bar.desired_width(260.0));
         ui.add_space(4.0);
         ui.label(RichText::new(line).size(12.0).color(t::p().text_muted));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
     }
 }
 
@@ -727,7 +1004,13 @@ fn loading_status(done: usize, total: usize) -> (String, Option<f32>) {
     } else if done >= total {
         (tr("Almost there…").to_string(), Some(1.0))
     } else {
-        (trf("Reading items: {done} of {total}", &[("done", &done), ("total", &total)]), Some(done as f32 / total as f32))
+        (
+            trf(
+                "Reading items: {done} of {total}",
+                &[("done", &done), ("total", &total)],
+            ),
+            Some(done as f32 / total as f32),
+        )
     }
 }
 
@@ -738,15 +1021,29 @@ mod tests {
 
     #[test]
     fn loading_lines() {
-        assert_eq!(loading_status(0, 0), ("Reading the library…".to_string(), None));
-        assert_eq!(loading_status(50, 200), ("Reading items: 50 of 200".to_string(), Some(0.25)));
+        assert_eq!(
+            loading_status(0, 0),
+            ("Reading the library…".to_string(), None)
+        );
+        assert_eq!(
+            loading_status(50, 200),
+            ("Reading items: 50 of 200".to_string(), Some(0.25))
+        );
         assert_eq!(loading_status(200, 200).0, "Almost there…");
     }
 
     #[test]
     fn alerts_name_the_library() {
-        let a = alert_for(&Error::NewerLibrary { path: PathBuf::from("/x/Books.library"), version: "4.2.0".into() }).unwrap();
-        assert!(a.body.starts_with("Books was last saved by Eagle 4.2.0."), "{}", a.body);
+        let a = alert_for(&Error::NewerLibrary {
+            path: PathBuf::from("/x/Books.library"),
+            version: "4.2.0".into(),
+        })
+        .unwrap();
+        assert!(
+            a.body.starts_with("Books was last saved by Eagle 4.2.0."),
+            "{}",
+            a.body
+        );
         assert!(a.body.contains("up to Eagle 4.0.0"));
         let a = alert_for(&Error::SyncConflict(PathBuf::from("/x/Books.library"))).unwrap();
         assert!(a.body.contains("changed Books while"));

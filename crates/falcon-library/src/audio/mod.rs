@@ -94,7 +94,9 @@ pub fn open(path: &Path, ext: &str) -> Result<Box<dyn AudioSource>, AudioError> 
     match SymphoniaSource::open(path, ext) {
         Ok(s) => Ok(Box::new(s)),
         Err(AudioError::Io(e)) => Err(AudioError::Io(e)),
-        Err(e) => FfmpegSource::open(path).map(|s| Box::new(s) as Box<dyn AudioSource>).map_err(|_| e),
+        Err(e) => FfmpegSource::open(path)
+            .map(|s| Box::new(s) as Box<dyn AudioSource>)
+            .map_err(|_| e),
     }
 }
 

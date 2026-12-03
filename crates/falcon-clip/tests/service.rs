@@ -86,7 +86,11 @@ impl Fixture {
     }
 
     fn service(&self) -> Service {
-        let (pictures, installed, fail_load) = (self.pictures.clone(), self.installed.clone(), self.fail_load.clone());
+        let (pictures, installed, fail_load) = (
+            self.pictures.clone(),
+            self.installed.clone(),
+            self.fail_load.clone(),
+        );
         Service::start(Options {
             index_dir: self.index_dir(),
             model_id: "test-model".to_string(),
@@ -97,7 +101,9 @@ impl Fixture {
                 if *fail_load.lock().unwrap() {
                     return Err("no model".to_string());
                 }
-                Ok(Box::new(Colours { pictures: pictures.clone() }))
+                Ok(Box::new(Colours {
+                    pictures: pictures.clone(),
+                }))
             }),
             notify: Box::new(|| {}),
         })
@@ -105,8 +111,14 @@ impl Fixture {
 
     fn add(&self, name: &str, colour: [u8; 3]) -> String {
         let path = self.dir.path().join(format!("{name}.png"));
-        RgbImage::from_pixel(32, 32, Rgb(colour)).save(&path).unwrap();
-        self.library.lock().unwrap().import_file(&path, &ImportOptions::default()).unwrap()
+        RgbImage::from_pixel(32, 32, Rgb(colour))
+            .save(&path)
+            .unwrap();
+        self.library
+            .lock()
+            .unwrap()
+            .import_file(&path, &ImportOptions::default())
+            .unwrap()
     }
 
     fn root(&self) -> PathBuf {
@@ -118,7 +130,8 @@ impl Fixture {
         let root = self.root();
         let lib = self.library.lock().unwrap();
         let item = lib.item(id).unwrap();
-        item.thumbnail_path(&root).unwrap_or_else(|| item.original_path(&root))
+        item.thumbnail_path(&root)
+            .unwrap_or_else(|| item.original_path(&root))
     }
 
     fn set_item(&self, id: &str, change: impl FnOnce(&mut falcon_library::model::Item)) {
@@ -136,17 +149,27 @@ fn wait_for(service: &Service, what: &str, ok: impl Fn(&Status) -> bool) -> Stat
         if ok(&status) {
             return status;
         }
-        assert!(start.elapsed() < WAIT, "timed out waiting for {what}: {status:?}");
+        assert!(
+            start.elapsed() < WAIT,
+            "timed out waiting for {what}: {status:?}"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
 fn ready(service: &Service, total: usize) -> Status {
-    wait_for(service, "the index", |s| s.phase == Phase::Ready && s.total == total && s.done == total)
+    wait_for(service, "the index", |s| {
+        s.phase == Phase::Ready && s.total == total && s.done == total
+    })
 }
 
 fn ids(service: &Service, word: &str) -> Vec<String> {
-    service.search_blocking(Query::Text(word.to_string()), 10, WAIT).unwrap().into_iter().map(|h| h.id).collect()
+    service
+        .search_blocking(Query::Text(word.to_string()), 10, WAIT)
+        .unwrap()
+        .into_iter()
+        .map(|h| h.id)
+        .collect()
 }
 
 /// Every file under a folder with its contents, to show nothing changed.
@@ -179,17 +202,49 @@ fn a_saved_filters_rules_search_like_the_box_does() {
     service.set_enabled(true);
     ready(&service, 2);
 
-    let saved = |rule: serde_json::Value| SavedFilter { name: "n".into(), rule, extra: Default::default() }.to_filter().ai;
+    let saved = |rule: serde_json::Value| {
+        SavedFilter {
+            name: "n".into(),
+            rule,
+            extra: Default::default(),
+        }
+        .to_filter()
+        .ai
+    };
     let text = saved(serde_json::json!({"semantic": {"value": "green"}}));
-    let hits = service.search_blocking(Query::Text(text.semantic_text().unwrap().to_string()), 10, WAIT).unwrap();
-    assert_eq!(hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), [green.as_str()]);
+    let hits = service
+        .search_blocking(
+            Query::Text(text.semantic_text().unwrap().to_string()),
+            10,
+            WAIT,
+        )
+        .unwrap();
+    assert_eq!(
+        hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+        [green.as_str()]
+    );
 
     let image = saved(serde_json::json!({"image": {"itemId": red}}));
-    let hits = service.search_blocking(Query::Item(image.image_item().unwrap().to_string()), 10, WAIT).unwrap();
+    let hits = service
+        .search_blocking(
+            Query::Item(image.image_item().unwrap().to_string()),
+            10,
+            WAIT,
+        )
+        .unwrap();
     assert_eq!(hits[0].id, red);
 
     let gone = saved(serde_json::json!({"image": {"itemId": "NOPE"}}));
-    assert_eq!(service.search_blocking(Query::Item(gone.image_item().unwrap().to_string()), 10, WAIT).unwrap_err(), SearchError::NoItem);
+    assert_eq!(
+        service
+            .search_blocking(
+                Query::Item(gone.image_item().unwrap().to_string()),
+                10,
+                WAIT
+            )
+            .unwrap_err(),
+        SearchError::NoItem
+    );
 }
 
 /// The status doesn't call a library ready before it has been looked at, and
@@ -198,7 +253,14 @@ fn a_saved_filters_rules_search_like_the_box_does() {
 fn ready_means_this_library_has_been_read() {
     let f = Fixture::new();
     let root = f.root();
-    assert!(!Status { phase: Phase::Ready, ..Default::default() }.index_ready(&root), "no library");
+    assert!(
+        !Status {
+            phase: Phase::Ready,
+            ..Default::default()
+        }
+        .index_ready(&root),
+        "no library"
+    );
     f.add("red", [250, 10, 10]);
     let service = f.service();
     service.set_enabled(true);
@@ -206,7 +268,10 @@ fn ready_means_this_library_has_been_read() {
     // A ready status is only ever one that has read the picture.
     let status = wait_for(&service, "ready", |s| s.index_ready(&root));
     assert_eq!((status.done, status.total), (1, 1));
-    assert!(!status.index_ready(&root.with_extension("other")), "another library");
+    assert!(
+        !status.index_ready(&root.with_extension("other")),
+        "another library"
+    );
 
     // Paused with pictures left isn't ready.
     service.set_paused(true);
@@ -224,12 +289,22 @@ fn nothing_runs_or_answers_until_it_is_turned_on_and_installed() {
     *f.installed.lock().unwrap() = false;
     let service = f.service();
     service.set_library(Some(f.library.clone()));
-    assert_eq!(service.search_blocking(Query::Text("red".into()), 5, WAIT), Err(SearchError::NotReady));
+    assert_eq!(
+        service.search_blocking(Query::Text("red".into()), 5, WAIT),
+        Err(SearchError::NotReady)
+    );
     assert_eq!(service.status().phase, Phase::Off);
     service.set_enabled(true);
     wait_for(&service, "no model", |s| s.phase == Phase::NoModel);
-    assert_eq!(service.search_blocking(Query::Text("red".into()), 5, WAIT), Err(SearchError::NotReady));
-    assert_eq!(f.pictures.load(Ordering::SeqCst), 0, "nothing is indexed without the model");
+    assert_eq!(
+        service.search_blocking(Query::Text("red".into()), 5, WAIT),
+        Err(SearchError::NotReady)
+    );
+    assert_eq!(
+        f.pictures.load(Ordering::SeqCst),
+        0,
+        "nothing is indexed without the model"
+    );
     assert!(!f.index_dir().exists());
     *f.installed.lock().unwrap() = true;
     service.model_changed();
@@ -250,19 +325,42 @@ fn text_search_finds_by_meaning_and_similar_finds_by_picture() {
     assert_eq!(ids(&service, "red").first(), Some(&red));
     assert_eq!(ids(&service, "green").first(), Some(&green));
     assert_eq!(ids(&service, "blue").first(), Some(&blue));
-    let hits = service.search_blocking(Query::Item(green.clone()), 10, WAIT).unwrap();
+    let hits = service
+        .search_blocking(Query::Item(green.clone()), 10, WAIT)
+        .unwrap();
     assert_eq!(hits[0].id, green);
     assert!(hits[0].score > 0.99);
     let picture = RgbImage::from_pixel(8, 8, Rgb([0, 0, 255]));
-    let hits = service.search_blocking(Query::Image(Box::new(DynamicImage::ImageRgb8(picture))), 10, WAIT).unwrap();
+    let hits = service
+        .search_blocking(
+            Query::Image(Box::new(DynamicImage::ImageRgb8(picture))),
+            10,
+            WAIT,
+        )
+        .unwrap();
     assert_eq!(hits[0].id, blue);
     let file = f.dir.path().join("blue.png");
-    assert_eq!(service.search_blocking(Query::ImageFile(file), 10, WAIT).unwrap()[0].id, blue);
+    assert_eq!(
+        service
+            .search_blocking(Query::ImageFile(file), 10, WAIT)
+            .unwrap()[0]
+            .id,
+        blue
+    );
     let not_a_picture = f.dir.path().join("note.txt");
     std::fs::write(&not_a_picture, b"hello").unwrap();
-    assert!(matches!(service.search_blocking(Query::ImageFile(not_a_picture), 10, WAIT), Err(SearchError::BadImage(_))));
-    assert_eq!(service.search_blocking(Query::Item("nope".into()), 10, WAIT), Err(SearchError::NoItem));
-    assert_eq!(service.search_blocking(Query::Text("  ".into()), 10, WAIT), Ok(Vec::new()));
+    assert!(matches!(
+        service.search_blocking(Query::ImageFile(not_a_picture), 10, WAIT),
+        Err(SearchError::BadImage(_))
+    ));
+    assert_eq!(
+        service.search_blocking(Query::Item("nope".into()), 10, WAIT),
+        Err(SearchError::NoItem)
+    );
+    assert_eq!(
+        service.search_blocking(Query::Text("  ".into()), 10, WAIT),
+        Ok(Vec::new())
+    );
 }
 
 #[test]
@@ -281,7 +379,11 @@ fn indexing_resumes_after_a_restart_without_reading_pictures_again() {
     service.set_library(Some(f.library.clone()));
     service.set_enabled(true);
     ready(&service, 3);
-    assert_eq!(f.pictures.load(Ordering::SeqCst), 3, "only the new item is read");
+    assert_eq!(
+        f.pictures.load(Ordering::SeqCst),
+        3,
+        "only the new item is read"
+    );
     assert_eq!(ids(&service, "red").first(), Some(&red));
     assert_eq!(ids(&service, "blue").first(), Some(&blue));
 }
@@ -301,7 +403,9 @@ fn the_index_follows_import_edit_trash_restore_and_delete() {
     assert_eq!(ids(&service, "green").first(), Some(&green));
 
     // An edit that changes the picture: red becomes blue.
-    RgbImage::from_pixel(32, 32, Rgb([10, 10, 250])).save(f.picture(&red)).unwrap();
+    RgbImage::from_pixel(32, 32, Rgb([10, 10, 250]))
+        .save(f.picture(&red))
+        .unwrap();
     f.set_item(&red, |i| i.last_modified += 1);
     let start = Instant::now();
     while ids(&service, "blue").first() != Some(&red) {
@@ -323,13 +427,24 @@ fn the_index_follows_import_edit_trash_restore_and_delete() {
     f.set_item(&green, |i| i.is_deleted = false);
     ready(&service, 2);
     assert_eq!(ids(&service, "green").first(), Some(&green));
-    assert_eq!(f.pictures.load(Ordering::SeqCst), before, "restored without reading again");
+    assert_eq!(
+        f.pictures.load(Ordering::SeqCst),
+        before,
+        "restored without reading again"
+    );
 
     // Deleting for good forgets it.
-    f.library.lock().unwrap().delete_permanently(std::slice::from_ref(&green)).unwrap();
+    f.library
+        .lock()
+        .unwrap()
+        .delete_permanently(std::slice::from_ref(&green))
+        .unwrap();
     ready(&service, 1);
     assert!(!ids(&service, "green").contains(&green));
-    assert_eq!(service.search_blocking(Query::Item(green), 10, WAIT), Err(SearchError::NoItem));
+    assert_eq!(
+        service.search_blocking(Query::Item(green), 10, WAIT),
+        Err(SearchError::NoItem)
+    );
 }
 
 #[test]
@@ -344,8 +459,15 @@ fn nothing_is_written_inside_the_library() {
     ready(&service, 2);
     ids(&service, "red");
     drop(service);
-    assert_eq!(snapshot(&f.root()), before, "the library folder is byte-identical");
-    assert!(std::fs::read_dir(f.index_dir()).unwrap().count() > 0, "the index lives in app data");
+    assert_eq!(
+        snapshot(&f.root()),
+        before,
+        "the library folder is byte-identical"
+    );
+    assert!(
+        std::fs::read_dir(f.index_dir()).unwrap().count() > 0,
+        "the index lives in app data"
+    );
 }
 
 #[test]
@@ -439,5 +561,8 @@ fn switching_libraries_keeps_each_index_apart() {
     }
     assert!(!ids(&service, "red").contains(&red));
     service.set_library(None);
-    assert_eq!(service.search_blocking(Query::Text("red".into()), 5, WAIT), Err(SearchError::NoLibrary));
+    assert_eq!(
+        service.search_blocking(Query::Text("red".into()), 5, WAIT),
+        Err(SearchError::NoLibrary)
+    );
 }

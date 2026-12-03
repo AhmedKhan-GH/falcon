@@ -64,10 +64,15 @@ pub struct Loaded {
 pub fn decode(bytes: Vec<u8>) -> Loaded {
     let large = bytes.len() > MAX_EDITABLE;
     match String::from_utf8(bytes) {
-        Ok(text) => Loaded { text, read_only: large.then_some(tr_key("The file is too large to edit here")) },
+        Ok(text) => Loaded {
+            text,
+            read_only: large.then_some(tr_key("The file is too large to edit here")),
+        },
         Err(e) => Loaded {
             text: String::from_utf8_lossy(e.as_bytes()).into_owned(),
-            read_only: Some(tr_key("The file isn't UTF-8 text, so it is shown read-only")),
+            read_only: Some(tr_key(
+                "The file isn't UTF-8 text, so it is shown read-only",
+            )),
         },
     }
 }
@@ -83,7 +88,11 @@ pub fn zoom_scale(level: u8) -> f32 {
 
 /// The zoom level one step in (`true`) or out from `level`, kept in range.
 pub fn zoom_step(level: u8, zoom_in: bool) -> u8 {
-    if zoom_in { (level + 1).min(ZOOM_LEVELS - 1) } else { level.saturating_sub(1) }
+    if zoom_in {
+        (level + 1).min(ZOOM_LEVELS - 1)
+    } else {
+        level.saturating_sub(1)
+    }
 }
 
 /// Eagle zooms at most once every 200 ms while the wheel turns.
@@ -97,7 +106,12 @@ pub const POLL_INTERVAL: f64 = 1.0;
 /// in Eagle half a second later), or unless the file became empty while
 /// the editor has text (Eagle keeps the text then, as a sync tool may
 /// truncate a file before writing it).
-pub fn should_reload(changed: bool, typing_pending: bool, disk_empty: bool, editor_empty: bool) -> bool {
+pub fn should_reload(
+    changed: bool,
+    typing_pending: bool,
+    disk_empty: bool,
+    editor_empty: bool,
+) -> bool {
     changed && !typing_pending && !(disk_empty && !editor_empty)
 }
 
@@ -109,11 +123,27 @@ pub fn find_links(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < text.len() {
-        let Some(start) = ["http://", "https://", "www."].iter().filter_map(|p| lower[at..].find(p).map(|i| at + i)).min() else { break };
-        let starts_word = text[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric() && !matches!(c, '/' | '.' | '@' | '-' | '_'));
-        let end = text[start..].find(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '`')).map_or(text.len(), |i| start + i);
+        let Some(start) = ["http://", "https://", "www."]
+            .iter()
+            .filter_map(|p| lower[at..].find(p).map(|i| at + i))
+            .min()
+        else {
+            break;
+        };
+        let starts_word = text[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric() && !matches!(c, '/' | '.' | '@' | '-' | '_'));
+        let end = text[start..]
+            .find(|c: char| {
+                c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '`')
+            })
+            .map_or(text.len(), |i| start + i);
         let end = trim_link_end(&text[start..end]) + start;
-        let prefix = ["http://", "https://", "www."].iter().find(|p| lower[start..].starts_with(*p)).map_or(0, |p| p.len());
+        let prefix = ["http://", "https://", "www."]
+            .iter()
+            .find(|p| lower[start..].starts_with(*p))
+            .map_or(0, |p| p.len());
         if starts_word && end > start + prefix {
             out.push(start..end);
             at = end;
@@ -129,9 +159,17 @@ pub fn find_links(text: &str) -> Vec<Range<usize>> {
 fn trim_link_end(link: &str) -> usize {
     let mut end = link.len();
     loop {
-        let Some(c) = link[..end].chars().next_back() else { return end };
-        let unmatched = |open: char, close: char| c == close && link[..end].matches(open).count() < link[..end].matches(close).count();
-        if matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*') || unmatched('(', ')') || unmatched('[', ']') || unmatched('{', '}') {
+        let Some(c) = link[..end].chars().next_back() else {
+            return end;
+        };
+        let unmatched = |open: char, close: char| {
+            c == close && link[..end].matches(open).count() < link[..end].matches(close).count()
+        };
+        if matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '*')
+            || unmatched('(', ')')
+            || unmatched('[', ']')
+            || unmatched('{', '}')
+        {
             end -= c.len_utf8();
         } else {
             return end;
@@ -141,7 +179,11 @@ fn trim_link_end(link: &str) -> usize {
 
 /// The address a link opens: `www.` links get `https://`.
 pub fn link_target(link: &str) -> String {
-    if link.to_ascii_lowercase().starts_with("www.") { format!("https://{link}") } else { link.to_string() }
+    if link.to_ascii_lowercase().starts_with("www.") {
+        format!("https://{link}")
+    } else {
+        link.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -168,15 +210,27 @@ mod tests {
     fn empty_or_unchanged_text_is_not_saved() {
         assert!(needs_save("b", "a"));
         assert!(!needs_save("a", "a"));
-        assert!(!needs_save("", "a"), "clearing the text never empties the file");
+        assert!(
+            !needs_save("", "a"),
+            "clearing the text never empties the file"
+        );
     }
 
     #[test]
     fn files_decode_as_utf8_or_read_only() {
         let ok = decode("héllo\n".as_bytes().to_vec());
-        assert_eq!(ok, Loaded { text: "héllo\n".into(), read_only: None });
+        assert_eq!(
+            ok,
+            Loaded {
+                text: "héllo\n".into(),
+                read_only: None
+            }
+        );
         let bom = decode(b"\xEF\xBB\xBFhi".to_vec());
-        assert_eq!(bom.text, "\u{FEFF}hi", "the byte order mark is kept for saving");
+        assert_eq!(
+            bom.text, "\u{FEFF}hi",
+            "the byte order mark is kept for saving"
+        );
         let latin1 = decode(b"caf\xE9".to_vec());
         assert_eq!(latin1.text, "caf\u{FFFD}");
         assert!(latin1.read_only.is_some());
@@ -198,8 +252,14 @@ mod tests {
     fn outside_changes_reload_unless_typing_or_truncated() {
         assert!(should_reload(true, false, false, false));
         assert!(!should_reload(false, false, false, false));
-        assert!(!should_reload(true, true, false, false), "unsaved typing wins");
-        assert!(!should_reload(true, false, true, false), "an emptied file keeps the text");
+        assert!(
+            !should_reload(true, true, false, false),
+            "unsaved typing wins"
+        );
+        assert!(
+            !should_reload(true, false, true, false),
+            "an emptied file keeps the text"
+        );
         assert!(should_reload(true, false, true, true));
     }
 
@@ -209,11 +269,23 @@ mod tests {
 
     #[test]
     fn links_are_found_and_trimmed() {
-        assert_eq!(links("see https://eagle.cool/a?b=1, then"), ["https://eagle.cool/a?b=1"]);
-        assert_eq!(links("(at www.example.com/x_(y))."), ["www.example.com/x_(y)"]);
-        assert_eq!(links("HTTP://A.B and http://c.d/e."), ["HTTP://A.B", "http://c.d/e"]);
+        assert_eq!(
+            links("see https://eagle.cool/a?b=1, then"),
+            ["https://eagle.cool/a?b=1"]
+        );
+        assert_eq!(
+            links("(at www.example.com/x_(y))."),
+            ["www.example.com/x_(y)"]
+        );
+        assert_eq!(
+            links("HTTP://A.B and http://c.d/e."),
+            ["HTTP://A.B", "http://c.d/e"]
+        );
         assert_eq!(links("[http://x.y/z]"), ["http://x.y/z"]);
-        assert_eq!(links("über https://例え.jp/パス 次"), ["https://例え.jp/パス"]);
+        assert_eq!(
+            links("über https://例え.jp/パス 次"),
+            ["https://例え.jp/パス"]
+        );
         assert_eq!(links("<https://a.b>"), ["https://a.b"]);
         // Not links: a bare prefix, or one inside a word or address.
         assert!(links("http:// and www. alone").is_empty());

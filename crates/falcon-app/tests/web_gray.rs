@@ -26,10 +26,10 @@ mod mac {
     use std::time::{Duration, Instant};
 
     use block2::RcBlock;
+    use objc2::MainThreadMarker;
     use objc2::msg_send;
     use objc2::rc::{Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2::MainThreadMarker;
     use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize, NSString};
 
     use crate::web_gray::{apply, set_script};
@@ -58,7 +58,9 @@ mod mac {
             // SAFETY: WebKit hands over a live object or nil; the script's
             // result is a string, checked by the downcast.
             let value = unsafe { Retained::retain(value) };
-            *sink.borrow_mut() = value.and_then(|v| v.downcast::<NSString>().ok()).map(|s| s.to_string());
+            *sink.borrow_mut() = value
+                .and_then(|v| v.downcast::<NSString>().ok())
+                .map(|s| s.to_string());
         });
         // SAFETY: a WKWebView method on the live view, with a live handler.
         unsafe {
@@ -78,7 +80,8 @@ mod mac {
         let html = NSString::from_str(&format!("<!doctype html><title>{title}</title><p>page</p>"));
         // SAFETY: a WKWebView method on the live view; a nil base URL is allowed.
         unsafe {
-            let _: Option<Retained<AnyObject>> = msg_send![view, loadHTMLString: &*html, baseURL: std::ptr::null::<AnyObject>()];
+            let _: Option<Retained<AnyObject>> =
+                msg_send![view, loadHTMLString: &*html, baseURL: std::ptr::null::<AnyObject>()];
         }
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(20) {
@@ -103,7 +106,10 @@ mod mac {
         let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
         // SAFETY: NSApplicationActivationPolicyProhibited: no Dock icon.
         let _: bool = unsafe { msg_send![&*app, setActivationPolicy: 2isize] };
-        let (web, conf) = (AnyClass::get(c"WKWebView").expect("WebKit"), AnyClass::get(c"WKWebViewConfiguration").expect("WebKit"));
+        let (web, conf) = (
+            AnyClass::get(c"WKWebView").expect("WebKit"),
+            AnyClass::get(c"WKWebViewConfiguration").expect("WebKit"),
+        );
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(100.0, 100.0));
         // SAFETY: plain alloc/init of WebKit classes on the main thread.
         let view: Retained<AnyObject> = unsafe {

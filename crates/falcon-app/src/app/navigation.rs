@@ -13,14 +13,19 @@ use crate::logic::{self, Layout, Scope};
 pub(crate) fn parent_scope(scope: &Scope, lib: &Library) -> Option<Scope> {
     use crate::organize::locate;
     match scope {
-        Scope::Folder(id) => locate(&lib.metadata.folders, id).and_then(|(p, _)| p).map(|p| Scope::Folder(p.to_string())),
-        Scope::Smart(id) => locate(&lib.smart_folders(), id).and_then(|(p, _)| p.map(|p| Scope::Smart(p.to_string()))),
+        Scope::Folder(id) => locate(&lib.metadata.folders, id)
+            .and_then(|(p, _)| p)
+            .map(|p| Scope::Folder(p.to_string())),
+        Scope::Smart(id) => locate(&lib.smart_folders(), id)
+            .and_then(|(p, _)| p.map(|p| Scope::Smart(p.to_string()))),
         _ => None,
     }
 }
 
 pub(crate) fn fastrand_seed() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 impl App {
@@ -38,9 +43,15 @@ impl App {
         }
         // The Duplicates page can scan the view it was opened from.
         if scope == Scope::Duplicates {
-            self.ws.duplicates.opened_from(self.ws.scope.clone(), self.ws.order.clone(), self.ws.selected.clone());
+            self.ws.duplicates.opened_from(
+                self.ws.scope.clone(),
+                self.ws.order.clone(),
+                self.ws.selected.clone(),
+            );
         }
-        self.ws.back.push(std::mem::replace(&mut self.ws.scope, scope));
+        self.ws
+            .back
+            .push(std::mem::replace(&mut self.ws.scope, scope));
         self.ws.forward.clear();
         self.ws.selected.clear();
         self.ws.anchor = None;
@@ -49,25 +60,37 @@ impl App {
 
     /// The shown library's path, the key its pages share a layout under.
     pub(crate) fn root_key(&self) -> String {
-        self.ws.root.as_ref().map(|r| r.to_string_lossy().into_owned()).unwrap_or_default()
+        self.ws
+            .root
+            .as_ref()
+            .map(|r| r.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
     /// Puts the layout the current view opens in into `ws.layout`.
     pub(crate) fn sync_layout(&mut self) {
-        self.ws.layout = logic::layout_for(&self.layouts, &self.ws.scope, &self.root_key(), self.legacy_layout);
+        self.ws.layout = logic::layout_for(
+            &self.layouts,
+            &self.ws.scope,
+            &self.root_key(),
+            self.legacy_layout,
+        );
     }
 
     /// Switches the current view to `layout` and remembers it for this
     /// folder or smart folder, or for the library's other pages, as Eagle
     /// does.
     pub(crate) fn set_layout(&mut self, layout: Layout) {
-        self.layouts.insert(logic::layout_key(&self.ws.scope, &self.root_key()), layout);
+        self.layouts
+            .insert(logic::layout_key(&self.ws.scope, &self.root_key()), layout);
         self.ws.layout = layout;
     }
 
     pub(crate) fn go_back(&mut self) {
         if let Some(s) = self.ws.back.pop() {
-            self.ws.forward.push(std::mem::replace(&mut self.ws.scope, s));
+            self.ws
+                .forward
+                .push(std::mem::replace(&mut self.ws.scope, s));
             self.ws.selected.clear();
             self.ws.folders.clear();
             self.view_changed();
@@ -93,7 +116,11 @@ impl App {
             }
             self.ws.anchor = Some(id.to_string());
         } else if m.shift
-            && let Some(a) = self.ws.anchor.as_ref().and_then(|a| self.ws.order.iter().position(|x| x == a))
+            && let Some(a) = self
+                .ws
+                .anchor
+                .as_ref()
+                .and_then(|a| self.ws.order.iter().position(|x| x == a))
             && let Some(b) = self.ws.order.iter().position(|x| x == id)
         {
             let (lo, hi) = (a.min(b), a.max(b));
@@ -109,7 +136,8 @@ impl App {
     /// commands. Other files are ignored.
     pub(crate) fn used(&mut self, files: &[PathBuf]) {
         if let Some(root) = self.ws.root.clone() {
-            self.recent_items.add_many(&root, &crate::recent::item_ids(files));
+            self.recent_items
+                .add_many(&root, &crate::recent::item_ids(files));
         }
     }
 

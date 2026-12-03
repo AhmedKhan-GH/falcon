@@ -5,12 +5,13 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-
 /// Eagle's audio formats.
 pub const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "wav", "flac", "ogg", "aac", "m4a"];
 /// Eagle's video formats.
-pub const VIDEO_EXTENSIONS: [&str; 18] =
-    ["ts", "3gp", "360", "afx", "vap", "eva", "mp4", "mov", "m4v", "webm", "mkv", "avi", "wmv", "mpg", "mts", "flv", "m2ts", "f4v"];
+pub const VIDEO_EXTENSIONS: [&str; 18] = [
+    "ts", "3gp", "360", "afx", "vap", "eva", "mp4", "mov", "m4v", "webm", "mkv", "avi", "wmv",
+    "mpg", "mts", "flv", "m2ts", "f4v",
+];
 
 pub fn is_audio(ext: &str) -> bool {
     AUDIO_EXTENSIONS.contains(&ext)
@@ -34,7 +35,10 @@ pub fn duration(path: &Path, ext: &str) -> Option<f64> {
         return Some(d);
     }
     if is_video(ext) && falcon_ffmpeg::available() {
-        return falcon_ffmpeg::probe(path).ok().map(|i| i.duration).filter(|d| *d > 0.0);
+        return falcon_ffmpeg::probe(path)
+            .ok()
+            .map(|i| i.duration)
+            .filter(|d| *d > 0.0);
     }
     None
 }
@@ -78,13 +82,20 @@ pub fn mp4_duration<R: Read + Seek>(r: &mut R) -> Option<f64> {
     let (timescale, duration) = if head[0] == 1 {
         let mut b = [0u8; 28];
         r.read_exact(&mut b).ok()?;
-        (u32::from_be_bytes(b[16..20].try_into().ok()?), u64::from_be_bytes(b[20..28].try_into().ok()?))
+        (
+            u32::from_be_bytes(b[16..20].try_into().ok()?),
+            u64::from_be_bytes(b[20..28].try_into().ok()?),
+        )
     } else {
         let mut b = [0u8; 16];
         r.read_exact(&mut b).ok()?;
-        (u32::from_be_bytes(b[8..12].try_into().ok()?), u64::from(u32::from_be_bytes(b[12..16].try_into().ok()?)))
+        (
+            u32::from_be_bytes(b[8..12].try_into().ok()?),
+            u64::from(u32::from_be_bytes(b[12..16].try_into().ok()?)),
+        )
     };
-    (timescale > 0 && duration > 0 && duration != u64::from(u32::MAX)).then(|| duration as f64 / f64::from(timescale))
+    (timescale > 0 && duration > 0 && duration != u64::from(u32::MAX))
+        .then(|| duration as f64 / f64::from(timescale))
 }
 
 /// Finds a box by type among the boxes in `[from, to)`; returns the offset
@@ -147,7 +158,11 @@ pub(crate) mod tests {
     fn wav_duration() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("tone.wav");
-        std::fs::write(&p, wav(8000, 2.5, |t| (t * 440.0 * std::f64::consts::TAU).sin())).unwrap();
+        std::fs::write(
+            &p,
+            wav(8000, 2.5, |t| (t * 440.0 * std::f64::consts::TAU).sin()),
+        )
+        .unwrap();
         let d = duration(&p, "wav").unwrap();
         assert!((d - 2.5).abs() < 1e-6, "{d}");
     }
@@ -174,7 +189,10 @@ pub(crate) mod tests {
             file.extend(boxed(b"moov", &mvhd(v)));
             assert_eq!(mp4_duration(&mut Cursor::new(file)), Some(15.0));
         }
-        assert_eq!(mp4_duration(&mut Cursor::new(boxed(b"ftyp", b"isom"))), None);
+        assert_eq!(
+            mp4_duration(&mut Cursor::new(boxed(b"ftyp", b"isom"))),
+            None
+        );
     }
 
     fn boxed(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {

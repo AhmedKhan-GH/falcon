@@ -23,7 +23,11 @@ pub fn remaining(elapsed: Duration, done: usize, total: usize) -> Option<Duratio
 pub fn format(d: Duration) -> String {
     let secs = d.as_secs_f64();
     if secs < 55.0 {
-        let s = if secs <= 10.0 { secs.ceil().max(1.0) as u64 } else { ((secs / 5.0).round() * 5.0) as u64 };
+        let s = if secs <= 10.0 {
+            secs.ceil().max(1.0) as u64
+        } else {
+            ((secs / 5.0).round() * 5.0) as u64
+        };
         if s < 60 {
             return trf("About {n} s left", &[("n", &s)]);
         }
@@ -34,7 +38,10 @@ pub fn format(d: Duration) -> String {
     } else if mins.is_multiple_of(60) {
         trf("About {n} h left", &[("n", &(mins / 60))])
     } else {
-        trf("About {h} h {m} min left", &[("h", &(mins / 60)), ("m", &(mins % 60))])
+        trf(
+            "About {h} h {m} min left",
+            &[("h", &(mins / 60)), ("m", &(mins % 60))],
+        )
     }
 }
 

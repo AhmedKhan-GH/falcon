@@ -29,7 +29,10 @@ pub struct Notice {
 
 impl Notice {
     pub fn new(title: impl Into<String>, body: impl Into<String>) -> Self {
-        Notice { title: title.into(), body: body.into() }
+        Notice {
+            title: title.into(),
+            body: body.into(),
+        }
     }
 
     /// A screenshot went into the library.
@@ -39,7 +42,14 @@ impl Notice {
 
     /// An import finished with `added` new items.
     pub fn imported(added: usize) -> Self {
-        Notice::new(tr("Import finished"), tr_n(added, "{n} item added to the library", "{n} items added to the library"))
+        Notice::new(
+            tr("Import finished"),
+            tr_n(
+                added,
+                "{n} item added to the library",
+                "{n} items added to the library",
+            ),
+        )
     }
 
     /// An export finished; `message` is the in-window note ("Exported 3 items").
@@ -64,9 +74,9 @@ mod platform {
     use std::sync::OnceLock;
 
     use block2::RcBlock;
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2::msg_send;
     use objc2_foundation::{NSBundle, NSString};
 
     use super::Notice;
@@ -80,7 +90,11 @@ mod platform {
     /// Whether this process can use the framework at all.
     fn bundled() -> bool {
         static BUNDLED: OnceLock<bool> = OnceLock::new();
-        *BUNDLED.get_or_init(|| NSBundle::mainBundle().bundleIdentifier().is_some_and(|id| !id.to_string().is_empty()))
+        *BUNDLED.get_or_init(|| {
+            NSBundle::mainBundle()
+                .bundleIdentifier()
+                .is_some_and(|id| !id.to_string().is_empty())
+        })
     }
 
     fn center() -> Option<Retained<AnyObject>> {
@@ -112,7 +126,12 @@ mod platform {
 
     fn add(title: &str, body: &str) {
         let Some(center) = center() else { return };
-        let (Some(content_cls), Some(request_cls)) = (AnyClass::get(c"UNMutableNotificationContent"), AnyClass::get(c"UNNotificationRequest")) else { return };
+        let (Some(content_cls), Some(request_cls)) = (
+            AnyClass::get(c"UNMutableNotificationContent"),
+            AnyClass::get(c"UNNotificationRequest"),
+        ) else {
+            return;
+        };
         // SAFETY: plain allocation and property setters of the framework's
         // classes, with NSString arguments; a nil trigger delivers at once
         // and a nil completion handler is allowed.
@@ -121,7 +140,13 @@ mod platform {
             let Some(content) = content else { return };
             let _: () = msg_send![&content, setTitle: &*NSString::from_str(title)];
             let _: () = msg_send![&content, setBody: &*NSString::from_str(body)];
-            let id = NSString::from_str(&format!("falcon-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default()));
+            let id = NSString::from_str(&format!(
+                "falcon-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or_default()
+            ));
             let request: Option<Retained<AnyObject>> = msg_send![request_cls, requestWithIdentifier: &*id, content: &*content, trigger: std::ptr::null::<AnyObject>()];
             let Some(request) = request else { return };
             let _: () = msg_send![&center, addNotificationRequest: &*request, withCompletionHandler: std::ptr::null::<AnyObject>()];
@@ -142,7 +167,13 @@ mod tests {
     fn wording() {
         assert_eq!(Notice::imported(1).body, "1 item added to the library");
         assert_eq!(Notice::imported(3).body, "3 items added to the library");
-        assert_eq!(Notice::captured("Screenshot - 2026-11-01 09.05.07").title, "Screenshot added");
-        assert_eq!(Notice::exported("Exported 2 items").body, "Exported 2 items");
+        assert_eq!(
+            Notice::captured("Screenshot - 2026-11-01 09.05.07").title,
+            "Screenshot added"
+        );
+        assert_eq!(
+            Notice::exported("Exported 2 items").body,
+            "Exported 2 items"
+        );
     }
 }

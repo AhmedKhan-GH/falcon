@@ -3,7 +3,10 @@
 
 use std::collections::HashSet;
 
-use eframe::egui::{self, Align2, CornerRadius, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
+use eframe::egui::{
+    self, Align2, CornerRadius, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2,
+    vec2,
+};
 use falcon_library::Library;
 use falcon_library::model::Item;
 
@@ -12,11 +15,13 @@ use crate::icons as ic;
 use crate::loader::{Tier, job_for};
 use crate::logic::{self, Layout, Scope};
 use crate::theme::{self as t, font};
-use crate::ui::widgets::{PIN_BADGE, badge, broken_mark, ext_placeholder, galley, paint_thumb_bg, pin_badge};
+use crate::ui::widgets::{
+    PIN_BADGE, badge, broken_mark, ext_placeholder, galley, paint_thumb_bg, pin_badge,
+};
 
 pub(crate) mod covers;
-pub(crate) mod duplicates;
 pub(crate) mod drag_out;
+pub(crate) mod duplicates;
 pub(crate) mod empty;
 pub(crate) use hints::CardHints;
 mod hints;
@@ -39,7 +44,10 @@ const LIST_COUNT_GUTTER: f32 = 26.0;
 /// and how wide they are together.
 pub(crate) fn list_span(row: Rect) -> (f32, f32) {
     let thumb = row.height() - 10.0;
-    (row.left() + 6.0 + thumb + 12.0, row.width() - thumb - 18.0 - LIST_COUNT_GUTTER)
+    (
+        row.left() + 6.0 + thumb + 12.0,
+        row.width() - thumb - 18.0 - LIST_COUNT_GUTTER,
+    )
 }
 
 impl App {
@@ -47,16 +55,34 @@ impl App {
     pub(crate) fn scope_order(&mut self, lib: &Library) -> Vec<usize> {
         let only: Option<HashSet<String>> = match &self.ws.scope {
             _ if self.ws.folders.combined() => self.combined_items(lib),
-            Scope::Smart(id) => Some(lib.smart_folder_items(id).into_iter().map(|i| i.id.clone()).collect()),
+            Scope::Smart(id) => Some(
+                lib.smart_folder_items(id)
+                    .into_iter()
+                    .map(|i| i.id.clone())
+                    .collect(),
+            ),
             Scope::Recent => {
-                if self.recent_shown.as_ref().is_none_or(|(root, _)| root != lib.root()) {
-                    self.recent_shown = Some((lib.root().to_path_buf(), self.recent_items.list(lib.root()).to_vec()));
+                if self
+                    .recent_shown
+                    .as_ref()
+                    .is_none_or(|(root, _)| root != lib.root())
+                {
+                    self.recent_shown = Some((
+                        lib.root().to_path_buf(),
+                        self.recent_items.list(lib.root()).to_vec(),
+                    ));
                 }
-                self.recent_shown.as_ref().map(|(_, ids)| ids.iter().cloned().collect())
+                self.recent_shown
+                    .as_ref()
+                    .map(|(_, ids)| ids.iter().cloned().collect())
             }
             _ => None,
         };
-        let only = if self.ai_view_allowed() { self.ws.ai.narrow(only) } else { only };
+        let only = if self.ai_view_allowed() {
+            self.ws.ai.narrow(only)
+        } else {
+            only
+        };
         let mut order = self.grid_order(lib, only.as_ref());
         self.ws.ai.sort(&mut order, |i| lib.items()[i].id.clone());
         order
@@ -114,23 +140,39 @@ impl App {
         let width = area.width() - 2.0 * GRID_PAD_X;
         let aspects: Vec<f32> = items
             .iter()
-            .map(|i| if i.width > 0 && i.height > 0 { i.width as f32 / i.height as f32 } else { 1.0 })
+            .map(|i| {
+                if i.width > 0 && i.height > 0 {
+                    i.width as f32 / i.height as f32
+                } else {
+                    1.0
+                }
+            })
             .collect();
         let caption = logic::caption_height(layout, &self.display);
-        let (places, content_h, cols) = logic::place(layout, &aspects, width, self.tile, GRID_GAP, caption, ROW_GAP);
+        let (places, content_h, cols) = logic::place(
+            layout, &aspects, width, self.tile, GRID_GAP, caption, ROW_GAP,
+        );
         self.ws.columns = cols;
         let total_h = GRID_PAD_TOP + content_h + 20.0;
         let card_of = |n: usize| {
             let [x, y, w, h] = places[n];
-            Rect::from_min_size(Pos2::new(GRID_PAD_X + x, GRID_PAD_TOP + y), vec2(w, h + caption))
+            Rect::from_min_size(
+                Pos2::new(GRID_PAD_X + x, GRID_PAD_TOP + y),
+                vec2(w, h + caption),
+            )
         };
 
-        let mut scroll = egui::ScrollArea::vertical().id_salt(("grid", format!("{:?}", self.ws.scope))).auto_shrink([false, false]);
+        let mut scroll = egui::ScrollArea::vertical()
+            .id_salt(("grid", format!("{:?}", self.ws.scope)))
+            .auto_shrink([false, false]);
         if let Some(id) = self.ws.scroll_to.take()
             && let Some(pos) = self.ws.order.iter().position(|x| *x == id)
         {
             let r = card_of(pos);
-            let cur = ui.ctx().data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset"))).unwrap_or(0.0);
+            let cur = ui
+                .ctx()
+                .data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset")))
+                .unwrap_or(0.0);
             let view_h = area.height();
             if r.top() < cur {
                 scroll = scroll.vertical_scroll_offset(r.top() - GRID_PAD_TOP);
@@ -139,7 +181,10 @@ impl App {
             }
         }
         if let Some(how) = scroll_by {
-            let cur = ui.ctx().data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset"))).unwrap_or(0.0);
+            let cur = ui
+                .ctx()
+                .data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset")))
+                .unwrap_or(0.0);
             scroll = scroll.vertical_scroll_offset(how.offset(cur, area.height(), total_h));
         }
         // The rubber band ends with the button; near an edge it scrolls.
@@ -152,8 +197,13 @@ impl App {
         {
             let step = logic::edge_scroll(p.y, area.top(), area.bottom());
             if step != 0.0 {
-                let cur = ui.ctx().data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset"))).unwrap_or(0.0);
-                scroll = scroll.vertical_scroll_offset((cur + step).clamp(0.0, (total_h - area.height()).max(0.0)));
+                let cur = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset")))
+                    .unwrap_or(0.0);
+                scroll = scroll.vertical_scroll_offset(
+                    (cur + step).clamp(0.0, (total_h - area.height()).max(0.0)),
+                );
                 ui.ctx().request_repaint();
             }
         }
@@ -169,7 +219,10 @@ impl App {
         let mut band_rect: Option<Rect> = None;
         let out = scroll.show_viewport(ui, |ui, viewport| {
             let origin = ui.max_rect().min;
-            let bg = ui.allocate_rect(Rect::from_min_size(origin, vec2(area.width(), total_h.max(area.height()))), Sense::click_and_drag());
+            let bg = ui.allocate_rect(
+                Rect::from_min_size(origin, vec2(area.width(), total_h.max(area.height()))),
+                Sense::click_and_drag(),
+            );
             if bg.clicked() {
                 bg_clicked = true;
             }
@@ -179,15 +232,26 @@ impl App {
             {
                 let m = ui.input(|i| i.modifiers);
                 let mode = logic::marquee_mode(m.command, m.shift);
-                let base = if mode == logic::MarqueeMode::Replace { Vec::new() } else { self.ws.selected.clone() };
-                self.ws.marquee = Some(Marquee { start: at - origin.to_vec2(), base, mode });
+                let base = if mode == logic::MarqueeMode::Replace {
+                    Vec::new()
+                } else {
+                    self.ws.selected.clone()
+                };
+                self.ws.marquee = Some(Marquee {
+                    start: at - origin.to_vec2(),
+                    base,
+                    mode,
+                });
             }
             if let Some(mq) = &self.ws.marquee
                 && let Some(p) = pointer
             {
                 let now = p - origin.to_vec2();
                 let band = logic::rect_between([mq.start.x, mq.start.y], [now.x, now.y]);
-                let cards: Vec<logic::Place> = (0..items.len()).map(card_of).map(|r| [r.left(), r.top(), r.width(), r.height()]).collect();
+                let cards: Vec<logic::Place> = (0..items.len())
+                    .map(card_of)
+                    .map(|r| [r.left(), r.top(), r.width(), r.height()])
+                    .collect();
                 let hits = logic::rect_hits(&cards, band);
                 let sel = logic::marquee_selection(&self.ws.order, &mq.base, &hits, mq.mode);
                 if let Some(last) = hits.last().and_then(|&n| self.ws.order.get(n)) {
@@ -204,15 +268,27 @@ impl App {
                     continue;
                 }
                 let card = local.translate(origin.to_vec2());
-                let resp = ui.interact(card, ui.scope_id().with(("card", &item.id)), Sense::click_and_drag());
+                let resp = ui.interact(
+                    card,
+                    ui.scope_id().with(("card", &item.id)),
+                    Sense::click_and_drag(),
+                );
                 if resp.drag_started() {
-                    let ids = if self.ws.selected.contains(&item.id) { self.ws.selected.clone() } else { vec![item.id.clone()] };
+                    let ids = if self.ws.selected.contains(&item.id) {
+                        self.ws.selected.clone()
+                    } else {
+                        vec![item.id.clone()]
+                    };
                     resp.dnd_set_drag_payload(DragItems(ids));
                 }
                 if resp.secondary_clicked() && !self.ws.selected.contains(&item.id) {
                     self.ws.selected = vec![item.id.clone()];
                 }
-                let targets: Vec<String> = if self.ws.selected.contains(&item.id) { self.ws.selected.clone() } else { vec![item.id.clone()] };
+                let targets: Vec<String> = if self.ws.selected.contains(&item.id) {
+                    self.ws.selected.clone()
+                } else {
+                    vec![item.id.clone()]
+                };
                 resp.context_menu(|ui| {
                     if self.item_menu(ui, lib, item, &targets) {
                         opened = Some(item.id.clone());
@@ -225,7 +301,10 @@ impl App {
                     double_clicked = Some(item.id.clone());
                 }
                 // Eagle's wheel-button preference: a new window, never for audio.
-                if resp.middle_clicked() && self.prefs.middle_button == crate::prefs::MiddleButton::NewWindow && !falcon_library::media::is_audio(&item.ext.to_lowercase()) {
+                if resp.middle_clicked()
+                    && self.prefs.middle_button == crate::prefs::MiddleButton::NewWindow
+                    && !falcon_library::media::is_audio(&item.ext.to_lowercase())
+                {
                     middle = Some(item.id.clone());
                 }
                 let selected = self.ws.selected.contains(&item.id);
@@ -238,7 +317,11 @@ impl App {
                     Layout::List => self.list_row(ui, lib, item, card, selected, resp.hovered(), n),
                     _ => self.card(ui, lib, item, card, caption, selected, resp.hovered()),
                 }
-                if resp.hovered() || self.hover_media.over_toggle(&item.id, ui.ctx().cumulative_frame_nr()) {
+                if resp.hovered()
+                    || self
+                        .hover_media
+                        .over_toggle(&item.id, ui.ctx().cumulative_frame_nr())
+                {
                     hovered = Some((item, card, self.zoom_button(ui, item, card, caption)));
                     self.card_media(ui, lib, item, card, caption, &resp);
                 }
@@ -250,18 +333,39 @@ impl App {
                 self.manual_drag(ui, folder, &places, caption, origin);
             }
             if let Some(r) = band_rect {
-                ui.painter().rect_filled(r, CornerRadius::same(2), t::p().primary.gamma_multiply(0.15));
-                ui.painter().rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, t::p().primary), StrokeKind::Inside);
+                ui.painter().rect_filled(
+                    r,
+                    CornerRadius::same(2),
+                    t::p().primary.gamma_multiply(0.15),
+                );
+                ui.painter().rect_stroke(
+                    r,
+                    CornerRadius::same(2),
+                    Stroke::new(1.0, t::p().primary),
+                    StrokeKind::Inside,
+                );
             }
         });
         let offset = out.state.clamped_offset().y;
-        let scrolled = ui.ctx().data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset"))).is_some_and(|o| (o - offset).abs() > 0.5);
-        ui.ctx().data_mut(|d| d.insert_temp(ui.scope_id().with("grid-offset"), offset));
+        let scrolled = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(ui.scope_id().with("grid-offset")))
+            .is_some_and(|o| (o - offset).abs() > 0.5);
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(ui.scope_id().with("grid-offset"), offset));
         self.hover_media.end_frame(ui.ctx().cumulative_frame_nr());
-        self.hover_preview(ui, lib, hovered, scrolled, order_changed || clicked.is_some() || opened.is_some());
+        self.hover_preview(
+            ui,
+            lib,
+            hovered,
+            scrolled,
+            order_changed || clicked.is_some() || opened.is_some(),
+        );
         self.ws.frame_jobs.extend(jobs);
         // Thumbnails first; large cards' originals after them.
-        let (cards, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.ws.frame_jobs).into_iter().partition(|j| j.key.1 == Tier::Card);
+        let (cards, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.ws.frame_jobs)
+            .into_iter()
+            .partition(|j| j.key.1 == Tier::Card);
         self.ws.frame_jobs = rest;
         self.ws.frame_jobs.extend(cards);
         // A middle click opens that one item, as Eagle's does.
@@ -303,26 +407,45 @@ impl App {
     /// off them to the next item, or the previous one at the end, or
     /// closes it when none is left.
     pub(crate) fn leave_viewed(&mut self, ids: &[String]) {
-        let Some(cur) = self.ws.viewer.clone() else { return };
+        let Some(cur) = self.ws.viewer.clone() else {
+            return;
+        };
         if !ids.contains(&cur) {
             return;
         }
         let at = self.ws.order.iter().position(|x| *x == cur).unwrap_or(0);
         let after = self.ws.order.iter().skip(at + 1).find(|x| !ids.contains(x));
-        let before = self.ws.order.iter().take(at).rev().find(|x| !ids.contains(x));
+        let before = self
+            .ws
+            .order
+            .iter()
+            .take(at)
+            .rev()
+            .find(|x| !ids.contains(x));
         self.ws.viewer = after.or(before).cloned();
     }
 
     /// The layout panel's Quality option: a card drawn larger than its grid
     /// render shows its original instead (decoded at up to
     /// `logic::CARD_TIER_SIDE`), once loaded. Asks for it while wanted.
-    fn large_card(&mut self, ui: &Ui, lib: &Library, item: &Item, rect: Rect) -> Option<egui::TextureHandle> {
+    fn large_card(
+        &mut self,
+        ui: &Ui,
+        lib: &Library,
+        item: &Item,
+        rect: Rect,
+    ) -> Option<egui::TextureHandle> {
         let shown_px = rect.size().max_elem() * ui.ctx().pixels_per_point();
         // An original no bigger than the grid render has nothing to add.
         if item.width.max(item.height) as f32 <= crate::hover::GRID_SIDE {
             return None;
         }
-        if !logic::wants_card_original(self.display.quality, &item.ext.to_lowercase(), shown_px, crate::hover::GRID_SIDE) {
+        if !logic::wants_card_original(
+            self.display.quality,
+            &item.ext.to_lowercase(),
+            shown_px,
+            crate::hover::GRID_SIDE,
+        ) {
             return None;
         }
         if let Some(tex) = self.ws.loader.get(&item.id, Tier::Card) {
@@ -342,21 +465,37 @@ impl App {
     /// Draws an item's image into `rect`: fitted without enlarging (grid),
     /// or filling it exactly (waterfall and justified boxes already have the
     /// image's shape).
-    pub(crate) fn draw_image(&mut self, ui: &Ui, lib: &Library, item: &Item, rect: Rect, fill: bool) {
+    pub(crate) fn draw_image(
+        &mut self,
+        ui: &Ui,
+        lib: &Library,
+        item: &Item,
+        rect: Rect,
+        fill: bool,
+    ) {
         if item.ext == "txt" {
             return self.text_card(ui, lib, item, rect);
         }
         let failed = self.ws.loader.has_failed(&item.id, Tier::Grid);
         let playing = self.ws.cards.texture(&item.id).cloned();
         let large = self.large_card(ui, lib, item, rect);
-        match playing.or(large).or_else(|| self.ws.loader.get(&item.id, Tier::Grid).cloned()) {
+        match playing
+            .or(large)
+            .or_else(|| self.ws.loader.get(&item.id, Tier::Grid).cloned())
+        {
             Some(tex) => {
-                let natural = if item.width > 0 && item.height > 0 { vec2(item.width as f32, item.height as f32) } else { tex.size_vec2() };
+                let natural = if item.width > 0 && item.height > 0 {
+                    vec2(item.width as f32, item.height as f32)
+                } else {
+                    tex.size_vec2()
+                };
                 let scale = (rect.width() / natural.x).min(rect.height() / natural.y);
                 // Eagle's object-fit: scale-down never enlarges a small image.
                 let scale = if fill { scale } else { scale.min(1.0) };
                 let r = Rect::from_center_size(rect.center(), natural * scale);
-                egui::Image::new((tex.id(), r.size())).corner_radius(4).paint_at(ui, r);
+                egui::Image::new((tex.id(), r.size()))
+                    .corner_radius(4)
+                    .paint_at(ui, r);
             }
             None if failed || job_for(item, lib.root(), Tier::Grid).is_none() => {
                 ext_placeholder(ui, rect, &item.ext);
@@ -377,12 +516,21 @@ impl App {
         let failed = self.ws.loader.has_failed(&item.id, Tier::Grid);
         let playing = self.ws.cards.texture(&item.id).cloned();
         let large = self.large_card(ui, lib, item, rect);
-        match playing.or(large).or_else(|| self.ws.loader.get(&item.id, Tier::Grid).cloned()) {
+        match playing
+            .or(large)
+            .or_else(|| self.ws.loader.get(&item.id, Tier::Grid).cloned())
+        {
             Some(tex) => {
                 let size = tex.size_vec2();
                 let s = (rect.width() / size.x).max(rect.height() / size.y);
-                let uv = Rect::from_center_size(Pos2::new(0.5, 0.5), vec2(rect.width() / (size.x * s), rect.height() / (size.y * s)));
-                egui::Image::new((tex.id(), rect.size())).uv(uv).corner_radius(4).paint_at(ui, rect);
+                let uv = Rect::from_center_size(
+                    Pos2::new(0.5, 0.5),
+                    vec2(rect.width() / (size.x * s), rect.height() / (size.y * s)),
+                );
+                egui::Image::new((tex.id(), rect.size()))
+                    .uv(uv)
+                    .corner_radius(4)
+                    .paint_at(ui, rect);
             }
             None if failed || job_for(item, lib.root(), Tier::Grid).is_none() => {
                 ext_placeholder(ui, rect, &item.ext);
@@ -395,15 +543,33 @@ impl App {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn card(&mut self, ui: &Ui, lib: &Library, item: &Item, card: Rect, caption: f32, selected: bool, hovered: bool) {
+    pub(crate) fn card(
+        &mut self,
+        ui: &Ui,
+        lib: &Library,
+        item: &Item,
+        card: Rect,
+        caption: f32,
+        selected: bool,
+        hovered: bool,
+    ) {
         let tile = Rect::from_min_max(card.min, Pos2::new(card.right(), card.bottom() - caption));
         let grid = self.ws.layout == Layout::Grid;
         let d = self.display.clone();
         let p = ui.painter().clone();
         if grid {
             p.rect_filled(tile, t::RADIUS, t::p().main);
-            let border = if hovered { t::p().card_hover } else { t::p().card_border };
-            p.rect_stroke(tile, t::RADIUS, Stroke::new(1.0, border), StrokeKind::Inside);
+            let border = if hovered {
+                t::p().card_hover
+            } else {
+                t::p().card_border
+            };
+            p.rect_stroke(
+                tile,
+                t::RADIUS,
+                Stroke::new(1.0, border),
+                StrokeKind::Inside,
+            );
             if let Some(bg) = logic::ThumbBg::of(item) {
                 paint_thumb_bg(&p, tile.shrink(1.0), bg);
             }
@@ -419,7 +585,12 @@ impl App {
             }
             self.draw_image(ui, lib, item, tile, true);
             if hovered && !selected {
-                p.rect_stroke(tile, CornerRadius::same(4), Stroke::new(1.0, t::p().card_hover), StrokeKind::Inside);
+                p.rect_stroke(
+                    tile,
+                    CornerRadius::same(4),
+                    Stroke::new(1.0, t::p().card_hover),
+                    StrokeKind::Inside,
+                );
             }
         }
         let mut badge_x = 5.0;
@@ -434,7 +605,12 @@ impl App {
             crate::ui::viewer::comments::count_badge(ui, tile, item);
         }
         if selected {
-            p.rect_stroke(tile.expand(1.0), CornerRadius::same(7), Stroke::new(2.5, t::p().primary), StrokeKind::Inside);
+            p.rect_stroke(
+                tile.expand(1.0),
+                CornerRadius::same(7),
+                Stroke::new(2.5, t::p().primary),
+                StrokeKind::Inside,
+            );
         }
         if caption == 0.0 {
             return;
@@ -444,23 +620,44 @@ impl App {
             let name = logic::caption_name(item, d.show_ext);
             let g = galley(ui, &name, font(13.0), t::p().text, tile.width());
             if selected {
-                let pill = Rect::from_center_size(Pos2::new(tile.center().x, y), vec2(g.size().x + 10.0, 19.0));
+                let pill = Rect::from_center_size(
+                    Pos2::new(tile.center().x, y),
+                    vec2(g.size().x + 10.0, 19.0),
+                );
                 p.rect_filled(pill, CornerRadius::same(4), t::p().primary);
             }
-            p.galley(Pos2::new(tile.center().x - g.size().x / 2.0, y - g.size().y / 2.0), g, t::p().text);
+            p.galley(
+                Pos2::new(tile.center().x - g.size().x / 2.0, y - g.size().y / 2.0),
+                g,
+                t::p().text,
+            );
             y += 18.0;
         }
         if d.show_info {
             match logic::caption_info(item, d.info) {
                 logic::Info::Text(text) => {
                     let g = galley(ui, &text, font(12.0), t::p().text_muted, tile.width());
-                    p.galley(Pos2::new(tile.center().x - g.size().x / 2.0, y - g.size().y / 2.0), g, t::p().text_muted);
+                    p.galley(
+                        Pos2::new(tile.center().x - g.size().x / 2.0, y - g.size().y / 2.0),
+                        g,
+                        t::p().text_muted,
+                    );
                 }
                 logic::Info::Stars(n) => {
                     for i in 0..5u8 {
-                        let color = if i < n { t::p().icon_yellow } else { t::p().text_disabled };
+                        let color = if i < n {
+                            t::p().icon_yellow
+                        } else {
+                            t::p().text_disabled
+                        };
                         let x = tile.center().x + (f32::from(i) - 2.0) * 12.0;
-                        p.text(Pos2::new(x, y), Align2::CENTER_CENTER, "★", font(11.0), color);
+                        p.text(
+                            Pos2::new(x, y),
+                            Align2::CENTER_CENTER,
+                            "★",
+                            font(11.0),
+                            color,
+                        );
                     }
                 }
             }
@@ -470,7 +667,16 @@ impl App {
     /// One row of the list layout: thumbnail, then the shown columns
     /// (`logic::ListColumns`), lined up with the header.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn list_row(&mut self, ui: &Ui, lib: &Library, item: &Item, row: Rect, selected: bool, hovered: bool, n: usize) {
+    pub(crate) fn list_row(
+        &mut self,
+        ui: &Ui,
+        lib: &Library,
+        item: &Item,
+        row: Rect,
+        selected: bool,
+        hovered: bool,
+        n: usize,
+    ) {
         let p = ui.painter().clone();
         let bg = row.shrink2(vec2(0.0, 2.0));
         if selected {
@@ -499,7 +705,11 @@ impl App {
                 x += PIN_BADGE + 4.0;
                 cw -= PIN_BADGE + 4.0;
             }
-            let (size, color) = if col == logic::ListColumn::Name { (13.0, t::p().text) } else { (12.0, t::p().text_muted) };
+            let (size, color) = if col == logic::ListColumn::Name {
+                (13.0, t::p().text)
+            } else {
+                (12.0, t::p().text_muted)
+            };
             match logic::list_cell(item, col, self.display.show_ext) {
                 logic::Info::Text(text) => {
                     let g = galley(ui, &text, font(size), color, cw);
@@ -507,8 +717,18 @@ impl App {
                 }
                 logic::Info::Stars(lit) => {
                     for i in 0..5u8 {
-                        let c = if i < lit { t::p().icon_yellow } else { t::p().text_disabled };
-                        p.text(Pos2::new(x + f32::from(i) * 12.0, cy), Align2::LEFT_CENTER, "★", font(11.0), c);
+                        let c = if i < lit {
+                            t::p().icon_yellow
+                        } else {
+                            t::p().text_disabled
+                        };
+                        p.text(
+                            Pos2::new(x + f32::from(i) * 12.0, cy),
+                            Align2::LEFT_CENTER,
+                            "★",
+                            font(11.0),
+                            c,
+                        );
                     }
                 }
             }
@@ -523,24 +743,45 @@ impl App {
         }
         let list = self.ws.layout == Layout::List;
         let thumb = if list {
-            Rect::from_min_size(Pos2::new(card.left() + 6.0, card.top() + 5.0), Vec2::splat(card.height() - 10.0))
+            Rect::from_min_size(
+                Pos2::new(card.left() + 6.0, card.top() + 5.0),
+                Vec2::splat(card.height() - 10.0),
+            )
         } else {
             Rect::from_min_max(card.min, Pos2::new(card.right(), card.bottom() - caption))
         };
         let rect = crate::hover::zoom_button_rect(thumb, self.tile, list);
         let hot = ui.rect_contains_pointer(rect);
-        crate::hover::paint_button(ui.painter(), rect, list, hot, font(rect.width().min(24.0) * 0.6), ic::MAGNIFYING_GLASS);
+        crate::hover::paint_button(
+            ui.painter(),
+            rect,
+            list,
+            hot,
+            font(rect.width().min(24.0) * 0.6),
+            ic::MAGNIFYING_GLASS,
+        );
         hot
     }
 
     /// Eagle's hover preview: an enlarged image over the window after the
     /// pointer rests on a card's zoom button, or at once while Z is held.
-    pub(crate) fn hover_preview(&mut self, ui: &Ui, lib: &Library, hovered: Option<(&Item, Rect, bool)>, scrolled: bool, cancel: bool) {
+    pub(crate) fn hover_preview(
+        &mut self,
+        ui: &Ui,
+        lib: &Library,
+        hovered: Option<(&Item, Rect, bool)>,
+        scrolled: bool,
+        cancel: bool,
+    ) {
         use crate::hover;
         let ctx = ui.ctx().clone();
         let (now, key, down) = ctx.input(|i| {
             let m = i.modifiers;
-            (i.time, i.key_down(Key::Z) && !m.command && !m.ctrl && !m.shift, i.pointer.any_down())
+            (
+                i.time,
+                i.key_down(Key::Z) && !m.command && !m.ctrl && !m.shift,
+                i.pointer.any_down(),
+            )
         });
         let cancel = cancel
             || down
@@ -558,8 +799,14 @@ impl App {
         if let Some(wait) = self.ws.hover.update(input) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
         }
-        let fade = ctx.animate_bool_with_time(egui::Id::unique("hover-preview-fade"), self.ws.hover.shown().is_some(), 0.15);
-        let Some((item, card, _)) = hovered.filter(|h| self.ws.hover.shown() == Some(h.0.id.as_str())) else {
+        let fade = ctx.animate_bool_with_time(
+            egui::Id::unique("hover-preview-fade"),
+            self.ws.hover.shown().is_some(),
+            0.15,
+        );
+        let Some((item, card, _)) =
+            hovered.filter(|h| self.ws.hover.shown() == Some(h.0.id.as_str()))
+        else {
             self.ws.cards.close_popup();
             return;
         };
@@ -576,7 +823,13 @@ impl App {
             hover::paint(&ctx, window, rect, tex.id(), t::p().panel, fade);
             return;
         }
-        let original = hover::wants_original(&item.ext, item.width, item.height, rect.size() * ctx.pixels_per_point(), hover::GRID_SIDE);
+        let original = hover::wants_original(
+            &item.ext,
+            item.width,
+            item.height,
+            rect.size() * ctx.pixels_per_point(),
+            hover::GRID_SIDE,
+        );
         let full = if original {
             if let Some(j) = job_for(item, lib.root(), Tier::Full) {
                 self.ws.frame_jobs.insert(0, j);

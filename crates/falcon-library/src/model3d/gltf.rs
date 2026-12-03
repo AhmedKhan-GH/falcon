@@ -101,7 +101,12 @@ struct TexTransform {
 
 impl Default for TexTransform {
     fn default() -> Self {
-        TexTransform { offset: [0.0; 2], rotation: 0.0, scale: [1.0; 2], tex_coord: None }
+        TexTransform {
+            offset: [0.0; 2],
+            rotation: 0.0,
+            scale: [1.0; 2],
+            tex_coord: None,
+        }
     }
 }
 
@@ -195,7 +200,14 @@ impl MaterialDef {
     /// The emissive factor in display values; black unless it is exactly
     /// three finite numbers.
     fn emissive(&self) -> V3 {
-        let Some(a) = self.emissive_factor.as_ref().and_then(|v| v.as_array()).filter(|a| a.len() == 3) else { return [0.0; 3] };
+        let Some(a) = self
+            .emissive_factor
+            .as_ref()
+            .and_then(|v| v.as_array())
+            .filter(|a| a.len() == 3)
+        else {
+            return [0.0; 3];
+        };
         let mut out = [0.0; 3];
         for (o, v) in out.iter_mut().zip(a) {
             match v.as_f64().map(|x| x as f32).filter(|x| x.is_finite()) {
@@ -209,7 +221,9 @@ impl MaterialDef {
     /// Eagle's viewer replaces a specular-glossiness material, dropping
     /// everything of the surface.
     fn spec_gloss(&self) -> bool {
-        self.extensions.get("KHR_materials_pbrSpecularGlossiness").is_some()
+        self.extensions
+            .get("KHR_materials_pbrSpecularGlossiness")
+            .is_some()
     }
 
     /// The surface without its maps.
@@ -217,7 +231,11 @@ impl MaterialDef {
         if self.spec_gloss() {
             return Surface::default();
         }
-        Surface { emissive: self.emissive(), blend: matches!(self.alpha_mode.as_str(), "BLEND" | "MASK"), ..Surface::default() }
+        Surface {
+            emissive: self.emissive(),
+            blend: matches!(self.alpha_mode.as_str(), "BLEND" | "MASK"),
+            ..Surface::default()
+        }
     }
 }
 
@@ -250,7 +268,9 @@ struct SceneDef {
 /// Reads a `.glb` file.
 pub fn parse_glb(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Model> {
     let u32_at = |o: usize| -> Result<u32> {
-        let b = bytes.get(o..o + 4).ok_or_else(|| ParseError::new("truncated GLB"))?;
+        let b = bytes
+            .get(o..o + 4)
+            .ok_or_else(|| ParseError::new("truncated GLB"))?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
     if bytes.len() < 12 || u32_at(0)? != GLB_MAGIC {
@@ -272,7 +292,10 @@ pub fn parse_glb(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result
         let len = u32_at(pos)? as usize;
         let kind = u32_at(pos + 4)?;
         let start = pos + 8;
-        let end = start.checked_add(len).filter(|&e| e <= total).ok_or_else(|| ParseError::new("GLB chunk runs past the file"))?;
+        let end = start
+            .checked_add(len)
+            .filter(|&e| e <= total)
+            .ok_or_else(|| ParseError::new("GLB chunk runs past the file"))?;
         if first && kind != CHUNK_JSON {
             return Err(ParseError::new("GLB does not start with a JSON chunk"));
         }
@@ -295,7 +318,8 @@ pub fn parse_gltf(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Resul
 }
 
 fn build(json: &[u8], bin: Option<&[u8]>, side: Side) -> Result<Model> {
-    let doc: Doc = serde_json::from_slice(json).map_err(|e| ParseError(format!("bad glTF JSON: {e}")))?;
+    let doc: Doc =
+        serde_json::from_slice(json).map_err(|e| ParseError(format!("bad glTF JSON: {e}")))?;
     let mut buffers = Vec::with_capacity(doc.buffers.len());
     for (i, b) in doc.buffers.iter().enumerate() {
         let data = match &b.uri {
@@ -331,13 +355,22 @@ fn build(json: &[u8], bin: Option<&[u8]>, side: Side) -> Result<Model> {
 }
 
 fn identity() -> M4 {
-    [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
 }
 
 /// The nodes to start from: the default scene, else the first scene, else
 /// every node that is nobody's child.
 fn roots(doc: &Doc) -> Vec<usize> {
-    if let Some(s) = doc.scene.and_then(|i| doc.scenes.get(i)).or(doc.scenes.first()) {
+    if let Some(s) = doc
+        .scene
+        .and_then(|i| doc.scenes.get(i))
+        .or(doc.scenes.first())
+    {
         return s.nodes.clone();
     }
     let mut child = vec![false; doc.nodes.len()];
@@ -356,7 +389,13 @@ fn load_uri(uri: &str, side: Side) -> Option<Vec<u8>> {
         let (head, data) = rest.split_once(',')?;
         return if head.split(';').any(|p| p.eq_ignore_ascii_case("base64")) {
             let clean: String = data.chars().filter(|c| !c.is_whitespace()).collect();
-            base64::engine::general_purpose::STANDARD.decode(clean.trim_end_matches('=')).or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(clean.trim_end_matches('='))).ok()
+            base64::engine::general_purpose::STANDARD
+                .decode(clean.trim_end_matches('='))
+                .or_else(|_| {
+                    base64::engine::general_purpose::STANDARD_NO_PAD
+                        .decode(clean.trim_end_matches('='))
+                })
+                .ok()
         } else {
             Some(percent_decode(data))
         };
@@ -390,14 +429,21 @@ fn hex(c: u8) -> Option<u8> {
 /// Linear to sRGB for one channel.
 fn srgb(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
-    if c <= 0.003_130_8 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+    if c <= 0.003_130_8 {
+        12.92 * c
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 /// Reads accessor `idx` as `count * components` numbers (integers widened,
 /// normalised ones mapped to 0..1 / -1..1). Only scalar and vector types.
 fn read_accessor(doc: &Doc, buffers: &[Vec<u8>], idx: usize) -> Result<(Vec<f64>, usize)> {
     let bad = |m: &str| ParseError(format!("glTF accessor {idx}: {m}"));
-    let acc = doc.accessors.get(idx).ok_or_else(|| bad("does not exist"))?;
+    let acc = doc
+        .accessors
+        .get(idx)
+        .ok_or_else(|| bad("does not exist"))?;
     let ncomp = match acc.kind.as_str() {
         "SCALAR" => 1,
         "VEC2" => 2,
@@ -412,17 +458,36 @@ fn read_accessor(doc: &Doc, buffers: &[Vec<u8>], idx: usize) -> Result<(Vec<f64>
         _ => return Err(bad("unsupported component type")),
     };
     let esize = ncomp * csize;
-    let total = acc.count.checked_mul(ncomp).filter(|&t| t <= 1 << 28).ok_or_else(|| bad("too many elements"))?;
+    let total = acc
+        .count
+        .checked_mul(ncomp)
+        .filter(|&t| t <= 1 << 28)
+        .ok_or_else(|| bad("too many elements"))?;
     let Some(vi) = acc.buffer_view else {
         return Ok((vec![0.0; total], ncomp));
     };
-    let view = doc.buffer_views.get(vi).ok_or_else(|| bad("buffer view does not exist"))?;
-    let data = buffers.get(view.buffer).ok_or_else(|| bad("buffer does not exist"))?;
+    let view = doc
+        .buffer_views
+        .get(vi)
+        .ok_or_else(|| bad("buffer view does not exist"))?;
+    let data = buffers
+        .get(view.buffer)
+        .ok_or_else(|| bad("buffer does not exist"))?;
     let stride = view.byte_stride.filter(|&s| s > 0).unwrap_or(esize);
-    let view_end = view.byte_offset.checked_add(view.byte_length).ok_or_else(|| bad("view overflows"))?.min(data.len());
-    let start = view.byte_offset.checked_add(acc.byte_offset).ok_or_else(|| bad("offset overflows"))?;
+    let view_end = view
+        .byte_offset
+        .checked_add(view.byte_length)
+        .ok_or_else(|| bad("view overflows"))?
+        .min(data.len());
+    let start = view
+        .byte_offset
+        .checked_add(acc.byte_offset)
+        .ok_or_else(|| bad("offset overflows"))?;
     if acc.count > 0 {
-        let last = (acc.count - 1).checked_mul(stride).and_then(|o| o.checked_add(start)).and_then(|o| o.checked_add(esize));
+        let last = (acc.count - 1)
+            .checked_mul(stride)
+            .and_then(|o| o.checked_add(start))
+            .and_then(|o| o.checked_add(esize));
         if last.is_none_or(|l| l > view_end) {
             return Err(bad("reads past its buffer"));
         }
@@ -432,7 +497,11 @@ fn read_accessor(doc: &Doc, buffers: &[Vec<u8>], idx: usize) -> Result<(Vec<f64>
         let base = start + i * stride;
         for c in 0..ncomp {
             let o = base + c * csize;
-            out.push(component(&data[o..o + csize], acc.component_type, acc.normalized));
+            out.push(component(
+                &data[o..o + csize],
+                acc.component_type,
+                acc.normalized,
+            ));
         }
     }
     Ok((out, ncomp))
@@ -486,12 +555,37 @@ fn read_prim(doc: &Doc, buffers: &[Vec<u8>], p: &PrimDef) -> Result<Option<Prim>
     if nc != 3 {
         return Err(ParseError::new("glTF POSITION is not a VEC3"));
     }
-    let positions: Vec<V3> = pos.as_chunks::<3>().0.iter().map(|c| c.map(|v| v as f32)).collect();
+    let positions: Vec<V3> = pos
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|c| c.map(|v| v as f32))
+        .collect();
     let n = positions.len();
 
     // Optional attributes that are broken or do not match are left out.
-    let normals = p.attributes.get("NORMAL").and_then(|&i| read_accessor(doc, buffers, i).ok()).filter(|(v, nc)| *nc == 3 && v.len() == n * 3).map(|(v, _)| v.as_chunks::<3>().0.iter().map(|c| c.map(|x| x as f32)).collect::<Vec<V3>>());
-    let colors = p.attributes.get("COLOR_0").and_then(|&i| read_accessor(doc, buffers, i).ok()).filter(|(v, nc)| (*nc == 3 || *nc == 4) && v.len() == n * *nc).map(|(v, nc)| v.chunks(nc).map(|c| [srgb(c[0] as f32), srgb(c[1] as f32), srgb(c[2] as f32)]).collect::<Vec<V3>>());
+    let normals = p
+        .attributes
+        .get("NORMAL")
+        .and_then(|&i| read_accessor(doc, buffers, i).ok())
+        .filter(|(v, nc)| *nc == 3 && v.len() == n * 3)
+        .map(|(v, _)| {
+            v.as_chunks::<3>()
+                .0
+                .iter()
+                .map(|c| c.map(|x| x as f32))
+                .collect::<Vec<V3>>()
+        });
+    let colors = p
+        .attributes
+        .get("COLOR_0")
+        .and_then(|&i| read_accessor(doc, buffers, i).ok())
+        .filter(|(v, nc)| (*nc == 3 || *nc == 4) && v.len() == n * *nc)
+        .map(|(v, nc)| {
+            v.chunks(nc)
+                .map(|c| [srgb(c[0] as f32), srgb(c[1] as f32), srgb(c[2] as f32)])
+                .collect::<Vec<V3>>()
+        });
 
     let seq: Vec<u32> = match p.indices {
         Some(i) => {
@@ -505,24 +599,63 @@ fn read_prim(doc: &Doc, buffers: &[Vec<u8>], p: &PrimDef) -> Result<Option<Prim>
     };
     let indices = match mode {
         4 => seq[..seq.len() / 3 * 3].to_vec(),
-        5 => (0..seq.len().saturating_sub(2)).flat_map(|i| if i % 2 == 0 { [seq[i], seq[i + 1], seq[i + 2]] } else { [seq[i + 1], seq[i], seq[i + 2]] }).collect(),
-        _ => (1..seq.len().saturating_sub(1)).flat_map(|i| [seq[0], seq[i], seq[i + 1]]).collect(),
+        5 => (0..seq.len().saturating_sub(2))
+            .flat_map(|i| {
+                if i % 2 == 0 {
+                    [seq[i], seq[i + 1], seq[i + 2]]
+                } else {
+                    [seq[i + 1], seq[i], seq[i + 2]]
+                }
+            })
+            .collect(),
+        _ => (1..seq.len().saturating_sub(1))
+            .flat_map(|i| [seq[0], seq[i], seq[i + 1]])
+            .collect(),
     };
 
     let material = p.material.and_then(|m| doc.materials.get(m)).map(|m| {
         let f = m.pbr.base_color_factor.unwrap_or([1.0; 4]);
-        Material { name: m.name.clone(), color: [srgb(f[0]), srgb(f[1]), srgb(f[2])], opacity: f[3] }
+        Material {
+            name: m.name.clone(),
+            color: [srgb(f[0]), srgb(f[1]), srgb(f[2])],
+            opacity: f[3],
+        }
     });
     // The coordinates of the first texture the material has, in the order
     // base colour, normal, emissive, through its transform.
-    let info = p.material.and_then(|m| doc.materials.get(m)).and_then(|m| m.pbr.base_color_texture.clone().or_else(|| m.normal()).or_else(|| m.emissive_texture()));
+    let info = p.material.and_then(|m| doc.materials.get(m)).and_then(|m| {
+        m.pbr
+            .base_color_texture
+            .clone()
+            .or_else(|| m.normal())
+            .or_else(|| m.emissive_texture())
+    });
     let info = info.as_ref();
     let uvs = info.and_then(|t| {
-        let set = t.extensions.transform.as_ref().and_then(|x| x.tex_coord).unwrap_or(t.tex_coord);
-        let (v, nc) = read_accessor(doc, buffers, *p.attributes.get(&format!("TEXCOORD_{set}"))?).ok()?;
-        (nc == 2 && v.len() == n * 2).then(|| v.as_chunks::<2>().0.iter().map(|c| transform_uv(t.extensions.transform.as_ref(), [c[0] as f32, c[1] as f32])).collect())
+        let set = t
+            .extensions
+            .transform
+            .as_ref()
+            .and_then(|x| x.tex_coord)
+            .unwrap_or(t.tex_coord);
+        let (v, nc) =
+            read_accessor(doc, buffers, *p.attributes.get(&format!("TEXCOORD_{set}"))?).ok()?;
+        (nc == 2 && v.len() == n * 2).then(|| {
+            v.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| transform_uv(t.extensions.transform.as_ref(), [c[0] as f32, c[1] as f32]))
+                .collect()
+        })
     });
-    Ok(Some(Prim { positions, normals, colors, indices, material, uvs }))
+    Ok(Some(Prim {
+        positions,
+        normals,
+        colors,
+        indices,
+        material,
+        uvs,
+    }))
 }
 
 /// `uv` through a `KHR_texture_transform`: scaled, rotated, then offset,
@@ -535,13 +668,22 @@ fn transform_uv(t: Option<&TexTransform>, uv: [f32; 2]) -> [f32; 2] {
 }
 
 /// The picture a texture reference names, decoded through `loader`.
-fn texture_for(doc: &Doc, buffers: &[Vec<u8>], loader: &mut Loader, info: &TexInfo) -> Option<Texture> {
+fn texture_for(
+    doc: &Doc,
+    buffers: &[Vec<u8>],
+    loader: &mut Loader,
+    info: &TexInfo,
+) -> Option<Texture> {
     let tex = doc.textures.get(info.index)?;
     let img = doc.images.get(tex.source?)?;
     let image = if let Some(view) = img.buffer_view.and_then(|v| doc.buffer_views.get(v)) {
         let data = buffers.get(view.buffer)?;
         let end = view.byte_offset.checked_add(view.byte_length)?;
-        let name = if img.name.is_empty() { format!("image {}", tex.source?) } else { img.name.clone() };
+        let name = if img.name.is_empty() {
+            format!("image {}", tex.source?)
+        } else {
+            img.name.clone()
+        };
         loader.embedded(&name, data.get(view.byte_offset..end)?)?
     } else {
         let uri = img.uri.as_deref()?;
@@ -564,16 +706,32 @@ struct Look {
 /// Material `m`'s textures, decoded through `loader`: the base colour
 /// texture first, then the maps, which may take only half of what is left.
 fn material_look(doc: &Doc, buffers: &[Vec<u8>], loader: &mut Loader, m: usize) -> Look {
-    let Some(mat) = doc.materials.get(m) else { return Look { texture: None, surface: Surface::default() } };
-    let texture = mat.pbr.base_color_texture.as_ref().and_then(|info| texture_for(doc, buffers, loader, info)).map(|t| {
-        let f = mat.pbr.base_color_factor.unwrap_or([1.0; 4]);
-        Texture { tint: [srgb(f[0]), srgb(f[1]), srgb(f[2])], alpha_cutoff: (mat.alpha_mode == "MASK").then(|| mat.alpha_cutoff.unwrap_or(0.5)), ..t }
-    });
+    let Some(mat) = doc.materials.get(m) else {
+        return Look {
+            texture: None,
+            surface: Surface::default(),
+        };
+    };
+    let texture = mat
+        .pbr
+        .base_color_texture
+        .as_ref()
+        .and_then(|info| texture_for(doc, buffers, loader, info))
+        .map(|t| {
+            let f = mat.pbr.base_color_factor.unwrap_or([1.0; 4]);
+            Texture {
+                tint: [srgb(f[0]), srgb(f[1]), srgb(f[2])],
+                alpha_cutoff: (mat.alpha_mode == "MASK").then(|| mat.alpha_cutoff.unwrap_or(0.5)),
+                ..t
+            }
+        });
     let mut surface = mat.flat_surface();
     if !mat.spec_gloss() {
         loader.for_map(|l| {
             surface.normal_map = mat.normal().and_then(|i| texture_for(doc, buffers, l, &i));
-            surface.emissive_map = mat.emissive_texture().and_then(|i| texture_for(doc, buffers, l, &i));
+            surface.emissive_map = mat
+                .emissive_texture()
+                .and_then(|i| texture_for(doc, buffers, l, &i));
         });
     }
     Look { texture, surface }
@@ -593,7 +751,9 @@ struct Walker<'a> {
 
 impl Walker<'_> {
     fn visit(&mut self, node: usize, parent: &M4, depth: usize) {
-        let Some(n) = self.doc.nodes.get(node) else { return };
+        let Some(n) = self.doc.nodes.get(node) else {
+            return;
+        };
         if depth >= MAX_DEPTH {
             return;
         }
@@ -607,13 +767,18 @@ impl Walker<'_> {
     }
 
     fn emit(&mut self, mesh: usize, world: &M4) {
-        let Some(def) = self.doc.meshes.get(mesh) else { return };
+        let Some(def) = self.doc.meshes.get(mesh) else {
+            return;
+        };
         for (pi, pdef) in def.primitives.iter().enumerate() {
             if self.instances >= MAX_INSTANCES || self.vertices >= MAX_VERTICES {
                 return;
             }
             let (doc, buffers) = (self.doc, self.buffers);
-            let prim = self.cache.entry((mesh, pi)).or_insert_with(|| read_prim(doc, buffers, pdef).ok().flatten());
+            let prim = self
+                .cache
+                .entry((mesh, pi))
+                .or_insert_with(|| read_prim(doc, buffers, pdef).ok().flatten());
             let Some(prim) = prim else { continue };
             self.instances += 1;
             self.vertices += prim.positions.len();
@@ -621,7 +786,10 @@ impl Walker<'_> {
             if let Some(m) = pdef.material {
                 if mesh.uvs.is_some() {
                     let loader = &mut self.loader;
-                    let look = self.textures.entry(m).or_insert_with(|| material_look(doc, buffers, loader, m));
+                    let look = self
+                        .textures
+                        .entry(m)
+                        .or_insert_with(|| material_look(doc, buffers, loader, m));
                     mesh.texture = look.texture.clone();
                     mesh.surface = look.surface.clone();
                 } else if let Some(mat) = doc.materials.get(m) {
@@ -637,7 +805,11 @@ impl Walker<'_> {
 /// its inverse transpose (renormalised), winding flipped for a mirroring
 /// matrix.
 fn instance(name: &str, prim: &Prim, world: &M4) -> Mesh {
-    let positions = prim.positions.iter().map(|&p| math::transform_point(world, p)).collect();
+    let positions = prim
+        .positions
+        .iter()
+        .map(|&p| math::transform_point(world, p))
+        .collect();
     let (cof, det) = cofactor(world);
     let normals = prim.normals.as_ref().map(|ns| {
         ns.iter()
@@ -653,7 +825,16 @@ fn instance(name: &str, prim: &Prim, world: &M4) -> Mesh {
             t.swap(1, 2);
         }
     }
-    Mesh { name: name.to_string(), positions, normals, colors: prim.colors.clone(), indices, material: prim.material.clone(), uvs: prim.uvs.clone(), ..Mesh::default() }
+    Mesh {
+        name: name.to_string(),
+        positions,
+        normals,
+        colors: prim.colors.clone(),
+        indices,
+        material: prim.material.clone(),
+        uvs: prim.uvs.clone(),
+        ..Mesh::default()
+    }
 }
 
 /// The cofactor matrix of the upper 3x3 of `m` (`[row][col]`, which is the
@@ -701,9 +882,21 @@ fn local_matrix(n: &NodeDef) -> M4 {
     } else {
         (x, y, z, w) = (0.0, 0.0, 0.0, 1.0);
     }
-    let c0 = [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)];
-    let c1 = [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)];
-    let c2 = [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)];
+    let c0 = [
+        1.0 - 2.0 * (y * y + z * z),
+        2.0 * (x * y + z * w),
+        2.0 * (x * z - y * w),
+    ];
+    let c1 = [
+        2.0 * (x * y - z * w),
+        1.0 - 2.0 * (x * x + z * z),
+        2.0 * (y * z + x * w),
+    ];
+    let c2 = [
+        2.0 * (x * z + y * w),
+        2.0 * (y * z - x * w),
+        1.0 - 2.0 * (x * x + y * y),
+    ];
     [
         [c0[0] * s[0], c0[1] * s[0], c0[2] * s[0], 0.0],
         [c1[0] * s[1], c1[1] * s[1], c1[2] * s[1], 0.0],
@@ -789,7 +982,8 @@ mod tests {
 
     #[test]
     fn node_translation_is_baked() {
-        let extra = r#","nodes":[{"mesh":0,"translation":[1,2,3]}],"scene":0,"scenes":[{"nodes":[0]}]"#;
+        let extra =
+            r#","nodes":[{"mesh":0,"translation":[1,2,3]}],"scene":0,"scenes":[{"nodes":[0]}]"#;
         let glb = make_glb(&tri_json("", "", extra), &tri_bin());
         let m = parse_glb(&glb, &no_side).unwrap();
         assert!(close(m.meshes[0].positions[0], [1.0, 2.0, 3.0]));
@@ -848,7 +1042,10 @@ mod tests {
     #[test]
     fn base_color_factor_becomes_srgb() {
         let glb = make_glb(&tri_json("", r#","material":0"#, ""), &tri_bin());
-        let mat = parse_glb(&glb, &no_side).unwrap().meshes[0].material.clone().unwrap();
+        let mat = parse_glb(&glb, &no_side).unwrap().meshes[0]
+            .material
+            .clone()
+            .unwrap();
         assert_eq!(mat.name, "m");
         // Linear 0.5 is about 0.7354 in sRGB.
         assert!(close(mat.color, [0.7354; 3]));
@@ -895,7 +1092,10 @@ mod tests {
 
     #[test]
     fn accessor_past_the_buffer_is_an_error() {
-        let json = tri_json("", "", "").replace(r#""count":3,"type":"VEC3""#, r#""count":1000,"type":"VEC3""#);
+        let json = tri_json("", "", "").replace(
+            r#""count":3,"type":"VEC3""#,
+            r#""count":1000,"type":"VEC3""#,
+        );
         assert!(parse_glb(&make_glb(&json, &tri_bin()), &no_side).is_err());
         // Short BIN chunk.
         assert!(parse_glb(&make_glb(&tri_json("", "", ""), &tri_bin()[..20]), &no_side).is_err());
@@ -903,7 +1103,8 @@ mod tests {
 
     #[test]
     fn mesh_used_by_two_nodes_appears_twice() {
-        let extra = r#","nodes":[{"mesh":0},{"mesh":0,"translation":[5,0,0]}],"scenes":[{"nodes":[0,1]}]"#;
+        let extra =
+            r#","nodes":[{"mesh":0},{"mesh":0,"translation":[5,0,0]}],"scenes":[{"nodes":[0,1]}]"#;
         let m = parse_glb(&make_glb(&tri_json("", "", extra), &tri_bin()), &no_side).unwrap();
         assert_eq!(m.meshes.len(), 2);
         assert!(close(m.meshes[1].positions[0], [5.0, 0.0, 0.0]));
@@ -911,7 +1112,8 @@ mod tests {
 
     #[test]
     fn cycles_do_not_hang() {
-        let extra = r#","nodes":[{"mesh":0,"children":[1]},{"children":[0]}],"scenes":[{"nodes":[0]}]"#;
+        let extra =
+            r#","nodes":[{"mesh":0,"children":[1]},{"children":[0]}],"scenes":[{"nodes":[0]}]"#;
         let m = parse_glb(&make_glb(&tri_json("", "", extra), &tri_bin()), &no_side).unwrap();
         assert!(!m.meshes.is_empty());
     }
@@ -944,10 +1146,18 @@ mod tests {
     #[test]
     fn embedded_texture_is_read() {
         let png = crate::model3d::texture::tests::png_2x2();
-        let glb = textured(r#""bufferView":3,"mimeType":"image/png""#, &png, r#","alphaMode":"MASK","alphaCutoff":0.25"#, "");
+        let glb = textured(
+            r#""bufferView":3,"mimeType":"image/png""#,
+            &png,
+            r#","alphaMode":"MASK","alphaCutoff":0.25"#,
+            "",
+        );
         let m = parse_glb(&glb, &no_side).unwrap();
         let mesh = &m.meshes[0];
-        assert_eq!(mesh.uvs.as_deref(), Some(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][..]));
+        assert_eq!(
+            mesh.uvs.as_deref(),
+            Some(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][..])
+        );
         let t = mesh.texture.as_ref().expect("texture decoded");
         assert_eq!((t.image.width, t.image.height), (2, 2));
         assert_eq!(&t.image.rgba[..4], &[255, 0, 0, 255]);
@@ -955,7 +1165,10 @@ mod tests {
         // The factor tints, in display values (linear 0.214 is about 0.5).
         assert!(close(t.tint, [1.0, 0.5, 1.0]), "{:?}", t.tint);
         // The material colour is kept for when the texture can't be drawn.
-        assert!(close(mesh.material.as_ref().unwrap().color, [1.0, 0.5, 1.0]));
+        assert!(close(
+            mesh.material.as_ref().unwrap().color,
+            [1.0, 0.5, 1.0]
+        ));
         assert!(mesh.textured().is_some());
     }
 
@@ -963,10 +1176,17 @@ mod tests {
     fn data_uri_and_sidecar_textures() {
         use base64::Engine;
         let png = crate::model3d::texture::tests::png_2x2();
-        let uri = format!(r#""uri":"data:image/png;base64,{}""#, base64::engine::general_purpose::STANDARD.encode(&png));
+        let uri = format!(
+            r#""uri":"data:image/png;base64,{}""#,
+            base64::engine::general_purpose::STANDARD.encode(&png)
+        );
         let m = parse_glb(&textured(&uri, &[], "", ""), &no_side).unwrap();
         assert_eq!(m.meshes[0].texture.as_ref().unwrap().image.width, 2);
-        assert_eq!(m.meshes[0].texture.as_ref().unwrap().alpha_cutoff, None, "opaque unless MASK");
+        assert_eq!(
+            m.meshes[0].texture.as_ref().unwrap().alpha_cutoff,
+            None,
+            "opaque unless MASK"
+        );
         // A file next to the model, its name percent-encoded.
         let side = |n: &str| (n == "tex/my tex.png").then(|| png.clone());
         let m = parse_glb(&textured(r#""uri":"tex/my%20tex.png""#, &[], "", ""), &side).unwrap();
@@ -974,7 +1194,10 @@ mod tests {
         // Missing: no texture, the material colour stays.
         let m = parse_glb(&textured(r#""uri":"gone.png""#, &[], "", ""), &no_side).unwrap();
         assert!(m.meshes[0].texture.is_none());
-        assert!(close(m.meshes[0].material.as_ref().unwrap().color, [1.0, 0.5, 1.0]));
+        assert!(close(
+            m.meshes[0].material.as_ref().unwrap().color,
+            [1.0, 0.5, 1.0]
+        ));
         // Outside the model's folder: only the bare name is asked for.
         let asked = std::cell::RefCell::new(Vec::new());
         let side = |n: &str| {
@@ -991,10 +1214,21 @@ mod tests {
         let png = crate::model3d::texture::tests::png_2x2();
         let ext = r#","extensions":{"KHR_texture_transform":{"offset":[0.5,0],"scale":[2,3]}}"#;
         let m = parse_glb(&textured(r#""bufferView":3"#, &png, "", ext), &no_side).unwrap();
-        assert_eq!(m.meshes[0].uvs.as_deref(), Some(&[[0.5, 0.0], [2.5, 0.0], [0.5, 3.0]][..]));
+        assert_eq!(
+            m.meshes[0].uvs.as_deref(),
+            Some(&[[0.5, 0.0], [2.5, 0.0], [0.5, 3.0]][..])
+        );
         let rot = r#","extensions":{"KHR_texture_transform":{"rotation":1.5707964}}"#;
-        let uv = parse_glb(&textured(r#""bufferView":3"#, &png, "", rot), &no_side).unwrap().meshes[0].uvs.clone().unwrap();
-        assert!((uv[1][0]).abs() < 1e-6 && (uv[1][1] + 1.0).abs() < 1e-6, "{uv:?}");
+        let uv = parse_glb(&textured(r#""bufferView":3"#, &png, "", rot), &no_side)
+            .unwrap()
+            .meshes[0]
+            .uvs
+            .clone()
+            .unwrap();
+        assert!(
+            (uv[1][0]).abs() < 1e-6 && (uv[1][1] + 1.0).abs() < 1e-6,
+            "{uv:?}"
+        );
     }
 
     /// A triangle with UVs and `material` (the whole material object) over
@@ -1030,7 +1264,9 @@ mod tests {
 
     #[test]
     fn normal_and_emissive_maps_are_read() {
-        let mesh = read_material(r#"{"normalTexture":{"index":0,"scale":3},"emissiveTexture":{"index":0},"emissiveFactor":[1,0.2140,0]}"#);
+        let mesh = read_material(
+            r#"{"normalTexture":{"index":0,"scale":3},"emissiveTexture":{"index":0},"emissiveFactor":[1,0.2140,0]}"#,
+        );
         let s = &mesh.surface;
         let n = s.normal_map.as_ref().expect("normal map");
         assert_eq!((n.image.width, n.image.height), (2, 2));
@@ -1038,7 +1274,10 @@ mod tests {
         assert!(close(s.emissive, [1.0, 0.5, 0.0]), "{:?}", s.emissive);
         assert!(!s.blend);
         assert!(mesh.texture.is_none());
-        assert_eq!(mesh.uvs.as_deref(), Some(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][..]));
+        assert_eq!(
+            mesh.uvs.as_deref(),
+            Some(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][..])
+        );
     }
 
     #[test]
@@ -1053,8 +1292,15 @@ mod tests {
         let png = crate::model3d::texture::tests::png_2x2();
         let base = r#""pbrMetallicRoughness":{"baseColorFactor":[1,1,1,0.5],"baseColorTexture":{"index":0}}"#;
         let get = |mode: &str| {
-            let mat = if mode.is_empty() { format!("{{{base}}}") } else { format!(r#"{{{base},"alphaMode":"{mode}","alphaCutoff":0.3}}"#) };
-            parse_glb(&with_material(&mat, &png), &no_side).unwrap().meshes.remove(0)
+            let mat = if mode.is_empty() {
+                format!("{{{base}}}")
+            } else {
+                format!(r#"{{{base},"alphaMode":"{mode}","alphaCutoff":0.3}}"#)
+            };
+            parse_glb(&with_material(&mat, &png), &no_side)
+                .unwrap()
+                .meshes
+                .remove(0)
         };
         assert!(get("BLEND").surface.blend);
         assert_eq!(get("BLEND").texture.unwrap().alpha_cutoff, None);
@@ -1064,7 +1310,10 @@ mod tests {
         for m in ["OPAQUE", ""] {
             let mesh = get(m);
             assert!(!mesh.surface.blend);
-            assert!((mesh.material.unwrap().opacity - 0.5).abs() < 1e-6, "kept, though ignored");
+            assert!(
+                (mesh.material.unwrap().opacity - 0.5).abs() < 1e-6,
+                "kept, though ignored"
+            );
         }
         // MASK with no base colour texture has no cutoff to keep.
         assert!(read_material(r#"{"alphaMode":"MASK"}"#).surface.blend);
@@ -1072,19 +1321,28 @@ mod tests {
 
     #[test]
     fn specular_glossiness_drops_the_surface() {
-        let mesh = read_material(r#"{"normalTexture":{"index":0},"emissiveTexture":{"index":0},"emissiveFactor":[1,1,1],"alphaMode":"BLEND","extensions":{"KHR_materials_pbrSpecularGlossiness":{}}}"#);
+        let mesh = read_material(
+            r#"{"normalTexture":{"index":0},"emissiveTexture":{"index":0},"emissiveFactor":[1,1,1],"alphaMode":"BLEND","extensions":{"KHR_materials_pbrSpecularGlossiness":{}}}"#,
+        );
         assert_eq!(mesh.surface, Surface::default());
     }
 
     #[test]
     fn coordinates_follow_base_then_normal_then_emissive() {
         let ext = r#","extensions":{"KHR_texture_transform":{"offset":[0.5,0],"scale":[2,3]}}"#;
-        let mesh = read_material(&format!(r#"{{"normalTexture":{{"index":0{ext}}},"emissiveTexture":{{"index":0}}}}"#));
-        assert_eq!(mesh.uvs.as_deref(), Some(&[[0.5, 0.0], [2.5, 0.0], [0.5, 3.0]][..]));
+        let mesh = read_material(&format!(
+            r#"{{"normalTexture":{{"index":0{ext}}},"emissiveTexture":{{"index":0}}}}"#
+        ));
+        assert_eq!(
+            mesh.uvs.as_deref(),
+            Some(&[[0.5, 0.0], [2.5, 0.0], [0.5, 3.0]][..])
+        );
         // Emissive alone, and a base colour texture ahead of both.
         let mesh = read_material(&format!(r#"{{"emissiveTexture":{{"index":0{ext}}}}}"#));
         assert_eq!(mesh.uvs.as_ref().unwrap()[1], [2.5, 0.0]);
-        let mesh = read_material(&format!(r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}},"normalTexture":{{"index":0{ext}}}}}"#));
+        let mesh = read_material(&format!(
+            r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}},"normalTexture":{{"index":0{ext}}}}}"#
+        ));
         assert_eq!(mesh.uvs.as_ref().unwrap()[1], [1.0, 0.0]);
         // A set the mesh doesn't have: no coordinates, so no maps.
         let mesh = read_material(r#"{"normalTexture":{"index":0,"texCoord":1}}"#);
@@ -1095,21 +1353,41 @@ mod tests {
     #[test]
     fn bad_maps_and_factors_keep_the_mesh() {
         // Index out of range, texture without a usable image.
-        let mesh = read_material(r#"{"normalTexture":{"index":9},"emissiveTexture":{"index":0},"emissiveFactor":[0.5,0.5,0.5]}"#);
+        let mesh = read_material(
+            r#"{"normalTexture":{"index":9},"emissiveTexture":{"index":0},"emissiveFactor":[0.5,0.5,0.5]}"#,
+        );
         assert!(mesh.surface.normal_map.is_none());
         assert!(mesh.surface.emissive_map.is_some());
         assert!(mesh.surface.emissive[0] > 0.7);
         // Undecodable bytes.
-        let m = parse_glb(&with_material(r#"{"normalTexture":{"index":0},"emissiveTexture":{"index":0}}"#, b"not a picture"), &no_side).unwrap();
+        let m = parse_glb(
+            &with_material(
+                r#"{"normalTexture":{"index":0},"emissiveTexture":{"index":0}}"#,
+                b"not a picture",
+            ),
+            &no_side,
+        )
+        .unwrap();
         assert_eq!(m.meshes.len(), 1);
-        assert!(m.meshes[0].surface.normal_map.is_none() && m.meshes[0].surface.emissive_map.is_none());
+        assert!(
+            m.meshes[0].surface.normal_map.is_none() && m.meshes[0].surface.emissive_map.is_none()
+        );
         // Wrongly shaped values lose only themselves.
-        for f in ["[1,2]", "[1,2,3,4]", "[1,null,0]", r#"["a",0,0]"#, "5", "null"] {
+        for f in [
+            "[1,2]",
+            "[1,2,3,4]",
+            "[1,null,0]",
+            r#"["a",0,0]"#,
+            "5",
+            "null",
+        ] {
             let mesh = read_material(&format!(r#"{{"emissiveFactor":{f},"alphaMode":"BLEND"}}"#));
             assert_eq!(mesh.surface.emissive, [0.0; 3], "{f}");
             assert!(mesh.surface.blend);
         }
-        let mesh = read_material(r#"{"normalTexture":"x","emissiveTexture":[],"emissiveFactor":[2,-1,0]}"#);
+        let mesh = read_material(
+            r#"{"normalTexture":"x","emissiveTexture":[],"emissiveFactor":[2,-1,0]}"#,
+        );
         assert!(mesh.surface.normal_map.is_none() && mesh.surface.emissive_map.is_none());
         assert!(close(mesh.surface.emissive, [1.0, 0.0, 0.0]), "clamped");
     }

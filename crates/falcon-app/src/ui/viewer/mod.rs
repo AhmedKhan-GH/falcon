@@ -22,9 +22,9 @@ use eframe::egui::{self, Align2, Pos2, Rect, Ui, Vec2, vec2};
 use falcon_library::Library;
 use falcon_library::model::Item;
 
-use crate::locale::tr;
 use crate::app::{App, ViewState};
 use crate::loader::Tier;
+use crate::locale::tr;
 use crate::theme::{self as t, font};
 use crate::ui::widgets::{ext_placeholder, galley, viewer_ui};
 
@@ -34,13 +34,19 @@ impl App {
     /// between the sidebar and the inspector.
     pub(crate) fn viewer(&mut self, parent: &mut Ui, lib: &Library, screen: Rect) {
         let ctx = &parent.ctx().clone();
-        let Some(id) = self.ws.viewer.clone() else { return };
+        let Some(id) = self.ws.viewer.clone() else {
+            return;
+        };
         let Some(item) = lib.item(&id) else {
             self.ws.viewer = None;
             return;
         };
         if self.ws.view.id != id {
-            self.ws.view = ViewState { id: id.clone(), file: item.original_path(lib.root()), ..Default::default() };
+            self.ws.view = ViewState {
+                id: id.clone(),
+                file: item.original_path(lib.root()),
+                ..Default::default()
+            };
         }
         // A middle click anywhere in the viewer enters or leaves
         // presentation mode, as Eagle's `onDetailClick`, in every viewer.
@@ -52,13 +58,24 @@ impl App {
             return;
         }
         // An animation playing in colour starts again in grayscale, and back.
-        if self.ws.view.anim.as_ref().is_some_and(|a| a.gray != self.modes.grayscale) {
+        if self
+            .ws
+            .view
+            .anim
+            .as_ref()
+            .is_some_and(|a| a.gray != self.modes.grayscale)
+        {
             self.ws.view.anim = None;
         }
         if self.ws.view.anim.is_none()
             && let Some(kind) = crate::anim::kind(&item.ext)
         {
-            let mut player = crate::anim::Player::open(ctx, item.original_path(lib.root()), kind, crate::anim::Opts::viewer());
+            let mut player = crate::anim::Player::open(
+                ctx,
+                item.original_path(lib.root()),
+                kind,
+                crate::anim::Opts::viewer(),
+            );
             player.gray = self.modes.grayscale;
             self.ws.view.anim = Some(player);
         }
@@ -94,11 +111,27 @@ impl App {
 
     /// Eagle's "cannot preview" page: the file's type, a line saying so
     /// and a button listing the apps that can open it.
-    pub(crate) fn cannot_preview(&mut self, ui: &mut Ui, item: &Item, root: &std::path::Path, area: Rect) {
+    pub(crate) fn cannot_preview(
+        &mut self,
+        ui: &mut Ui,
+        item: &Item,
+        root: &std::path::Path,
+        area: Rect,
+    ) {
         let c = area.center();
-        ext_placeholder(ui, Rect::from_center_size(c - vec2(0.0, 70.0), Vec2::splat(150.0)), &item.ext);
+        ext_placeholder(
+            ui,
+            Rect::from_center_size(c - vec2(0.0, 70.0), Vec2::splat(150.0)),
+            &item.ext,
+        );
         let name = format!("{}.{}", item.name, item.ext);
-        let line = if crate::icloud::is_missing(&item.original_path(root)) { tr("This file wasn't found. If a sync service manages the library, wait until syncing is complete.") } else { tr("Falcon can't show a preview of this file. Try opening it in another app.") };
+        let line = if crate::icloud::is_missing(&item.original_path(root)) {
+            tr(
+                "This file wasn't found. If a sync service manages the library, wait until syncing is complete.",
+            )
+        } else {
+            tr("Falcon can't show a preview of this file. Try opening it in another app.")
+        };
         self.notice_lines(ui, area, &name, line);
     }
 
@@ -118,15 +151,41 @@ impl App {
 /// the Open With Another App button under them.
 pub(crate) fn notice_text(ui: &mut Ui, area: Rect, title: &str, line: &str) -> egui::Response {
     let c = area.center();
-    let g = galley(ui, title, font(15.0), t::p().text, (area.width() - 40.0).max(1.0));
-    ui.painter().galley(Pos2::new(c.x - g.size().x / 2.0, c.y + 14.0), g, t::p().text);
-    ui.painter().text(c + vec2(0.0, 48.0), Align2::CENTER_CENTER, line, font(12.5), t::p().text_muted);
-    ui.put(Rect::from_center_size(c + vec2(0.0, 84.0), vec2(210.0, 28.0)), egui::Button::new(tr("Open With Another App…")))
+    let g = galley(
+        ui,
+        title,
+        font(15.0),
+        t::p().text,
+        (area.width() - 40.0).max(1.0),
+    );
+    ui.painter().galley(
+        Pos2::new(c.x - g.size().x / 2.0, c.y + 14.0),
+        g,
+        t::p().text,
+    );
+    ui.painter().text(
+        c + vec2(0.0, 48.0),
+        Align2::CENTER_CENTER,
+        line,
+        font(12.5),
+        t::p().text_muted,
+    );
+    ui.put(
+        Rect::from_center_size(c + vec2(0.0, 84.0), vec2(210.0, 28.0)),
+        egui::Button::new(tr("Open With Another App…")),
+    )
 }
 
 /// Whether the middle button was clicked over `screen` this frame (not
 /// over a menu or popup above it).
 fn middle_clicked_in(ctx: &egui::Context, screen: Rect) -> bool {
-    let over_popup = ctx.pointer_interact_pos().and_then(|p| ctx.layer_id_at(p)).is_some_and(|l| l.order != egui::Order::Background && l.order != egui::Order::Middle);
-    !over_popup && ctx.input(|i| i.pointer.button_clicked(egui::PointerButton::Middle) && i.pointer.interact_pos().is_some_and(|p| screen.contains(p)))
+    let over_popup = ctx
+        .pointer_interact_pos()
+        .and_then(|p| ctx.layer_id_at(p))
+        .is_some_and(|l| l.order != egui::Order::Background && l.order != egui::Order::Middle);
+    !over_popup
+        && ctx.input(|i| {
+            i.pointer.button_clicked(egui::PointerButton::Middle)
+                && i.pointer.interact_pos().is_some_and(|p| screen.contains(p))
+        })
 }

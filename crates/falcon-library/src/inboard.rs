@@ -58,16 +58,36 @@ pub fn read(dir: &Path) -> Result<InboardBackup> {
     let index = dir.join(INDEX);
     let bytes = fs::read(&index).map_err(|e| Error::io(&index, e))?;
     let v: Value = serde_json::from_slice(&bytes).map_err(|e| Error::json(&index, e))?;
-    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-    let list = |v: &Value, k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut out = InboardBackup { folders: list(&v, "folders").iter().map(|f| text(f, "title")).collect(), ..Default::default() };
+    let text = |v: &Value, k: &str| {
+        v.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let list = |v: &Value, k: &str| {
+        v.get(k)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut out = InboardBackup {
+        folders: list(&v, "folders")
+            .iter()
+            .map(|f| text(f, "title"))
+            .collect(),
+        ..Default::default()
+    };
     for item in list(&v, "items") {
         if item.get("type").and_then(Value::as_str) != Some("image") {
             continue;
         }
         let path = text(&item, "path");
         let base = path.rsplit('/').next().unwrap_or_default();
-        let sub = if path.contains("/screenshots/") { "screenshots" } else { "images" };
+        let sub = if path.contains("/screenshots/") {
+            "screenshots"
+        } else {
+            "images"
+        };
         let file = dir.join(sub).join(base);
         if base.is_empty() || !file.is_file() {
             out.missing += 1;
@@ -76,7 +96,10 @@ pub fn read(dir: &Path) -> Result<InboardBackup> {
         out.items.push(InboardItem {
             file,
             name: text(&item, "title"),
-            tags: list(&item, "tags").iter().filter_map(|t| t.as_str().map(String::from)).collect(),
+            tags: list(&item, "tags")
+                .iter()
+                .filter_map(|t| t.as_str().map(String::from))
+                .collect(),
             url: text(&item, "url"),
             trashed: match item.get("isTrashed") {
                 Some(Value::Number(n)) => n.as_f64() != Some(0.0),
@@ -84,7 +107,10 @@ pub fn read(dir: &Path) -> Result<InboardBackup> {
                 _ => false,
             },
             added_at: item.get("date").and_then(parse_date),
-            folders: list(&item, "folders").iter().filter_map(|t| t.as_str().map(String::from)).collect(),
+            folders: list(&item, "folders")
+                .iter()
+                .filter_map(|t| t.as_str().map(String::from))
+                .collect(),
         });
     }
     Ok(out)
@@ -144,20 +170,36 @@ mod tests {
         assert_eq!(b.missing, 1);
         assert_eq!(b.items.len(), 2);
         let a = &b.items[0];
-        assert_eq!((a.name.as_str(), a.file.clone(), a.trashed), ("A", d.path().join("images/a.png"), false));
+        assert_eq!(
+            (a.name.as_str(), a.file.clone(), a.trashed),
+            ("A", d.path().join("images/a.png"), false)
+        );
         assert_eq!(a.added_at, Some(1_520_139_967_000));
         assert_eq!(a.tags, vec!["x", "y"]);
         let s = &b.items[1];
-        assert_eq!((s.file.clone(), s.trashed, s.added_at), (d.path().join("screenshots/s.png"), true, Some(1_520_139_967_000)));
+        assert_eq!(
+            (s.file.clone(), s.trashed, s.added_at),
+            (
+                d.path().join("screenshots/s.png"),
+                true,
+                Some(1_520_139_967_000)
+            )
+        );
 
         let map = folder_map(&b.folders, &["F1".into(), "F2".into(), "F3".into()]);
-        assert_eq!(map["Logos"], "F3", "a repeated title goes to the last folder");
+        assert_eq!(
+            map["Logos"], "F3",
+            "a repeated title goes to the last folder"
+        );
         assert_eq!(map["UI"], "F2");
     }
 
     #[test]
     fn dates() {
-        assert_eq!(parse_date(&serde_json::json!("2018-03-04 05:06:07 +0000")), Some(1_520_139_967_000));
+        assert_eq!(
+            parse_date(&serde_json::json!("2018-03-04 05:06:07 +0000")),
+            Some(1_520_139_967_000)
+        );
         assert_eq!(parse_date(&serde_json::json!("not a date")), None);
         assert_eq!(parse_date(&serde_json::json!(null)), None);
     }

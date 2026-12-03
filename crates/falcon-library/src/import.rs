@@ -13,7 +13,9 @@ use unicode_normalization::UnicodeNormalization;
 use crate::error::{Error, Result};
 use crate::library::Library;
 use crate::model::Item;
-use crate::{exif, fontmeta, fontpreview, ids, keywords, media, palette, tempo, thumbnail, waveform, weblink};
+use crate::{
+    exif, fontmeta, fontpreview, ids, keywords, media, palette, tempo, thumbnail, waveform, weblink,
+};
 
 /// Longest file name Eagle allows inside an `.info` folder, in bytes.
 const MAX_FILE_NAME: usize = 255;
@@ -157,7 +159,9 @@ impl Failure {
             Error::Import { reason, .. } if reason == NOT_A_FILE => FailKind::NotAFile,
             Error::Import { reason, .. } if reason == EMPTY_FILE => FailKind::Empty,
             Error::Import { reason, .. } if reason == UNRECOGNIZED => FailKind::Unrecognized,
-            Error::Import { reason, .. } if reason.starts_with("unknown folder") => FailKind::UnknownFolder,
+            Error::Import { reason, .. } if reason.starts_with("unknown folder") => {
+                FailKind::UnknownFolder
+            }
             Error::Io { source, .. } if source.kind() == K::StorageFull => FailKind::NoSpace,
             Error::Io { path: at, source } if at == path => match source.kind() {
                 K::NotFound => FailKind::Missing,
@@ -168,19 +172,26 @@ impl Failure {
                 K::NotFound if !path.exists() => FailKind::Missing,
                 K::PermissionDenied => FailKind::Unreadable,
                 // Windows: another program holds the file (sharing and lock violations).
-                _ if cfg!(windows) && matches!(source.raw_os_error(), Some(32 | 33)) => FailKind::Unreadable,
+                _ if cfg!(windows) && matches!(source.raw_os_error(), Some(32 | 33)) => {
+                    FailKind::Unreadable
+                }
                 _ => FailKind::CopyFailed,
             },
             Error::Io { .. } | Error::Json { .. } => FailKind::LibraryWrite,
             _ => FailKind::Other,
         };
-        Failure { path: path.to_path_buf(), kind, detail: err.to_string() }
+        Failure {
+            path: path.to_path_buf(),
+            kind,
+            detail: err.to_string(),
+        }
     }
 }
 
 /// Whether `path` is inside one of [`stage`]'s temporary folders.
 fn is_staging(path: &Path) -> bool {
-    path.components().any(|c| c.as_os_str().to_string_lossy().starts_with(STAGING_PREFIX))
+    path.components()
+        .any(|c| c.as_os_str().to_string_lossy().starts_with(STAGING_PREFIX))
 }
 
 const STAGING_PREFIX: &str = "falcon-import";
@@ -207,7 +218,11 @@ impl Staged {
     /// The staged copy of the file.
     pub fn original(&self) -> std::path::PathBuf {
         let item = &self.item;
-        self.dir.path().join(if item.ext.is_empty() { item.name.clone() } else { format!("{}.{}", item.name, item.ext) })
+        self.dir.path().join(if item.ext.is_empty() {
+            item.name.clone()
+        } else {
+            format!("{}.{}", item.name, item.ext)
+        })
     }
 }
 
@@ -215,13 +230,19 @@ impl Staged {
 /// thumbnail and palette, following Eagle's import steps.
 pub fn stage(path: impl AsRef<Path>, opts: &ImportOptions) -> Result<Staged> {
     let src = path.as_ref();
-    let refuse = |reason: &str| Error::Import { path: src.to_path_buf(), reason: reason.into() };
+    let refuse = |reason: &str| Error::Import {
+        path: src.to_path_buf(),
+        reason: reason.into(),
+    };
 
     let meta = fs::metadata(src).map_err(|e| Error::io(src, e))?;
     if !meta.is_file() {
         return Err(refuse(NOT_A_FILE));
     }
-    let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = src
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if !is_recognized(&ext) {
         return Err(refuse(UNRECOGNIZED));
     }
@@ -232,7 +253,10 @@ pub fn stage(path: impl AsRef<Path>, opts: &ImportOptions) -> Result<Staged> {
     let mtime_ms = to_ms(meta.modified().ok());
     // Not every filesystem records a birth time; fall back to the mtime.
     let btime_ms = meta.created().ok().map_or(mtime_ms, |t| to_ms(Some(t)));
-    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let name = match opts.name.as_deref().map(|n| sanitize_name(n, &ext)) {
         Some(n) if !n.is_empty() => n,
         _ => sanitize_name(&stem, &ext),
@@ -265,13 +289,24 @@ pub fn stage(path: impl AsRef<Path>, opts: &ImportOptions) -> Result<Staged> {
         add_keyword_tags(&mut item.tags, keywords::read(src, &item.ext));
     }
 
-    let dir = tempfile::Builder::new().prefix(STAGING_PREFIX).tempdir().map_err(|e| Error::io(src, e))?;
-    let file = if item.ext.is_empty() { item.name.clone() } else { format!("{}.{}", item.name, item.ext) };
+    let dir = tempfile::Builder::new()
+        .prefix(STAGING_PREFIX)
+        .tempdir()
+        .map_err(|e| Error::io(src, e))?;
+    let file = if item.ext.is_empty() {
+        item.name.clone()
+    } else {
+        format!("{}.{}", item.name, item.ext)
+    };
     let raw = dir.path().join(file);
     fs::copy(src, &raw).map_err(|e| Error::io(&raw, e))?;
     crate::disk_name::make_writable(&raw).map_err(|e| Error::io(&raw, e))?;
-    filetime::set_file_times(&raw, FileTime::from_last_access_time(&meta), FileTime::from_last_modification_time(&meta))
-        .map_err(|e| Error::io(&raw, e))?;
+    filetime::set_file_times(
+        &raw,
+        FileTime::from_last_access_time(&meta),
+        FileTime::from_last_modification_time(&meta),
+    )
+    .map_err(|e| Error::io(&raw, e))?;
 
     let thumb = dir.path().join(format!("{}{THUMB_SUFFIX}", item.name));
     let analysis = generate(&mut item, &raw, &thumb);
@@ -289,9 +324,19 @@ pub fn stage(path: impl AsRef<Path>, opts: &ImportOptions) -> Result<Staged> {
     }
     if item.ext == "txt" {
         set_text(&mut item, &raw);
-        item.key_order = crate::model::KeyOrder(crate::text::RECORD_KEYS.iter().map(|k| k.to_string()).collect());
+        item.key_order = crate::model::KeyOrder(
+            crate::text::RECORD_KEYS
+                .iter()
+                .map(|k| k.to_string())
+                .collect(),
+        );
     }
-    Ok(Staged { item, dir, auto_tags: opts.folder_auto_tags, added_at: opts.added_at })
+    Ok(Staged {
+        item,
+        dir,
+        auto_tags: opts.folder_auto_tags,
+        added_at: opts.added_at,
+    })
 }
 
 impl Library {
@@ -311,7 +356,10 @@ impl Library {
     pub fn check_folders(&self, path: &Path, opts: &ImportOptions) -> Result<()> {
         let known = self.folder_ids();
         match opts.folders.iter().find(|f| !known.contains(f.as_str())) {
-            Some(bad) => Err(Error::Import { path: path.to_path_buf(), reason: format!("unknown folder {bad}") }),
+            Some(bad) => Err(Error::Import {
+                path: path.to_path_buf(),
+                reason: format!("unknown folder {bad}"),
+            }),
             None => Ok(()),
         }
     }
@@ -319,14 +367,27 @@ impl Library {
     /// Moves a staged import into `images/<ID>.info/`, stamps its times and
     /// writes its `metadata.json` and `mtime.json`.
     pub fn commit_import(&mut self, staged: Staged) -> Result<String> {
-        let Staged { mut item, dir, auto_tags, added_at } = staged;
+        let Staged {
+            mut item,
+            dir,
+            auto_tags,
+            added_at,
+        } = staged;
         let known = self.folder_ids();
         item.folders.retain(|f| known.contains(f.as_str()));
         if auto_tags {
-            crate::autotag::append_new(&mut item.tags, &crate::autotag::auto_tags_for(&self.metadata.folders, &item.folders));
+            crate::autotag::append_new(
+                &mut item.tags,
+                &crate::autotag::auto_tags_for(&self.metadata.folders, &item.folders),
+            );
         }
         let mut id = ids::new_id();
-        while self.root().join("images").join(format!("{id}.info")).exists() {
+        while self
+            .root()
+            .join("images")
+            .join(format!("{id}.info"))
+            .exists()
+        {
             id = ids::new_id();
         }
         item.id = id;
@@ -340,7 +401,11 @@ impl Library {
                 if fs::rename(entry.path(), &to).is_err() {
                     fs::copy(entry.path(), &to).map_err(|e| Error::io(&to, e))?;
                     if let Ok(m) = fs::metadata(entry.path()) {
-                        let _ = filetime::set_file_times(&to, FileTime::from_last_access_time(&m), FileTime::from_last_modification_time(&m));
+                        let _ = filetime::set_file_times(
+                            &to,
+                            FileTime::from_last_access_time(&m),
+                            FileTime::from_last_modification_time(&m),
+                        );
                     }
                 }
             }
@@ -477,10 +542,12 @@ fn generate(item: &mut Item, raw: &Path, thumb: &Path) -> Option<Analysis> {
         // Video macOS can't read goes to FFmpeg first; other video only
         // when QuickLook fails, as Eagle tries its own player before mpv.
         if media::is_video(&item.ext) && falcon_ffmpeg::handles(&item.ext) {
-            return ffmpeg_thumbnail(item, raw, thumb).or_else(|| quicklook_thumbnail(item, raw, thumb, max));
+            return ffmpeg_thumbnail(item, raw, thumb)
+                .or_else(|| quicklook_thumbnail(item, raw, thumb, max));
         }
         if media::is_video(&item.ext) {
-            return quicklook_thumbnail(item, raw, thumb, max).or_else(|| ffmpeg_thumbnail(item, raw, thumb));
+            return quicklook_thumbnail(item, raw, thumb, max)
+                .or_else(|| ffmpeg_thumbnail(item, raw, thumb));
         }
         return quicklook_thumbnail(item, raw, thumb, max);
     }
@@ -506,7 +573,11 @@ fn generate(item: &mut Item, raw: &Path, thumb: &Path) -> Option<Analysis> {
 fn drawn_thumbnail(ext: &str, raw: &Path) -> Option<(DynamicImage, u32, u32)> {
     if media::is_audio(ext) {
         let img = waveform::thumbnail(raw, ext)?;
-        return Some((DynamicImage::ImageRgba8(img), waveform::WIDTH, waveform::HEIGHT));
+        return Some((
+            DynamicImage::ImageRgba8(img),
+            waveform::WIDTH,
+            waveform::HEIGHT,
+        ));
     }
     if FONT_EXTENSIONS.contains(&ext) {
         let data = fs::read(raw).ok()?;
@@ -543,15 +614,25 @@ fn quicklook_thumbnail(item: &mut Item, raw: &Path, thumb: &Path, max: u32) -> O
         return Some(done);
     }
     let Ok(img) = thumbnail::quicklook(raw, thumbnail::QUICKLOOK_SIZE) else {
-        return (!embedded_first(&item.ext)).then(|| embedded_thumbnail(item, raw, thumb, max)).flatten();
+        return (!embedded_first(&item.ext))
+            .then(|| embedded_thumbnail(item, raw, thumb, max))
+            .flatten();
     };
     let meta = thumbnail::spotlight(raw);
     // A PSD's header is the file's own word on its size.
-    let psd = crate::psd::handles(&item.ext).then(|| crate::psd::dimensions(raw)).flatten();
+    let psd = crate::psd::handles(&item.ext)
+        .then(|| crate::psd::dimensions(raw))
+        .flatten();
     // A RAW photo's size is the camera's stated size, as Eagle records it
     // (its `rawMetas`), not the size of QuickLook's render.
-    let camera = crate::exif::is_raw(&item.ext).then(|| fs::read(raw).ok()).flatten().map(|data| raw_dimensions(&data, raw, (img.width(), img.height())));
-    let (w, h) = psd.or(camera).or(meta.size).unwrap_or((img.width(), img.height()));
+    let camera = crate::exif::is_raw(&item.ext)
+        .then(|| fs::read(raw).ok())
+        .flatten()
+        .map(|data| raw_dimensions(&data, raw, (img.width(), img.height())));
+    let (w, h) = psd
+        .or(camera)
+        .or(meta.size)
+        .unwrap_or((img.width(), img.height()));
     item.width = w.into();
     item.height = h.into();
     thumbnail::write_thumbnail(img, max, thumb).ok()?;
@@ -561,7 +642,22 @@ fn quicklook_thumbnail(item: &mut Item, raw: &Path, thumb: &Path, max: u32) -> O
 /// Formats whose own preview is tried before QuickLook, which rarely has a
 /// generator for them and can then wait out its whole timeout.
 pub fn embedded_first(ext: &str) -> bool {
-    matches!(ext, "blend" | "dwg" | "skp" | "indd" | "indt" | "idml" | "sketch" | "xmind" | "af" | "afdesign" | "afphoto" | "afpub" | "aftemplate")
+    matches!(
+        ext,
+        "blend"
+            | "dwg"
+            | "skp"
+            | "indd"
+            | "indt"
+            | "idml"
+            | "sketch"
+            | "xmind"
+            | "af"
+            | "afdesign"
+            | "afphoto"
+            | "afpub"
+            | "aftemplate"
+    )
 }
 
 /// The thumbnail of a file QuickLook can't render, from what the file
@@ -576,7 +672,9 @@ fn embedded_thumbnail(item: &mut Item, raw: &Path, thumb: &Path, max: u32) -> Op
         let img = thumbnail::raw_preview(&data).ok()?;
         let size = raw_dimensions(&data, raw, (img.width(), img.height()));
         (img, size)
-    } else if matches!(item.ext.as_str(), "ai" | "ait") && let Some(page) = pdf_page(raw) {
+    } else if matches!(item.ext.as_str(), "ai" | "ait")
+        && let Some(page) = pdf_page(raw)
+    {
         page
     } else if crate::binary_preview::handles(&item.ext) {
         let img = crate::binary_preview::preview(raw, &item.ext)?;
@@ -600,15 +698,31 @@ fn embedded_thumbnail(item: &mut Item, raw: &Path, thumb: &Path, max: u32) -> Op
 /// files are PostScript) or PDFKit can't draw it.
 fn pdf_page(raw: &Path) -> Option<(DynamicImage, (u32, u32))> {
     let mut head = Vec::new();
-    fs::File::open(raw).ok()?.take(1024).read_to_end(&mut head).ok()?;
+    fs::File::open(raw)
+        .ok()?
+        .take(1024)
+        .read_to_end(&mut head)
+        .ok()?;
     if !head.windows(5).any(|w| w == b"%PDF-") {
         return None;
     }
     let doc = falcon_pdf::Document::open(raw).ok()?;
     let bitmap = doc.thumbnail(0, thumbnail::QUICKLOOK_SIZE as usize).ok()?;
-    let (pw, ph) = doc.page_size(0).unwrap_or((bitmap.width as f64, bitmap.height as f64));
-    let img = image::RgbaImage::from_raw(u32::try_from(bitmap.width).ok()?, u32::try_from(bitmap.height).ok()?, bitmap.rgba)?;
-    Some((DynamicImage::ImageRgba8(img), (pw.round().clamp(1.0, 1e6) as u32, ph.round().clamp(1.0, 1e6) as u32)))
+    let (pw, ph) = doc
+        .page_size(0)
+        .unwrap_or((bitmap.width as f64, bitmap.height as f64));
+    let img = image::RgbaImage::from_raw(
+        u32::try_from(bitmap.width).ok()?,
+        u32::try_from(bitmap.height).ok()?,
+        bitmap.rgba,
+    )?;
+    Some((
+        DynamicImage::ImageRgba8(img),
+        (
+            pw.round().clamp(1.0, 1e6) as u32,
+            ph.round().clamp(1.0, 1e6) as u32,
+        ),
+    ))
 }
 
 /// The displayed size of a RAW photo: the camera's own pixel size, turned by
@@ -620,12 +734,18 @@ fn raw_dimensions(data: &[u8], raw: &Path, fallback: (u32, u32)) -> (u32, u32) {
     let preview = area(fallback);
     // The preview is turned already, so compare its long side only.
     let long = fallback.0.max(fallback.1);
-    let stated = crate::exif::stated_sizes(data).into_iter().filter(|&(w, h)| w.max(h) >= long && area((w, h)) >= preview).max_by_key(|&s| area(s));
+    let stated = crate::exif::stated_sizes(data)
+        .into_iter()
+        .filter(|&(w, h)| w.max(h) >= long && area((w, h)) >= preview)
+        .max_by_key(|&s| area(s));
     if let Some((w, h)) = stated {
         let turned = crate::exif::orientation(data).is_some_and(|o| (5..=8).contains(&o));
         return if turned { (h, w) } else { (w, h) };
     }
-    thumbnail::spotlight(raw).size.filter(|&s| s.0.max(s.1) >= long).unwrap_or(fallback)
+    thumbnail::spotlight(raw)
+        .size
+        .filter(|&s| s.0.max(s.1) >= long)
+        .unwrap_or(fallback)
 }
 
 #[cfg(test)]
@@ -650,9 +770,15 @@ mod raw_size_tests {
     #[test]
     fn a_quicklook_render_does_not_decide_a_raw_photos_size() {
         let data = tiff_stating(6000, 4000);
-        assert_eq!(raw_dimensions(&data, Path::new("/nonexistent/x.nef"), (1024, 683)), (6000, 4000));
+        assert_eq!(
+            raw_dimensions(&data, Path::new("/nonexistent/x.nef"), (1024, 683)),
+            (6000, 4000)
+        );
         // Nothing stated: the render stays the fallback.
-        assert_eq!(raw_dimensions(&[0u8; 16], Path::new("/nonexistent/x.nef"), (1024, 683)), (1024, 683));
+        assert_eq!(
+            raw_dimensions(&[0u8; 16], Path::new("/nonexistent/x.nef"), (1024, 683)),
+            (1024, 683)
+        );
     }
 }
 
@@ -666,13 +792,26 @@ pub const MHTML_SIZE: (u32, u32) = (1440, 900);
 /// top of the render, cut to Eagle's 16:10, is the thumbnail, and the item
 /// gets Eagle's 1440 × 900.
 fn mhtml_thumbnail(item: &mut Item, raw: &Path, thumb: &Path, max: u32) -> Option<Analysis> {
-    let dir = tempfile::Builder::new().prefix("falcon-mhtml-").tempdir().ok()?;
-    let unpacked = crate::mhtml::unpack_file(raw, dir.path(), crate::mhtml::Limits::default(), crate::mhtml::Policy::None).ok()?;
+    let dir = tempfile::Builder::new()
+        .prefix("falcon-mhtml-")
+        .tempdir()
+        .ok()?;
+    let unpacked = crate::mhtml::unpack_file(
+        raw,
+        dir.path(),
+        crate::mhtml::Limits::default(),
+        crate::mhtml::Policy::None,
+    )
+    .ok()?;
     let img = thumbnail::quicklook(&unpacked.root, thumbnail::QUICKLOOK_SIZE).ok()?;
     let (w, h) = (img.width(), img.height());
     let (ew, eh) = MHTML_SIZE;
     let cut = (u64::from(w) * u64::from(eh) / u64::from(ew)) as u32;
-    let img = if cut > 0 && cut < h { img.crop_imm(0, 0, w, cut) } else { img };
+    let img = if cut > 0 && cut < h {
+        img.crop_imm(0, 0, w, cut)
+    } else {
+        img
+    };
     thumbnail::write_thumbnail(img, max, thumb).ok()?;
     item.width = ew.into();
     item.height = eh.into();
@@ -708,14 +847,18 @@ fn file_metadata(item: &mut Item, raw: &Path, opts: &ImportOptions) {
     if item.url.is_empty() && weblink::is_link_file(&ext) {
         item.url = weblink::read(raw).unwrap_or_default();
     }
-    if (exif::is_raw(&ext) || (opts.camera_metadata_all_photos && exif::EXIF_EXTENSIONS.contains(&ext.as_str())))
+    if (exif::is_raw(&ext)
+        || (opts.camera_metadata_all_photos && exif::EXIF_EXTENSIONS.contains(&ext.as_str())))
         && let Some(meta) = exif::read(raw)
     {
-        item.extra.insert("rawMetas".into(), Value::Object(meta.to_raw_metas()));
+        item.extra
+            .insert("rawMetas".into(), Value::Object(meta.to_raw_metas()));
     }
     if media::is_video(&ext) {
-        item.extra.insert("resolutionWidth".into(), json!(item.width));
-        item.extra.insert("resolutionHeight".into(), json!(item.height));
+        item.extra
+            .insert("resolutionWidth".into(), json!(item.width));
+        item.extra
+            .insert("resolutionHeight".into(), json!(item.height));
     }
     if (media::is_video(&ext) || media::is_audio(&ext))
         && let Some(d) = media::duration(raw, &ext).or_else(|| thumbnail::spotlight(raw).duration)
@@ -728,7 +871,9 @@ fn file_metadata(item: &mut Item, raw: &Path, opts: &ImportOptions) {
         item.extra.insert("bpm".into(), tempo::json_value(bpm));
     }
     if FONT_EXTENSIONS.contains(&ext.as_str())
-        && let Some(metas) = fs::read(raw).ok().and_then(|data| fontmeta::font_metas(&data, &ids::new_id()))
+        && let Some(metas) = fs::read(raw)
+            .ok()
+            .and_then(|data| fontmeta::font_metas(&data, &ids::new_id()))
     {
         if opts.font_weight_tag
             && let Some(w) = metas.get("weight").and_then(|w| w.as_str())
@@ -746,7 +891,11 @@ fn add_keyword_tags(tags: &mut Vec<String>, keywords: Vec<String>) {
         return;
     }
     let mut seen = std::collections::HashSet::new();
-    let all: Vec<String> = tags.drain(..).chain(keywords).filter(|t| seen.insert(t.clone())).collect();
+    let all: Vec<String> = tags
+        .drain(..)
+        .chain(keywords)
+        .filter(|t| seen.insert(t.clone()))
+        .collect();
     *tags = all;
 }
 
@@ -775,7 +924,11 @@ pub(crate) fn sanitize_name(stem: &str, ext: &str) -> String {
     if crate::disk_name::is_device(out.split('.').next().unwrap_or(&out)) {
         return format!("{out}_");
     }
-    if out.is_empty() || out == "." || out == ".." { "_".into() } else { out }
+    if out.is_empty() || out == "." || out == ".." {
+        "_".into()
+    } else {
+        out
+    }
 }
 
 /// Copies a file's size, birth time and mtime (ms) onto `item`, as Eagle
@@ -789,7 +942,8 @@ pub(crate) fn restat(item: &mut Item, path: &Path) -> Result<()> {
 }
 
 fn to_ms(t: Option<SystemTime>) -> u64 {
-    t.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)
+    t.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn now_ms() -> u64 {
@@ -806,15 +960,25 @@ mod tests {
 
     #[test]
     fn a_given_name_replaces_the_file_name_and_keeps_the_extension() {
-        let named = ImportOptions { name: Some(" My: note ".into()), ..Default::default() };
+        let named = ImportOptions {
+            name: Some(" My: note ".into()),
+            ..Default::default()
+        };
         let item = import("raw.txt", b"hi", &named);
         assert_eq!((item.name.as_str(), item.ext.as_str()), ("My note", "txt"));
-        assert_eq!(import("raw.txt", b"hi", &ImportOptions::default()).name, "raw");
+        assert_eq!(
+            import("raw.txt", b"hi", &ImportOptions::default()).name,
+            "raw"
+        );
     }
 
     #[test]
     fn items_from_another_app_keep_their_trash_state_and_date() {
-        let opts = ImportOptions { trashed: true, added_at: Some(1_520_139_967_000), ..Default::default() };
+        let opts = ImportOptions {
+            trashed: true,
+            added_at: Some(1_520_139_967_000),
+            ..Default::default()
+        };
         let item = import("old.txt", b"hi", &opts);
         assert!(item.is_deleted);
         assert_eq!(item.modification_time, 1_520_139_967_000);
@@ -822,14 +986,21 @@ mod tests {
     }
 
     /// Imports into a fresh library; also returns the thumbnail's size.
-    fn import_with_thumb(file: &str, bytes: &[u8], opts: &ImportOptions) -> (Item, Option<(u32, u32)>) {
+    fn import_with_thumb(
+        file: &str,
+        bytes: &[u8],
+        opts: &ImportOptions,
+    ) -> (Item, Option<(u32, u32)>) {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::create(tmp.path().join("T.library")).unwrap();
         let src = tmp.path().join(file);
         fs::write(&src, bytes).unwrap();
         let id = lib.import_file(&src, opts).unwrap();
         let item = lib.item(&id).unwrap().clone();
-        let thumb = item.thumbnail_path(lib.root()).and_then(|p| thumbnail::decode(&p).ok()).map(|i| (i.width(), i.height()));
+        let thumb = item
+            .thumbnail_path(lib.root())
+            .and_then(|p| thumbnail::decode(&p).ok())
+            .map(|i| (i.width(), i.height()));
         (item, thumb)
     }
 
@@ -856,12 +1027,32 @@ mod tests {
     #[test]
     fn link_files_set_the_item_url() {
         let none = ImportOptions::default();
-        let url = metadata_only("go.url", b"[InternetShortcut]\r\nURL=https://example.com/a\r\n", &none);
+        let url = metadata_only(
+            "go.url",
+            b"[InternetShortcut]\r\nURL=https://example.com/a\r\n",
+            &none,
+        );
         assert_eq!(url.url, "https://example.com/a");
-        let xml = b"<plist><dict><key>URL</key><string>https://example.com/w</string></dict></plist>";
-        assert_eq!(metadata_only("go.webloc", xml, &none).url, "", "a .webloc is a plain item, as in Eagle");
-        assert_eq!(metadata_only("empty.url", b"[InternetShortcut]\n", &none).url, "");
-        assert_eq!(metadata_only("note.txt", b"[InternetShortcut]\nURL=https://example.com/\n", &none).url, "");
+        let xml =
+            b"<plist><dict><key>URL</key><string>https://example.com/w</string></dict></plist>";
+        assert_eq!(
+            metadata_only("go.webloc", xml, &none).url,
+            "",
+            "a .webloc is a plain item, as in Eagle"
+        );
+        assert_eq!(
+            metadata_only("empty.url", b"[InternetShortcut]\n", &none).url,
+            ""
+        );
+        assert_eq!(
+            metadata_only(
+                "note.txt",
+                b"[InternetShortcut]\nURL=https://example.com/\n",
+                &none
+            )
+            .url,
+            ""
+        );
 
         // An item that already has a URL (from `opts.url`) keeps it.
         let tmp = tempfile::tempdir().unwrap();
@@ -870,7 +1061,10 @@ mod tests {
         let mut item = metadata_only("x.txt", b"hi", &none);
         item.ext = "url".into();
         item.url = "https://given.example/".into();
-        let given = ImportOptions { url: item.url.clone(), ..Default::default() };
+        let given = ImportOptions {
+            url: item.url.clone(),
+            ..Default::default()
+        };
         file_metadata(&mut item, &src, &given);
         assert_eq!(item.url, "https://given.example/");
     }
@@ -878,7 +1072,10 @@ mod tests {
     #[test]
     fn failures_are_classified() {
         let tmp = tempfile::tempdir().unwrap();
-        let opts = ImportOptions { palette: false, ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
         let fail = |p: &Path| Failure::new(p, &stage(p, &opts).unwrap_err());
 
         let missing = tmp.path().join("gone.png");
@@ -887,10 +1084,18 @@ mod tests {
         let empty = tmp.path().join("empty.png");
         fs::write(&empty, b"").unwrap();
         let f = fail(&empty);
-        assert_eq!((f.kind, f.path.as_path()), (FailKind::Empty, empty.as_path()));
+        assert_eq!(
+            (f.kind, f.path.as_path()),
+            (FailKind::Empty, empty.as_path())
+        );
         assert!(f.detail.contains("empty"), "{}", f.detail);
 
-        for name in ["README", "movie.mp4.crdownload", "song.part", "page.download"] {
+        for name in [
+            "README",
+            "movie.mp4.crdownload",
+            "song.part",
+            "page.download",
+        ] {
             let p = tmp.path().join(name);
             fs::write(&p, b"data").unwrap();
             assert_eq!(fail(&p).kind, FailKind::Unrecognized, "{name}");
@@ -903,15 +1108,27 @@ mod tests {
         let mut lib = Library::create(tmp.path().join("T.library")).unwrap();
         let ok = tmp.path().join("a.txt");
         fs::write(&ok, b"hi").unwrap();
-        let bad = ImportOptions { folders: vec!["NOPE".into()], ..opts.clone() };
+        let bad = ImportOptions {
+            folders: vec!["NOPE".into()],
+            ..opts.clone()
+        };
         let err = lib.import_file(&ok, &bad).unwrap_err();
         assert_eq!(Failure::new(&ok, &err).kind, FailKind::UnknownFolder);
 
-        let full = Error::io(tmp.path().join("falcon-importXYZ/a.png"), std::io::Error::from(std::io::ErrorKind::StorageFull));
+        let full = Error::io(
+            tmp.path().join("falcon-importXYZ/a.png"),
+            std::io::Error::from(std::io::ErrorKind::StorageFull),
+        );
         assert_eq!(Failure::new(&ok, &full).kind, FailKind::NoSpace);
-        let copy = Error::io(tmp.path().join("falcon-importXYZ/a.png"), std::io::Error::other("boom"));
+        let copy = Error::io(
+            tmp.path().join("falcon-importXYZ/a.png"),
+            std::io::Error::other("boom"),
+        );
         assert_eq!(Failure::new(&ok, &copy).kind, FailKind::CopyFailed);
-        let write = Error::io(tmp.path().join("T.library/images/X.info"), std::io::Error::other("boom"));
+        let write = Error::io(
+            tmp.path().join("T.library/images/X.info"),
+            std::io::Error::other("boom"),
+        );
         assert_eq!(Failure::new(&ok, &write).kind, FailKind::LibraryWrite);
         #[cfg(unix)]
         {
@@ -931,7 +1148,11 @@ mod tests {
             use std::os::windows::fs::OpenOptionsExt;
             let locked = tmp.path().join("locked.png");
             fs::write(&locked, b"x").unwrap();
-            let held = fs::OpenOptions::new().read(true).share_mode(0).open(&locked).unwrap();
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&locked)
+                .unwrap();
             assert_eq!(fail(&locked).kind, FailKind::Unreadable);
             drop(held);
         }
@@ -939,7 +1160,10 @@ mod tests {
 
     #[test]
     fn raw_photo_gets_raw_metas() {
-        let opts = ImportOptions { palette: false, ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
         let item = metadata_only("shot.nef", &crate::exif::tests::tiff_with_exif(), &opts);
         let m = &item.extra["rawMetas"];
         assert_eq!(m["camera"], "Nikon D850");
@@ -950,7 +1174,10 @@ mod tests {
         // A TIFF only gets them when asked.
         let item = metadata_only("shot.tif", &crate::exif::tests::tiff_with_exif(), &opts);
         assert!(!item.extra.contains_key("rawMetas"));
-        let all = ImportOptions { camera_metadata_all_photos: true, ..opts };
+        let all = ImportOptions {
+            camera_metadata_all_photos: true,
+            ..opts
+        };
         let item = metadata_only("shot.tif", &crate::exif::tests::tiff_with_exif(), &all);
         assert!(item.extra.contains_key("rawMetas"));
     }
@@ -958,16 +1185,33 @@ mod tests {
     #[test]
     fn keywords_become_tags_when_asked() {
         let png = crate::keywords::tests::png_with_xmp(true);
-        let opts = ImportOptions { palette: false, tags: vec!["beach".into(), "mine".into()], ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            tags: vec!["beach".into(), "mine".into()],
+            ..Default::default()
+        };
         assert_eq!(import("k.png", &png, &opts).tags, ["beach", "mine"]);
-        let on = ImportOptions { keywords_as_tags: true, ..opts };
-        assert_eq!(import("k.png", &png, &on).tags, ["beach", "mine", "sunset", "sea & sky"]);
+        let on = ImportOptions {
+            keywords_as_tags: true,
+            ..opts
+        };
+        assert_eq!(
+            import("k.png", &png, &on).tags,
+            ["beach", "mine", "sunset", "sea & sky"]
+        );
     }
 
     #[test]
     fn audio_gets_duration() {
-        let opts = ImportOptions { palette: false, ..Default::default() };
-        let (item, thumb) = import_with_thumb("tone.wav", &crate::media::tests::wav(8000, 1.25, |t| (t * 300.0).sin()), &opts);
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
+        let (item, thumb) = import_with_thumb(
+            "tone.wav",
+            &crate::media::tests::wav(8000, 1.25, |t| (t * 300.0).sin()),
+            &opts,
+        );
         assert_eq!(item.extra["duration"], 1.25);
         assert_eq!((item.width, item.height), (280, 140));
         assert_eq!(thumb, Some((280, 140)), "the waveform is the thumbnail");
@@ -982,20 +1226,49 @@ mod tests {
         }
         // Two seconds of 64×48 frames, black for the first one: Eagle's
         // spot (a third of the way in) is black, so a later frame is used.
-        let clip = falcon_ffmpeg::testing::Clip { width: 64, height: 48, frames: 50, fps: 25, audio_rate: Some(8000) };
+        let clip = falcon_ffmpeg::testing::Clip {
+            width: 64,
+            height: 48,
+            frames: 50,
+            fps: 25,
+            audio_rate: Some(8000),
+        };
         let avi = clip.avi(|i, _| if i < 25 { [0, 0, 0] } else { [200, 40, 40] });
         let (item, thumb) = import_with_thumb("clip.avi", &avi, &ImportOptions::default());
         assert_eq!((item.width, item.height), (64, 48));
-        assert_eq!(thumb, Some((480, 360)), "a 480-wide thumbnail as Eagle draws");
-        assert!((item.extra["duration"].as_f64().unwrap() - 2.0).abs() < 0.05, "{}", item.extra["duration"]);
-        assert_eq!((item.extra["resolutionWidth"].clone(), item.extra["resolutionHeight"].clone()), (json!(64), json!(48)));
-        let reddish = item.palettes.first().is_some_and(|p| p.color[0] > 150 && p.color[1] < 90);
-        assert!(reddish, "the thumbnail is the first non-black frame: {:?}", item.palettes.first().map(|p| p.color));
+        assert_eq!(
+            thumb,
+            Some((480, 360)),
+            "a 480-wide thumbnail as Eagle draws"
+        );
+        assert!(
+            (item.extra["duration"].as_f64().unwrap() - 2.0).abs() < 0.05,
+            "{}",
+            item.extra["duration"]
+        );
+        assert_eq!(
+            (
+                item.extra["resolutionWidth"].clone(),
+                item.extra["resolutionHeight"].clone()
+            ),
+            (json!(64), json!(48))
+        );
+        let reddish = item
+            .palettes
+            .first()
+            .is_some_and(|p| p.color[0] > 150 && p.color[1] < 90);
+        assert!(
+            reddish,
+            "the thumbnail is the first non-black frame: {:?}",
+            item.palettes.first().map(|p| p.color)
+        );
     }
 
     #[test]
     fn av1_video_is_thumbnailed_through_dav1d() {
-        if !falcon_ffmpeg::ffi::api().is_ok_and(|api| falcon_ffmpeg::ffi::has_decoder(api, "libdav1d")) {
+        if !falcon_ffmpeg::ffi::api()
+            .is_ok_and(|api| falcon_ffmpeg::ffi::has_decoder(api, "libdav1d"))
+        {
             eprintln!("skipped: FFmpeg with dav1d is not installed (scripts/build-ffmpeg.sh)");
             return;
         }
@@ -1005,19 +1278,34 @@ mod tests {
         // FFmpeg when QuickLook can't read AV1.
         let ivf = include_bytes!("../../falcon-ffmpeg/testdata/av1.ivf");
         let clip = falcon_ffmpeg::testing::av1::Av1Clip::from_ivf(ivf).unwrap();
-        for (name, bytes) in [("clip.webm", clip.matroska(true)), ("clip.mkv", clip.matroska(false)), ("clip.mp4", clip.mp4())] {
+        for (name, bytes) in [
+            ("clip.webm", clip.matroska(true)),
+            ("clip.mkv", clip.matroska(false)),
+            ("clip.mp4", clip.mp4()),
+        ] {
             let (item, thumb) = import_with_thumb(name, &bytes, &ImportOptions::default());
             assert_eq!((item.width, item.height), (64, 48), "{name}");
-            assert!((item.extra["duration"].as_f64().unwrap() - 1.0).abs() < 0.05, "{name}: {}", item.extra["duration"]);
+            assert!(
+                (item.extra["duration"].as_f64().unwrap() - 1.0).abs() < 0.05,
+                "{name}: {}",
+                item.extra["duration"]
+            );
             let c = item.palettes.first().map(|p| p.color).unwrap();
-            assert!(c[1].abs_diff(100) < 16 && c[2].abs_diff(200) < 16, "{name}: a frame of the clip, not black or an icon: {c:?}");
+            assert!(
+                c[1].abs_diff(100) < 16 && c[2].abs_diff(200) < 16,
+                "{name}: a frame of the clip, not black or an icon: {c:?}"
+            );
             if name.ends_with(".mp4") && thumb != Some((480, 360)) {
                 // QuickLook read it (macOS 14+ decodes AV1 on Apple silicon
                 // with an AV1 decoder) and chose its own frame and size.
                 assert!(thumb.is_some(), "{name}");
                 continue;
             }
-            assert_eq!(thumb, Some((480, 360)), "{name}: a 480-wide thumbnail as Eagle draws");
+            assert_eq!(
+                thumb,
+                Some((480, 360)),
+                "{name}: a 480-wide thumbnail as Eagle draws"
+            );
             // Eagle's spot, a third of the way in, is frame 8: (66, 100, 200).
             assert!(c[0].abs_diff(66) < 16, "{name}: {c:?}");
         }
@@ -1025,9 +1313,23 @@ mod tests {
 
     #[test]
     fn audio_with_a_beat_gets_bpm_after_duration() {
-        let opts = ImportOptions { palette: false, ..Default::default() };
-        let click = |t: f64| { let s = t % 0.5; if s < 0.004 { 0.8 * (s * 9000.0).sin() } else { 0.0 } };
-        let item = metadata_only("beat.wav", &crate::media::tests::wav(22050, 12.0, click), &opts);
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
+        let click = |t: f64| {
+            let s = t % 0.5;
+            if s < 0.004 {
+                0.8 * (s * 9000.0).sin()
+            } else {
+                0.0
+            }
+        };
+        let item = metadata_only(
+            "beat.wav",
+            &crate::media::tests::wav(22050, 12.0, click),
+            &opts,
+        );
         let bpm = item.extra["bpm"].as_f64().unwrap();
         assert!((bpm - 120.0).abs() <= 1.0, "{bpm}");
         let keys: Vec<&str> = item.extra.keys().map(String::as_str).collect();
@@ -1044,9 +1346,20 @@ mod tests {
         let id = lib.import_file(&src, &ImportOptions::default()).unwrap();
         let item = lib.item(&id).unwrap().clone();
         assert_eq!(item.extra["text"], "Line one\nLine two\n");
-        assert!(item.thumbnail_path(lib.root()).is_none_or(|p| !p.exists()), "no thumbnail file");
-        let json: Value = serde_json::from_slice(&fs::read(item.info_dir(lib.root()).join("metadata.json")).unwrap()).unwrap();
-        let written: Vec<&str> = json.as_object().unwrap().keys().map(|k| k.as_str()).collect();
+        assert!(
+            item.thumbnail_path(lib.root()).is_none_or(|p| !p.exists()),
+            "no thumbnail file"
+        );
+        let json: Value = serde_json::from_slice(
+            &fs::read(item.info_dir(lib.root()).join("metadata.json")).unwrap(),
+        )
+        .unwrap();
+        let written: Vec<&str> = json
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|k| k.as_str())
+            .collect();
         assert_eq!(written, crate::text::RECORD_KEYS);
 
         // An empty file (File ▸ New ▸ Text File) gets an empty text.
@@ -1063,7 +1376,10 @@ mod tests {
         stale.extra.shift_remove("text");
         lib.update_item(stale).unwrap();
         assert!(lib.refresh_thumbnail(&id).unwrap());
-        assert_eq!(Library::open(&root).unwrap().item(&id).unwrap().extra["text"], "Rewritten");
+        assert_eq!(
+            Library::open(&root).unwrap().item(&id).unwrap().extra["text"],
+            "Rewritten"
+        );
     }
 
     #[test]
@@ -1072,9 +1388,19 @@ mod tests {
         let root = tmp.path().join("T.library");
         let mut lib = Library::create(&root).unwrap();
         let src = tmp.path().join("beat.wav");
-        let click = |t: f64| { let s = t % 0.5; if s < 0.004 { 0.8 * (s * 9000.0).sin() } else { 0.0 } };
+        let click = |t: f64| {
+            let s = t % 0.5;
+            if s < 0.004 {
+                0.8 * (s * 9000.0).sin()
+            } else {
+                0.0
+            }
+        };
         fs::write(&src, crate::media::tests::wav(22050, 12.0, click)).unwrap();
-        let opts = ImportOptions { palette: false, ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
         let id = lib.import_file(&src, &opts).unwrap();
         // A stale tempo, with a key after it whose place must not change.
         let mut item = lib.item(&id).unwrap().clone();
@@ -1091,30 +1417,57 @@ mod tests {
 
         // Without a beat the key goes, as Eagle sets it to undefined.
         let raw = item.original_path(lib.root());
-        fs::write(&raw, crate::media::tests::wav(8000, 1.25, |t| (t * 300.0).sin())).unwrap();
+        fs::write(
+            &raw,
+            crate::media::tests::wav(8000, 1.25, |t| (t * 300.0).sin()),
+        )
+        .unwrap();
         let mut lib = Library::open(&root).unwrap();
         assert!(lib.refresh_thumbnail(&id).unwrap());
-        assert_eq!(keys(Library::open(&root).unwrap().item(&id).unwrap()), ["duration", "star"]);
+        assert_eq!(
+            keys(Library::open(&root).unwrap().item(&id).unwrap()),
+            ["duration", "star"]
+        );
     }
 
     #[test]
     fn font_gets_font_metas_and_weight_tag() {
-        let Ok(data) = fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else { return };
-        let opts = ImportOptions { palette: false, tags: vec!["mine".into()], ..Default::default() };
+        let Ok(data) = fs::read("/System/Library/Fonts/Supplemental/Arial.ttf") else {
+            return;
+        };
+        let opts = ImportOptions {
+            palette: false,
+            tags: vec!["mine".into()],
+            ..Default::default()
+        };
         let (item, thumb) = import_with_thumb("Arial.ttf", &data, &opts);
         assert_eq!((item.width, item.height), (600, 600));
-        assert_eq!(thumb, Some((320, 320)), "the specimen is scaled to the thumbnail limit");
+        assert_eq!(
+            thumb,
+            Some((320, 320)),
+            "the specimen is scaled to the thumbnail limit"
+        );
         assert_eq!(item.extra["fontMetas"]["postScriptName"]["en"], "ArialMT");
         assert_eq!(item.tags, ["mine", "Regular"]);
         assert!(keys(&item).contains(&"fontMetas"));
-        let item = import("Arial.ttf", &data, &ImportOptions { font_weight_tag: false, ..opts });
+        let item = import(
+            "Arial.ttf",
+            &data,
+            &ImportOptions {
+                font_weight_tag: false,
+                ..opts
+            },
+        );
         assert_eq!(item.tags, ["mine"]);
     }
 
     fn jpeg_bytes(w: u32, h: u32) -> Vec<u8> {
         let mut out = Vec::new();
         DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([180, 40, 20])))
-            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg)
+            .write_to(
+                &mut std::io::Cursor::new(&mut out),
+                image::ImageFormat::Jpeg,
+            )
             .unwrap();
         out
     }
@@ -1122,7 +1475,15 @@ mod tests {
     /// A little-endian TIFF-based RAW stand-in: IFD0 states `size` and an
     /// orientation, and a JPEG preview follows the IFD.
     fn tiff_raw(size: (u32, u32), orientation: u16, preview: &[u8]) -> Vec<u8> {
-        let entry = |tag: u16, v: u32| [&tag.to_le_bytes()[..], &4u16.to_le_bytes(), &1u32.to_le_bytes(), &v.to_le_bytes()].concat();
+        let entry = |tag: u16, v: u32| {
+            [
+                &tag.to_le_bytes()[..],
+                &4u16.to_le_bytes(),
+                &1u32.to_le_bytes(),
+                &v.to_le_bytes(),
+            ]
+            .concat()
+        };
         let mut out = b"II*\0\x08\0\0\0".to_vec();
         out.extend(3u16.to_le_bytes());
         out.extend(entry(0x100, size.0));
@@ -1158,7 +1519,10 @@ mod tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents 4 0 R >>"),
-            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ),
         ];
         let mut out = b"%PDF-1.4\n".to_vec();
         let mut offsets = Vec::new();
@@ -1167,11 +1531,19 @@ mod tests {
             out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", k + 1).as_bytes());
         }
         let xref = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
         for o in offsets {
             out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
         }
-        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
         out
     }
 
@@ -1209,7 +1581,20 @@ mod tests {
         blend.extend(&body);
         assert_eq!(embedded_only("a.blend", &blend).unwrap().0, (3, 2));
         // Files of the other formats with nothing in them give no thumbnail.
-        for name in ["a.eps", "a.indd", "a.indt", "a.skp", "a.dwg", "a.af", "a.afdesign", "a.afphoto", "a.afpub", "a.aftemplate", "a.idml", "a.key"] {
+        for name in [
+            "a.eps",
+            "a.indd",
+            "a.indt",
+            "a.skp",
+            "a.dwg",
+            "a.af",
+            "a.afdesign",
+            "a.afphoto",
+            "a.afpub",
+            "a.aftemplate",
+            "a.idml",
+            "a.key",
+        ] {
             assert!(embedded_only(name, b"nothing here").is_none(), "{name}");
         }
     }
@@ -1243,10 +1628,16 @@ mod tests {
             let file = format!("bad.{ext}");
             assert!(embedded_only(&file, b"").is_none(), "{ext} empty");
             assert!(embedded_only(&file, &[0xFF; 300]).is_none(), "{ext} noise");
-            assert!(embedded_only(&file, &tiff_raw((100, 100), 1, b"no picture here")).is_none(), "{ext} no jpeg");
+            assert!(
+                embedded_only(&file, &tiff_raw((100, 100), 1, b"no picture here")).is_none(),
+                "{ext} no jpeg"
+            );
             let jpeg = jpeg_bytes(64, 64);
             // A preview cut short, with a header that points past the end.
-            assert!(embedded_only(&file, &tiff_raw((100, 100), 1, &jpeg[..jpeg.len() / 3])).is_none(), "{ext} cut");
+            assert!(
+                embedded_only(&file, &tiff_raw((100, 100), 1, &jpeg[..jpeg.len() / 3])).is_none(),
+                "{ext} cut"
+            );
         }
         let mut raf = b"FUJIFILMCCD-RAW 0201FF383501".to_vec();
         raf.resize(100, 0);
@@ -1263,18 +1654,36 @@ mod tests {
         let zipped = |entries: &[(&str, &[u8])]| {
             let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
             for (name, data) in entries {
-                z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+                z.start_file(*name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
                 z.write_all(data).unwrap();
             }
             z.finish().unwrap().into_inner()
         };
         let mut png = Vec::new();
-        DynamicImage::ImageRgb8(image::RgbImage::new(40, 30)).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        DynamicImage::ImageRgb8(image::RgbImage::new(40, 30))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
         let sketch = zipped(&[("previews/preview.png", &png)]);
-        assert_eq!(embedded_only("a.sketch", &sketch), Some(((40, 30), (40, 30))));
-        assert_eq!(embedded_only("a.xmind", &zipped(&[("Thumbnails/thumbnail.png", &png)])), Some(((40, 30), (40, 30))));
-        assert_eq!(embedded_only("a.key", &zipped(&[("preview.jpg", &jpeg_bytes(20, 10))])), Some(((20, 10), (20, 10))));
-        assert_eq!(embedded_only("a.key", &zipped(&[("QuickLook/Thumbnail.jpg", &jpeg_bytes(10, 20))])), Some(((10, 20), (10, 20))));
+        assert_eq!(
+            embedded_only("a.sketch", &sketch),
+            Some(((40, 30), (40, 30)))
+        );
+        assert_eq!(
+            embedded_only("a.xmind", &zipped(&[("Thumbnails/thumbnail.png", &png)])),
+            Some(((40, 30), (40, 30)))
+        );
+        assert_eq!(
+            embedded_only("a.key", &zipped(&[("preview.jpg", &jpeg_bytes(20, 10))])),
+            Some(((20, 10), (20, 10)))
+        );
+        assert_eq!(
+            embedded_only(
+                "a.key",
+                &zipped(&[("QuickLook/Thumbnail.jpg", &jpeg_bytes(10, 20))])
+            ),
+            Some(((10, 20), (10, 20)))
+        );
         // Missing, malformed or not a zip: no thumbnail.
         assert!(embedded_only("a.sketch", &zipped(&[("document.json", b"{}")])).is_none());
         assert!(embedded_only("a.sketch", &zipped(&[("previews/preview.png", b"junk")])).is_none());

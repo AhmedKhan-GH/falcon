@@ -40,11 +40,18 @@ impl App {
             return;
         }
         if self.ws.viewer.is_none() {
-            let Some(first) = self.ws.selected.first().cloned() else { return };
+            let Some(first) = self.ws.selected.first().cloned() else {
+                return;
+            };
             self.ws.viewer = Some(first);
         }
         let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-        self.modes = Modes { presenting: true, was_fullscreen: fullscreen, seen_fullscreen: fullscreen, ..std::mem::take(&mut self.modes) };
+        self.modes = Modes {
+            presenting: true,
+            was_fullscreen: fullscreen,
+            seen_fullscreen: fullscreen,
+            ..std::mem::take(&mut self.modes)
+        };
         if !fullscreen {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
@@ -82,7 +89,11 @@ impl App {
     /// eframe's `ViewportCommand::WindowLevel`.
     pub(crate) fn toggle_on_top(&mut self, ctx: &egui::Context) {
         self.modes.on_top = !self.modes.on_top;
-        let level = if self.modes.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+        let level = if self.modes.on_top {
+            egui::WindowLevel::AlwaysOnTop
+        } else {
+            egui::WindowLevel::Normal
+        };
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
     }
 

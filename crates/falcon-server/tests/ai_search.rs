@@ -20,26 +20,53 @@ fn env() -> Env {
     let tmp = tempfile::tempdir().unwrap();
     let mut lib = Library::create(tmp.path().join("Test.library")).unwrap();
     let path = tmp.path().join("a.png");
-    RgbImage::from_pixel(20, 20, Rgb([1, 2, 3])).save(&path).unwrap();
+    RgbImage::from_pixel(20, 20, Rgb([1, 2, 3]))
+        .save(&path)
+        .unwrap();
     let id = lib.import_file(&path, &ImportOptions::default()).unwrap();
     let lib: falcon_server::Shared = Arc::new(Mutex::new(lib));
     let server = falcon_server::start(lib, 41760..41860, || {}).unwrap();
     assert_ne!(server.port, falcon_server::EAGLE_PORT);
-    let agent = ureq::Agent::config_builder().http_status_as_error(false).build().new_agent();
-    Env { _tmp: tmp, server, agent, id }
+    let agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .new_agent();
+    Env {
+        _tmp: tmp,
+        server,
+        agent,
+        id,
+    }
 }
 
 impl Env {
     fn get(&self, path: &str) -> (u16, Value) {
-        let url = format!("http://127.0.0.1:{}/api/v2/aiSearch/{path}", self.server.port);
+        let url = format!(
+            "http://127.0.0.1:{}/api/v2/aiSearch/{path}",
+            self.server.port
+        );
         let mut resp = self.agent.get(&url).call().unwrap();
-        (resp.status().as_u16(), serde_json::from_str(&resp.body_mut().read_to_string().unwrap()).unwrap())
+        (
+            resp.status().as_u16(),
+            serde_json::from_str(&resp.body_mut().read_to_string().unwrap()).unwrap(),
+        )
     }
 
     fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        let url = format!("http://127.0.0.1:{}/api/v2/aiSearch/{path}", self.server.port);
-        let mut resp = self.agent.post(&url).header("Content-Type", "application/json").send(body.to_string()).unwrap();
-        (resp.status().as_u16(), serde_json::from_str(&resp.body_mut().read_to_string().unwrap()).unwrap())
+        let url = format!(
+            "http://127.0.0.1:{}/api/v2/aiSearch/{path}",
+            self.server.port
+        );
+        let mut resp = self
+            .agent
+            .post(&url)
+            .header("Content-Type", "application/json")
+            .send(body.to_string())
+            .unwrap();
+        (
+            resp.status().as_u16(),
+            serde_json::from_str(&resp.body_mut().read_to_string().unwrap()).unwrap(),
+        )
     }
 }
 
@@ -70,16 +97,29 @@ impl AiSearch for Fake {
 fn without_a_model_every_route_says_so() {
     let e = env();
     for route in ["isInstalled", "isReady", "isStarting", "isSyncing"] {
-        assert_eq!(e.get(route), (200, json!({"status": "success", "data": false})), "{route}");
+        assert_eq!(
+            e.get(route),
+            (200, json!({"status": "success", "data": false})),
+            "{route}"
+        );
     }
     let (code, v) = e.get("getSyncStatus");
     assert_eq!(code, 200);
-    assert_eq!(v["data"], json!({"isSyncing": false, "done": 0, "total": 0, "pending": 0}));
+    assert_eq!(
+        v["data"],
+        json!({"isSyncing": false, "done": 0, "total": 0, "pending": 0})
+    );
     let (_, v) = e.get("checkServiceHealth");
-    assert_eq!(v["data"], json!({"healthy": false, "status": "notInstalled", "error": null}));
+    assert_eq!(
+        v["data"],
+        json!({"healthy": false, "status": "notInstalled", "error": null})
+    );
     let (code, v) = e.post("searchByText", json!({"query": "a cat"}));
     assert_eq!(code, 500);
-    assert!(v["message"].as_str().unwrap().contains("not installed"), "{v}");
+    assert!(
+        v["message"].as_str().unwrap().contains("not installed"),
+        "{v}"
+    );
     let (code, _) = e.get("searchByItemId?itemId=X");
     assert_eq!(code, 500);
     let (code, v) = e.post("searchByText", json!({}));
@@ -92,24 +132,50 @@ fn without_a_model_every_route_says_so() {
 #[test]
 fn while_loading_searches_say_not_ready() {
     let e = env();
-    let status = AiStatus { installed: true, starting: true, total: 3, ..Default::default() };
-    e.server.set_ai_search(Arc::new(Fake { status, id: e.id.clone(), asked: Mutex::default() }));
+    let status = AiStatus {
+        installed: true,
+        starting: true,
+        total: 3,
+        ..Default::default()
+    };
+    e.server.set_ai_search(Arc::new(Fake {
+        status,
+        id: e.id.clone(),
+        asked: Mutex::default(),
+    }));
     assert_eq!(e.get("isInstalled").1["data"], true);
     assert_eq!(e.get("isStarting").1["data"], true);
     assert_eq!(e.get("isReady").1["data"], false);
     assert_eq!(e.get("checkServiceHealth").1["data"]["status"], "starting");
     assert_eq!(e.get("getSyncStatus").1["data"]["pending"], 3);
     let (code, v) = e.post("searchByText", json!({"query": "a cat"}));
-    assert_eq!((code, v["message"].as_str()), (500, Some("AI Search is not ready")));
+    assert_eq!(
+        (code, v["message"].as_str()),
+        (500, Some("AI Search is not ready"))
+    );
 }
 
 #[test]
 fn searches_answer_items_with_scores_and_pass_the_query_on() {
     let e = env();
-    let status = AiStatus { installed: true, ready: true, syncing: true, done: 1, total: 2, ..Default::default() };
-    let fake = Arc::new(Fake { status, id: e.id.clone(), asked: Mutex::default() });
+    let status = AiStatus {
+        installed: true,
+        ready: true,
+        syncing: true,
+        done: 1,
+        total: 2,
+        ..Default::default()
+    };
+    let fake = Arc::new(Fake {
+        status,
+        id: e.id.clone(),
+        asked: Mutex::default(),
+    });
     e.server.set_ai_search(fake.clone());
-    assert_eq!(e.get("checkServiceHealth").1["data"], json!({"healthy": true, "status": "syncing", "error": null}));
+    assert_eq!(
+        e.get("checkServiceHealth").1["data"],
+        json!({"healthy": true, "status": "syncing", "error": null})
+    );
     assert_eq!(e.get("isSyncing").1["data"], true);
 
     let (code, v) = e.post("searchByText", json!({"query": "a cat", "limit": 7}));
@@ -121,7 +187,14 @@ fn searches_answer_items_with_scores_and_pass_the_query_on() {
     assert_eq!(list["data"][0]["name"], "a");
 
     let encoded = base64::engine::general_purpose::STANDARD.encode(b"picture");
-    assert_eq!(e.post("searchByBase64", json!({"base64": format!("data:image/png;base64,{encoded}")})).0, 200);
+    assert_eq!(
+        e.post(
+            "searchByBase64",
+            json!({"base64": format!("data:image/png;base64,{encoded}")})
+        )
+        .0,
+        200
+    );
     assert_eq!(e.post("searchByBase64", json!({"base64": "%%%"})).0, 500);
     assert_eq!(e.get(&format!("searchByItemId?itemId={}", e.id)).0, 200);
     let asked = fake.asked.lock().unwrap();

@@ -145,13 +145,18 @@ pub struct WebKit {
 
 impl WebKit {
     pub fn new(wake: impl Fn() + 'static) -> WebKit {
-        WebKit { wake: Rc::new(wake), rules: Rc::default() }
+        WebKit {
+            wake: Rc::new(wake),
+            rules: Rc::default(),
+        }
     }
 
     /// Starts compiling the rule list; on failure the rules stay unusable.
     fn compile(&mut self) {
         *self.rules.borrow_mut() = Rules::Failed;
-        let Some(store) = AnyClass::get(c"WKContentRuleListStore") else { return };
+        let Some(store) = AnyClass::get(c"WKContentRuleListStore") else {
+            return;
+        };
         let dir = std::env::temp_dir().join(format!("falcon-page-rules-{}", std::process::id()));
         if std::fs::create_dir_all(&dir).is_err() {
             return;
@@ -183,7 +188,10 @@ impl WebKit {
     }
 
     fn configuration(rules: &AnyObject) -> Option<Retained<AnyObject>> {
-        let (conf, store) = (AnyClass::get(c"WKWebViewConfiguration")?, AnyClass::get(c"WKWebsiteDataStore")?);
+        let (conf, store) = (
+            AnyClass::get(c"WKWebViewConfiguration")?,
+            AnyClass::get(c"WKWebsiteDataStore")?,
+        );
         // SAFETY: WebKit's configuration setters on new objects, with the
         // argument types they declare; getters are checked for nil.
         unsafe {
@@ -223,10 +231,15 @@ impl Engine for WebKit {
             return None;
         }
         let rules = self.rules.borrow();
-        let Rules::Ready(rules) = &*rules else { return None };
+        let Rules::Ready(rules) = &*rules else {
+            return None;
+        };
         let conf = Self::configuration(rules)?;
         let (w, h) = (f64::from(size.0), f64::from(size.1));
-        let shared = Rc::new(Shared { events: RefCell::default(), wake: self.wake.clone() });
+        let shared = Rc::new(Shared {
+            events: RefCell::default(),
+            wake: self.wake.clone(),
+        });
         let delegate = Delegate::new(mtm, shared.clone());
         let bounds = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(w, h));
         let frame = NSRect::new(NSPoint::new(OFF_SCREEN, OFF_SCREEN), NSSize::new(w, h));
@@ -237,15 +250,24 @@ impl Engine for WebKit {
         unsafe {
             let web = AnyClass::get(c"WKWebView")?;
             let alloc: Allocated<AnyObject> = msg_send![web, alloc];
-            let view: Option<Retained<AnyObject>> = msg_send![alloc, initWithFrame: bounds, configuration: &*conf];
+            let view: Option<Retained<AnyObject>> =
+                msg_send![alloc, initWithFrame: bounds, configuration: &*conf];
             let view = view?;
-            let window = NSWindow::initWithContentRect_styleMask_backing_defer(mtm.alloc(), frame, NSWindowStyleMask::Borderless, NSBackingStoreType::Buffered, false);
+            let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+                mtm.alloc(),
+                frame,
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            );
             window.setReleasedWhenClosed(false);
             window.setIgnoresMouseEvents(true);
             window.setHasShadow(false);
             window.setCanHide(false);
             window.setExcludedFromWindowsMenu(true);
-            window.setCollectionBehavior(NSWindowCollectionBehavior::Transient | NSWindowCollectionBehavior::IgnoresCycle);
+            window.setCollectionBehavior(
+                NSWindowCollectionBehavior::Transient | NSWindowCollectionBehavior::IgnoresCycle,
+            );
             let _: () = msg_send![&*window, setContentView: &*view];
             // Below everything and never made key: on no screen, but
             // WebKit draws for it.
@@ -255,7 +277,13 @@ impl Engine for WebKit {
             let class = AnyClass::get(c"NSURLRequest")?;
             let request: Option<Retained<AnyObject>> = msg_send![class, requestWithURL: &*nsurl];
             let _: Option<Retained<AnyObject>> = msg_send![&*view, loadRequest: &*request?];
-            Some(WebPage { view, window, _delegate: delegate, shared, asked: Cell::new(false) })
+            Some(WebPage {
+                view,
+                window,
+                _delegate: delegate,
+                shared,
+                asked: Cell::new(false),
+            })
         }
     }
 }
@@ -282,7 +310,11 @@ impl Page for WebPage {
         let done = RcBlock::new(move |image: *mut AnyObject, _error: *mut NSError| {
             // SAFETY: WebKit hands a live NSImage or nil; TIFFRepresentation
             // returns NSData or nil.
-            let data: Option<Retained<NSData>> = unsafe { image.as_ref().and_then(|image| msg_send![image, TIFFRepresentation]) };
+            let data: Option<Retained<NSData>> = unsafe {
+                image
+                    .as_ref()
+                    .and_then(|image| msg_send![image, TIFFRepresentation])
+            };
             shared.push(data.map_or(PageEvent::ShotFailed, |d| PageEvent::Shot(d.to_vec())));
         });
         let Some(class) = AnyClass::get(c"WKSnapshotConfiguration") else {
@@ -305,7 +337,8 @@ impl Drop for WebPage {
         // SAFETY: WKWebView and NSWindow methods on the live objects; nil
         // clears the view's delegate.
         unsafe {
-            let _: () = msg_send![&*self.view, setNavigationDelegate: std::ptr::null::<AnyObject>()];
+            let _: () =
+                msg_send![&*self.view, setNavigationDelegate: std::ptr::null::<AnyObject>()];
             let _: () = msg_send![&*self.view, stopLoading];
         }
         self.window.orderOut(None);

@@ -9,8 +9,8 @@ use falcon_library::model::Item;
 use falcon_library::webp_convert::{Converted, Format};
 
 use crate::app::{App, lock};
-use crate::theme as t;
 use crate::locale::{tr, tr_nf, trf};
+use crate::theme as t;
 use crate::ui::dialogs::progress::Outcome;
 
 /// The confirmation waiting for an answer: the WebP items and the format.
@@ -20,27 +20,55 @@ pub(crate) struct State {
 }
 
 /// The WebP items among `targets`, in order.
-pub(crate) fn webps<'a>(targets: &[String], item: impl Fn(&str) -> Option<&'a Item>) -> Vec<String> {
-    targets.iter().filter(|id| item(id).is_some_and(|i| i.ext.eq_ignore_ascii_case("webp"))).cloned().collect()
+pub(crate) fn webps<'a>(
+    targets: &[String],
+    item: impl Fn(&str) -> Option<&'a Item>,
+) -> Vec<String> {
+    targets
+        .iter()
+        .filter(|id| item(id).is_some_and(|i| i.ext.eq_ignore_ascii_case("webp")))
+        .cloned()
+        .collect()
 }
 
 /// The toast for a finished conversion.
 pub(crate) fn summary(done: usize, skipped: usize, format: Format, stopped: bool) -> String {
     let fmt = format.ext().to_uppercase();
     let mut msg = if stopped {
-        tr_nf(done, "Stopped after converting {n} item to {format}", "Stopped after converting {n} items to {format}", &[("format", &fmt)])
+        tr_nf(
+            done,
+            "Stopped after converting {n} item to {format}",
+            "Stopped after converting {n} items to {format}",
+            &[("format", &fmt)],
+        )
     } else {
-        tr_nf(done, "Converted {n} item to {format}", "Converted {n} items to {format}", &[("format", &fmt)])
+        tr_nf(
+            done,
+            "Converted {n} item to {format}",
+            "Converted {n} items to {format}",
+            &[("format", &fmt)],
+        )
     };
     if skipped > 0 {
-        msg = tr_nf(skipped, "{message}; skipped {n} item (animated)", "{message}; skipped {n} items (animated)", &[("message", &msg)]);
+        msg = tr_nf(
+            skipped,
+            "{message}; skipped {n} item (animated)",
+            "{message}; skipped {n} items (animated)",
+            &[("message", &msg)],
+        );
     }
     msg
 }
 
 impl App {
     /// The Convert WebP submenu, for a WebP item.
-    pub(crate) fn webp_menu(&mut self, ui: &mut Ui, lib: &Library, item: &Item, targets: &[String]) {
+    pub(crate) fn webp_menu(
+        &mut self,
+        ui: &mut Ui,
+        lib: &Library,
+        item: &Item,
+        targets: &[String],
+    ) {
         if !item.ext.eq_ignore_ascii_case("webp") {
             return;
         }
@@ -59,7 +87,9 @@ impl App {
 
     /// Eagle's warning before converting.
     pub(crate) fn webp_dialog(&mut self, ctx: &egui::Context) {
-        let Some((ids, format)) = self.tools.webp.confirm.clone() else { return };
+        let Some((ids, format)) = self.tools.webp.confirm.clone() else {
+            return;
+        };
         let fmt = format.ext().to_uppercase();
         let mut answer = None;
         let modal = egui::Modal::new(egui::Id::unique("webp-convert-confirm")).show(ctx, |ui| {
@@ -90,11 +120,16 @@ impl App {
 
     /// Converts one item at a time behind the progress modal.
     fn start_webp_convert(&mut self, ids: Vec<String>, format: Format) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         if self.operation_running() {
             return;
         }
-        let h = self.ws.op.start(&self.ctx, tr("Converting WebP"), ids.len(), true);
+        let h = self
+            .ws
+            .op
+            .start(&self.ctx, tr("Converting WebP"), ids.len(), true);
         std::thread::spawn(move || {
             let (mut done, mut skipped, mut failures, mut kept) = (0, 0, Vec::new(), 0);
             let mut forget = Vec::new();
@@ -102,7 +137,10 @@ impl App {
                 if h.cancelled() {
                     break;
                 }
-                let name = lock(&shared).item(id).map(|i| format!("{}.{}", i.name, i.ext)).unwrap_or_default();
+                let name = lock(&shared)
+                    .item(id)
+                    .map(|i| format!("{}.{}", i.name, i.ext))
+                    .unwrap_or_default();
                 h.step(n, name.clone());
                 let result = lock(&shared).convert_webp(id, format, crate::auto_import::trash);
                 match result {
@@ -110,7 +148,10 @@ impl App {
                     Ok(Converted::KeptOld(p)) => {
                         done += 1;
                         kept += 1;
-                        crate::errlog::error(&format!("Convert WebP: couldn't move {} to the Trash", p.display()));
+                        crate::errlog::error(&format!(
+                            "Convert WebP: couldn't move {} to the Trash",
+                            p.display()
+                        ));
                     }
                     Ok(Converted::Animated) => skipped += 1,
                     Ok(Converted::NotWebp) => {}
@@ -139,7 +180,13 @@ impl App {
                     &[("message", &message)],
                 ));
             }
-            h.finish(Outcome { message, error, forget, changed: done > 0, ..Default::default() });
+            h.finish(Outcome {
+                message,
+                error,
+                forget,
+                changed: done > 0,
+                ..Default::default()
+            });
         });
     }
 }
@@ -151,15 +198,27 @@ mod tests {
     #[test]
     fn summaries() {
         assert_eq!(summary(1, 0, Format::Png, false), "Converted 1 item to PNG");
-        assert_eq!(summary(3, 2, Format::Jpg, false), "Converted 3 items to JPG; skipped 2 items (animated)");
-        assert_eq!(summary(2, 0, Format::Png, true), "Stopped after converting 2 items to PNG");
+        assert_eq!(
+            summary(3, 2, Format::Jpg, false),
+            "Converted 3 items to JPG; skipped 2 items (animated)"
+        );
+        assert_eq!(
+            summary(2, 0, Format::Png, true),
+            "Stopped after converting 2 items to PNG"
+        );
     }
 
     #[test]
     fn only_webps_are_taken() {
-        let item = |id: &str, ext: &str| Item { id: id.into(), ext: ext.into(), ..empty() };
+        let item = |id: &str, ext: &str| Item {
+            id: id.into(),
+            ext: ext.into(),
+            ..empty()
+        };
         let items = [item("A", "webp"), item("B", "png"), item("C", "WEBP")];
-        let got = webps(&["A".into(), "B".into(), "C".into(), "D".into()], |id| items.iter().find(|i| i.id == id));
+        let got = webps(&["A".into(), "B".into(), "C".into(), "D".into()], |id| {
+            items.iter().find(|i| i.id == id)
+        });
         assert_eq!(got, ["A", "C"]);
     }
 

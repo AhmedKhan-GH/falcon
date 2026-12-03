@@ -32,11 +32,20 @@ pub struct ItemRename {
 impl ItemRename {
     fn rename(&self) -> Rename {
         let method = if self.replace {
-            Method::Replace { find: self.find.clone(), with: self.with.clone() }
+            Method::Replace {
+                find: self.find.clone(),
+                with: self.with.clone(),
+            }
         } else {
-            Method::Format { template: self.template.clone(), start: self.start }
+            Method::Format {
+                template: self.template.clone(),
+                start: self.start,
+            }
         };
-        Rename { method, case: self.case }
+        Rename {
+            method,
+            case: self.case,
+        }
     }
 }
 
@@ -49,12 +58,24 @@ fn is_emoji(c: char) -> bool {
 /// A name made from a template, cleaned as Eagle cleans item names: no
 /// `/`, `%` or emoji. An emptied name keeps the original.
 pub fn clean_item_name(name: &str, original: &str) -> String {
-    let out: String = name.chars().filter(|&c| c != '/' && c != '%' && !is_emoji(c)).collect();
-    if out.trim().is_empty() { original.to_string() } else { out }
+    let out: String = name
+        .chars()
+        .filter(|&c| c != '/' && c != '%' && !is_emoji(c))
+        .collect();
+    if out.trim().is_empty() {
+        original.to_string()
+    } else {
+        out
+    }
 }
 
 /// The new name of each item (id, old name, new name) under `rename`.
-pub fn item_renames(rename: &Rename, items: &[&Item], folder_name: impl Fn(&str) -> Option<String>, now: chrono::DateTime<chrono::Local>) -> Vec<(String, String, String)> {
+pub fn item_renames(
+    rename: &Rename,
+    items: &[&Item],
+    folder_name: impl Fn(&str) -> Option<String>,
+    now: chrono::DateTime<chrono::Local>,
+) -> Vec<(String, String, String)> {
     items
         .iter()
         .enumerate()
@@ -62,7 +83,13 @@ pub fn item_renames(rename: &Rename, items: &[&Item], folder_name: impl Fn(&str)
             let folders: Vec<String> = it.folders.iter().filter_map(|f| folder_name(f)).collect();
             // Eagle falls back to the date added for missing file times.
             let pick = |t: u64| if t > 0 { t } else { it.modification_time };
-            let s = Subject { name: &it.name, modified: pick(it.mtime), created: pick(it.btime), tags: &it.tags, folders: &folders };
+            let s = Subject {
+                name: &it.name,
+                modified: pick(it.mtime),
+                created: pick(it.btime),
+                tags: &it.tags,
+                folders: &folders,
+            };
             let mut new = rename.apply(&s, i, now);
             if matches!(rename.method, Method::Format { .. }) {
                 new = clean_item_name(&new, &it.name);
@@ -101,10 +128,14 @@ impl App {
     /// they were last added to. On the Uncategorized page they leave the
     /// grid, so the selection moves on.
     pub(crate) fn add_to_last_used(&mut self, ids: Vec<String>) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let target = {
             let lib = crate::app::lock(&shared);
-            last_used(&self.recent_folders, |id| crate::logic::find_folder(&lib.metadata.folders, id).is_some())
+            last_used(&self.recent_folders, |id| {
+                crate::logic::find_folder(&lib.metadata.folders, id).is_some()
+            })
         };
         let Some(fid) = target else {
             self.flash(tr("No folder used yet"));
@@ -143,19 +174,29 @@ impl App {
     /// The Rename dialog for several items: a template with Eagle's tokens
     /// or a find and replace, a case change and a preview.
     pub(crate) fn item_rename_dialog(&mut self, ctx: &egui::Context, lib: &Library) {
-        let Some(mut d) = self.item_rename.take() else { return };
+        let Some(mut d) = self.item_rename.take() else {
+            return;
+        };
         let items: Vec<&Item> = d.ids.iter().filter_map(|id| lib.item(id)).collect();
         let rename = d.rename();
-        let folder_name = |id: &str| logic::find_folder(&lib.metadata.folders, id).map(|f| f.name.clone());
+        let folder_name =
+            |id: &str| logic::find_folder(&lib.metadata.folders, id).map(|f| f.name.clone());
         let previews = item_renames(&rename, &items, folder_name, chrono::Local::now());
         let mut keep = !previews.is_empty();
         let mut apply = false;
         let modal = egui::Modal::new(egui::Id::unique("item-batch-rename")).show(ctx, |ui| {
             ui.set_width(480.0);
-            ui.label(RichText::new(tr_n(previews.len(), "Rename {n} Item", "Rename {n} Items")).size(15.0));
+            ui.label(
+                RichText::new(tr_n(previews.len(), "Rename {n} Item", "Rename {n} Items"))
+                    .size(15.0),
+            );
             ui.add_space(6.0);
             if d.confirming {
-                ui.label(tr_n(previews.len(), "This renames {n} item. Go ahead?", "This renames {n} items. Go ahead?"));
+                ui.label(tr_n(
+                    previews.len(),
+                    "This renames {n} item. Go ahead?",
+                    "This renames {n} items. Go ahead?",
+                ));
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(tr("Rename")).clicked() {
@@ -173,51 +214,78 @@ impl App {
             });
             ui.add_space(4.0);
             if d.replace {
-                egui::Grid::new("item-rename-replace").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                    ui.label(tr("Find"));
-                    ui.add(TextEdit::singleline(&mut d.find).hint_text(tr("Text, or /pattern/flags")).desired_width(360.0));
-                    ui.end_row();
-                    ui.label(tr("Replace with"));
-                    ui.add(TextEdit::singleline(&mut d.with).desired_width(360.0));
-                    ui.end_row();
-                });
-            } else {
-                egui::Grid::new("item-rename-format").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                    ui.label(tr("Name"));
-                    ui.horizontal(|ui| {
-                        ui.add(TextEdit::singleline(&mut d.template).desired_width(290.0));
-                        crate::ui::menus::insert::insert_menu(ui, &mut d.template, true);
+                egui::Grid::new("item-rename-replace")
+                    .num_columns(2)
+                    .spacing([8.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label(tr("Find"));
+                        ui.add(
+                            TextEdit::singleline(&mut d.find)
+                                .hint_text(tr("Text, or /pattern/flags"))
+                                .desired_width(360.0),
+                        );
+                        ui.end_row();
+                        ui.label(tr("Replace with"));
+                        ui.add(TextEdit::singleline(&mut d.with).desired_width(360.0));
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label(tr("Start at"));
-                    ui.add(egui::DragValue::new(&mut d.start).range(0..=999_999));
-                    ui.end_row();
-                });
+            } else {
+                egui::Grid::new("item-rename-format")
+                    .num_columns(2)
+                    .spacing([8.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label(tr("Name"));
+                        ui.horizontal(|ui| {
+                            ui.add(TextEdit::singleline(&mut d.template).desired_width(290.0));
+                            crate::ui::menus::insert::insert_menu(ui, &mut d.template, true);
+                        });
+                        ui.end_row();
+                        ui.label(tr("Start at"));
+                        ui.add(egui::DragValue::new(&mut d.start).range(0..=999_999));
+                        ui.end_row();
+                    });
             }
             ui.horizontal(|ui| {
                 ui.label(tr("Case"));
-                egui::ComboBox::from_id_salt("item-rename-case").selected_text(case_label(d.case)).show_ui(ui, |ui| {
-                    for c in [TextCase::Keep, TextCase::Upper, TextCase::Lower, TextCase::Capitalize] {
-                        ui.selectable_value(&mut d.case, c, case_label(c));
-                    }
-                });
+                egui::ComboBox::from_id_salt("item-rename-case")
+                    .selected_text(case_label(d.case))
+                    .show_ui(ui, |ui| {
+                        for c in [
+                            TextCase::Keep,
+                            TextCase::Upper,
+                            TextCase::Lower,
+                            TextCase::Capitalize,
+                        ] {
+                            ui.selectable_value(&mut d.case, c, case_label(c));
+                        }
+                    });
             });
             ui.add_space(6.0);
             ui.separator();
-            egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
-                egui::Grid::new("item-rename-preview").num_columns(3).striped(true).spacing([10.0, 4.0]).show(ui, |ui| {
-                    for (_, before, after) in &previews {
-                        ui.label(RichText::new(before).color(t::p().text_muted));
-                        ui.label("→");
-                        ui.label(after);
-                        ui.end_row();
-                    }
+            egui::ScrollArea::vertical()
+                .max_height(220.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    egui::Grid::new("item-rename-preview")
+                        .num_columns(3)
+                        .striped(true)
+                        .spacing([10.0, 4.0])
+                        .show(ui, |ui| {
+                            for (_, before, after) in &previews {
+                                ui.label(RichText::new(before).color(t::p().text_muted));
+                                ui.label("→");
+                                ui.label(after);
+                                ui.end_row();
+                            }
+                        });
                 });
-            });
             ui.separator();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let ready = d.rename().is_ready();
-                if ui.add_enabled(ready, egui::Button::new(tr("Rename"))).clicked() {
+                if ui
+                    .add_enabled(ready, egui::Button::new(tr("Rename")))
+                    .clicked()
+                {
                     if previews.len() >= RENAME_ASK {
                         d.confirming = true;
                     } else {
@@ -237,7 +305,11 @@ impl App {
             if !d.replace {
                 self.rename_template.clone_from(&d.template);
             }
-            let changed: Vec<(String, String)> = previews.into_iter().filter(|(_, a, b)| a != b).map(|(id, _, b)| (id, b)).collect();
+            let changed: Vec<(String, String)> = previews
+                .into_iter()
+                .filter(|(_, a, b)| a != b)
+                .map(|(id, _, b)| (id, b))
+                .collect();
             if !changed.is_empty() {
                 self.ws.edit = None;
                 self.ws.actions.push(Action::Edit(Op::RenameItems(changed)));
@@ -255,8 +327,14 @@ impl App {
             if ui.button(tr("All")).clicked() {
                 self.open_item_location(&item.id, None);
             }
-            let folders: Vec<(String, String)> =
-                item.folders.iter().filter_map(|id| logic::find_folder(&lib.metadata.folders, id).map(|f| (f.id.clone(), f.name.clone()))).collect();
+            let folders: Vec<(String, String)> = item
+                .folders
+                .iter()
+                .filter_map(|id| {
+                    logic::find_folder(&lib.metadata.folders, id)
+                        .map(|f| (f.id.clone(), f.name.clone()))
+                })
+                .collect();
             if !folders.is_empty() {
                 ui.separator();
             }
@@ -308,18 +386,44 @@ mod tests {
 
     #[test]
     fn items_rename_with_tokens_and_lose_slashes_percent_and_emoji() {
-        let (a, b) = (item("cat", &["b", "a"], &["F2", "F1"]), item("dog", &[], &[]));
+        let (a, b) = (
+            item("cat", &["b", "a"], &["F2", "F1"]),
+            item("dog", &[], &[]),
+        );
         let names = |id: &str| Some(format!("Folder {id}"));
         let now = chrono::Local::now();
-        let fmt = |template: &str| Rename { method: Method::Format { template: template.into(), start: 1 }, case: TextCase::Keep };
+        let fmt = |template: &str| Rename {
+            method: Method::Format {
+                template: template.into(),
+                start: 1,
+            },
+            case: TextCase::Keep,
+        };
         let out = item_renames(&fmt("* %NN %T %F"), &[&a, &b], names, now);
-        assert_eq!(out[0], ("cat".into(), "cat".into(), "cat 01 a-b Folder F1-Folder F2".into()));
+        assert_eq!(
+            out[0],
+            (
+                "cat".into(),
+                "cat".into(),
+                "cat 01 a-b Folder F1-Folder F2".into()
+            )
+        );
         assert_eq!(out[1].2, "dog 02  ");
         let out = item_renames(&fmt("a/b 100%🙂 x"), &[&a], names, now);
         assert_eq!(out[0].2, "ab 100 x");
-        assert_eq!(item_renames(&fmt("🙂"), &[&a], names, now)[0].2, "cat", "an emptied name keeps the original");
+        assert_eq!(
+            item_renames(&fmt("🙂"), &[&a], names, now)[0].2,
+            "cat",
+            "an emptied name keeps the original"
+        );
         // Find and replace isn't cleaned (the library sanitises the name).
-        let rep = Rename { method: Method::Replace { find: "a".into(), with: "%".into() }, case: TextCase::Upper };
+        let rep = Rename {
+            method: Method::Replace {
+                find: "a".into(),
+                with: "%".into(),
+            },
+            case: TextCase::Upper,
+        };
         assert_eq!(item_renames(&rep, &[&a], names, now)[0].2, "C%T");
         // Missing file times fall back to the date added.
         let m = item_renames(&fmt("%M"), &[&a], names, now);
@@ -343,6 +447,10 @@ mod tests {
         assert_eq!(last_used(&list, |id| id != "gone"), Some("b".into()));
         assert_eq!(last_used(&list, |_| false), None);
         let far: Vec<String> = (0..10).map(|i| i.to_string()).collect();
-        assert_eq!(last_used(&far, |id| id == "9"), None, "only the first eight count");
+        assert_eq!(
+            last_used(&far, |id| id == "9"),
+            None,
+            "only the first eight count"
+        );
     }
 }

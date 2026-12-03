@@ -45,9 +45,20 @@ impl App {
         if self.ws.lib.is_none() {
             return;
         }
-        let clip = arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default();
+        let clip = arboard::Clipboard::new()
+            .and_then(|mut c| c.get_text())
+            .unwrap_or_default();
         let l = &mut self.link_import;
-        *l = LinkImport { open: true, text: link_import::prefill(&clip), focus: true, rx: l.rx.take(), expected: l.expected, folders: std::mem::take(&mut l.folders), bookmarks: std::mem::take(&mut l.bookmarks), ..Default::default() };
+        *l = LinkImport {
+            open: true,
+            text: link_import::prefill(&clip),
+            focus: true,
+            rx: l.rx.take(),
+            expected: l.expected,
+            folders: std::mem::take(&mut l.folders),
+            bookmarks: std::mem::take(&mut l.bookmarks),
+            ..Default::default()
+        };
     }
 
     /// Draws the box and takes in the files the fetch has finished.
@@ -135,7 +146,9 @@ impl App {
 
     /// Queues the files the fetch has produced since last frame.
     fn collect_fetched(&mut self) {
-        let Some(rx) = &self.link_import.rx else { return };
+        let Some(rx) = &self.link_import.rx else {
+            return;
+        };
         let mut got = Vec::new();
         let finished = loop {
             match rx.try_recv() {
@@ -158,7 +171,10 @@ impl App {
                 let _ = std::fs::remove_file(&r.path);
                 continue;
             }
-            if r.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("url")) {
+            if r.path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("url"))
+            {
                 self.link_import.bookmarks.insert(r.address.clone());
             }
             let mut opts = self.prefs.import_options(self.link_import.folders.clone());
@@ -166,7 +182,11 @@ impl App {
             jobs.push(Job { path: r.path, opts });
         }
         if failed > 0 {
-            self.flash_error(tr_n(failed, "{n} link could not be saved", "{n} links could not be saved"));
+            self.flash_error(tr_n(
+                failed,
+                "{n} link could not be saved",
+                "{n} links could not be saved",
+            ));
         }
         self.spawn_import(jobs);
     }

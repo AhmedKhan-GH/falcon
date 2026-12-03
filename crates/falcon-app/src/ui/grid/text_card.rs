@@ -24,7 +24,9 @@ impl App {
             Some(_) => None,
             None => Some(self.shell.text_cards.read(item, lib.root())),
         };
-        let text = tc::record_text(item).or(read.as_deref()).unwrap_or_default();
+        let text = tc::record_text(item)
+            .or(read.as_deref())
+            .unwrap_or_default();
         let look = tc::look(rect.width());
         let width = (rect.width() - 2.0 * look.side).max(1.0);
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
@@ -32,7 +34,16 @@ impl App {
         let wrapped = |s: &str, size: f32, spacing: f32, color| {
             let mut job = LayoutJob::default();
             job.wrap.max_width = width;
-            job.append(s, 0.0, TextFormat { font_id: font(size), color, line_height: Some(size * spacing), ..Default::default() });
+            job.append(
+                s,
+                0.0,
+                TextFormat {
+                    font_id: font(size),
+                    color,
+                    line_height: Some(size * spacing),
+                    ..Default::default()
+                },
+            );
             painter.layout_job(job)
         };
         let x = rect.left() + look.side;
@@ -47,7 +58,11 @@ impl App {
                 break;
             }
             let g = wrapped(line, look.body, 1.5, body);
-            let h = if line.is_empty() { look.body * 1.5 } else { g.size().y };
+            let h = if line.is_empty() {
+                look.body * 1.5
+            } else {
+                g.size().y
+            };
             painter.galley(Pos2::new(x, y), g, body);
             y += h + look.body * 0.5;
         }

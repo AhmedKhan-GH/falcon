@@ -6,13 +6,15 @@ use std::collections::{HashMap, HashSet};
 
 use eframe::egui::{self, RichText, TextEdit, Ui};
 use falcon_library::Library;
-use falcon_library::search::{self, Clock, DateField, DateFilter, DatePreset, DurationUnit, FontFilter, Shape, TextFilter};
+use falcon_library::search::{
+    self, Clock, DateField, DateFilter, DatePreset, DurationUnit, FontFilter, Shape, TextFilter,
+};
 
 use super::filter_chip;
 use crate::app::App;
 use crate::locale::{tr, tr_key};
-use crate::search_state::FilterKind;
 use crate::logic;
+use crate::search_state::FilterKind;
 use crate::theme as t;
 
 /// Text typed into the new chips, kept between frames.
@@ -88,7 +90,11 @@ impl MediaFilterUi {
     }
 }
 
-const DATE_TABS: [(DateField, &str); 3] = [(DateField::Imported, tr_key("Imported")), (DateField::Modified, tr_key("Modified")), (DateField::Created, tr_key("Created"))];
+const DATE_TABS: [(DateField, &str); 3] = [
+    (DateField::Imported, tr_key("Imported")),
+    (DateField::Modified, tr_key("Modified")),
+    (DateField::Created, tr_key("Created")),
+];
 
 fn date_rule(f: &mut search::Filter, field: DateField) -> &mut DateFilter {
     match field {
@@ -99,7 +105,9 @@ fn date_rule(f: &mut search::Filter, field: DateField) -> &mut DateFilter {
 }
 
 fn menu(resp: &egui::Response, add: impl FnOnce(&mut Ui)) {
-    egui::Popup::menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(add);
+    egui::Popup::menu(resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(add);
 }
 
 fn muted(ui: &mut Ui, text: &str) {
@@ -120,18 +128,34 @@ impl App {
                 let dims = (f.width, f.height);
                 if dims_fields_stale(&fui.w_min, &fui.w_max, &fui.h_min, &fui.h_max, dims) {
                     let t = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_default();
-                    (fui.w_min, fui.w_max, fui.h_min, fui.h_max) = (t(f.width.0), t(f.width.1), t(f.height.0), t(f.height.1));
+                    (fui.w_min, fui.w_max, fui.h_min, fui.h_max) =
+                        (t(f.width.0), t(f.width.1), t(f.height.0), t(f.height.1));
                 }
                 let resp = filter_chip(ui, tr("Dimensions"), dimensions_summary(f.width, f.height));
                 menu(&resp, |ui| {
                     ui.set_min_width(200.0);
                     let mut changed = false;
-                    for (name, lo, hi) in [("W", &mut fui.w_min, &mut fui.w_max), ("H", &mut fui.h_min, &mut fui.h_max)] {
+                    for (name, lo, hi) in [
+                        ("W", &mut fui.w_min, &mut fui.w_max),
+                        ("H", &mut fui.h_min, &mut fui.h_max),
+                    ] {
                         ui.horizontal(|ui| {
                             ui.label(name);
-                            changed |= ui.add(TextEdit::singleline(lo).desired_width(64.0).hint_text(tr("Min"))).changed();
+                            changed |= ui
+                                .add(
+                                    TextEdit::singleline(lo)
+                                        .desired_width(64.0)
+                                        .hint_text(tr("Min")),
+                                )
+                                .changed();
                             ui.label("–");
-                            changed |= ui.add(TextEdit::singleline(hi).desired_width(64.0).hint_text(tr("Max"))).changed();
+                            changed |= ui
+                                .add(
+                                    TextEdit::singleline(hi)
+                                        .desired_width(64.0)
+                                        .hint_text(tr("Max")),
+                                )
+                                .changed();
                             muted(ui, "px");
                         });
                     }
@@ -139,7 +163,9 @@ impl App {
                         f.width = (parse_whole(&fui.w_min), parse_whole(&fui.w_max));
                         f.height = (parse_whole(&fui.h_min), parse_whole(&fui.h_max));
                     }
-                    if (f.width, f.height) != ((None, None), (None, None)) && ui.button(tr("Clear")).clicked() {
+                    if (f.width, f.height) != ((None, None), (None, None))
+                        && ui.button(tr("Clear")).clicked()
+                    {
                         f.width = (None, None);
                         f.height = (None, None);
                         (fui.w_min, fui.w_max, fui.h_min, fui.h_max) = Default::default();
@@ -150,7 +176,10 @@ impl App {
                 // Size: file size in KB or MB.
                 if size_fields_stale(&fui.size_min, &fui.size_max, fui.size_mb, f.size) {
                     // A saved filter set the rule: show its bounds in KB.
-                    let kb = |v: Option<u64>| v.map(|b| format!("{}", b as f64 / 1024.0)).unwrap_or_default();
+                    let kb = |v: Option<u64>| {
+                        v.map(|b| format!("{}", b as f64 / 1024.0))
+                            .unwrap_or_default()
+                    };
                     fui.size_min = kb(f.size.0);
                     fui.size_max = kb(f.size.1);
                     fui.size_mb = false;
@@ -160,18 +189,36 @@ impl App {
                     ui.set_min_width(220.0);
                     let mut changed = false;
                     ui.horizontal(|ui| {
-                        changed |= ui.add(TextEdit::singleline(&mut fui.size_min).desired_width(64.0).hint_text(tr("Min"))).changed();
+                        changed |= ui
+                            .add(
+                                TextEdit::singleline(&mut fui.size_min)
+                                    .desired_width(64.0)
+                                    .hint_text(tr("Min")),
+                            )
+                            .changed();
                         ui.label("–");
-                        changed |= ui.add(TextEdit::singleline(&mut fui.size_max).desired_width(64.0).hint_text(tr("Max"))).changed();
+                        changed |= ui
+                            .add(
+                                TextEdit::singleline(&mut fui.size_max)
+                                    .desired_width(64.0)
+                                    .hint_text(tr("Max")),
+                            )
+                            .changed();
                         let before = fui.size_mb;
-                        egui::ComboBox::from_id_salt("size-unit").width(56.0).selected_text(if fui.size_mb { "MB" } else { "KB" }).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut fui.size_mb, false, "KB");
-                            ui.selectable_value(&mut fui.size_mb, true, "MB");
-                        });
+                        egui::ComboBox::from_id_salt("size-unit")
+                            .width(56.0)
+                            .selected_text(if fui.size_mb { "MB" } else { "KB" })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut fui.size_mb, false, "KB");
+                                ui.selectable_value(&mut fui.size_mb, true, "MB");
+                            });
                         changed |= before != fui.size_mb;
                     });
                     if changed {
-                        f.size = (parse_size(&fui.size_min, fui.size_mb), parse_size(&fui.size_max, fui.size_mb));
+                        f.size = (
+                            parse_size(&fui.size_min, fui.size_mb),
+                            parse_size(&fui.size_max, fui.size_mb),
+                        );
                     }
                     if f.size != (None, None) && ui.button(tr("Clear")).clicked() {
                         f.size = (None, None);
@@ -183,7 +230,9 @@ impl App {
             FilterKind::Comment => {
                 // Comment: the same menu as Notes and URL, over an item's comments.
                 let resp = filter_chip(ui, tr("Comment"), text_filter_summary(&f.comments));
-                menu(&resp, |ui| super::text_filter_menu(ui, &mut f.comments, &mut fui.comment_text));
+                menu(&resp, |ui| {
+                    super::text_filter_menu(ui, &mut f.comments, &mut fui.comment_text)
+                });
             }
             FilterKind::Date => {
                 // Date: one chip with a tab per timestamp, to keep the bar short.
@@ -191,7 +240,8 @@ impl App {
                 let active: Vec<usize> = (0..3).filter(|&n| rules[n].is_active()).collect();
                 let value = match active.as_slice() {
                     [] => None,
-                    [n] => logic::date_summary(rules[*n]).map(|s| format!("{} {s}", tr(DATE_TABS[*n].1))),
+                    [n] => logic::date_summary(rules[*n])
+                        .map(|s| format!("{} {s}", tr(DATE_TABS[*n].1))),
                     many => Some(many.len().to_string()),
                 };
                 let resp = filter_chip(ui, tr("Date"), value);
@@ -199,8 +249,15 @@ impl App {
                     ui.set_min_width(240.0);
                     ui.horizontal(|ui| {
                         for (n, (_, name)) in DATE_TABS.iter().enumerate() {
-                            let dot = if date_rule(f, DATE_TABS[n].0).is_active() { " •" } else { "" };
-                            if ui.selectable_label(fui.date_tab == n, format!("{}{dot}", tr(name))).clicked() {
+                            let dot = if date_rule(f, DATE_TABS[n].0).is_active() {
+                                " •"
+                            } else {
+                                ""
+                            };
+                            if ui
+                                .selectable_label(fui.date_tab == n, format!("{}{dot}", tr(name)))
+                                .clicked()
+                            {
                                 fui.date_tab = n;
                             }
                         }
@@ -211,9 +268,14 @@ impl App {
                     let clock = Clock::local();
                     let rule = date_rule(f, field);
                     for p in DatePreset::ALL {
-                        let n = live().filter(|i| p.matches(field.value(i) as i64, clock)).count();
+                        let n = live()
+                            .filter(|i| p.matches(field.value(i) as i64, clock))
+                            .count();
                         let mut on = rule.presets.contains(&p);
-                        if ui.checkbox(&mut on, format!("{}  ({n})", tr(logic::preset_label(p)))).changed() {
+                        if ui
+                            .checkbox(&mut on, format!("{}  ({n})", tr(logic::preset_label(p))))
+                            .changed()
+                        {
                             if on {
                                 rule.presets.insert(p);
                             } else {
@@ -224,9 +286,17 @@ impl App {
                     ui.separator();
                     muted(ui, tr("Range"));
                     ui.horizontal(|ui| {
-                        let a = ui.add(TextEdit::singleline(&mut fui.from[tab]).desired_width(92.0).hint_text("2026-01-01"));
+                        let a = ui.add(
+                            TextEdit::singleline(&mut fui.from[tab])
+                                .desired_width(92.0)
+                                .hint_text("2026-01-01"),
+                        );
                         ui.label("–");
-                        let b = ui.add(TextEdit::singleline(&mut fui.to[tab]).desired_width(92.0).hint_text("2026-12-31"));
+                        let b = ui.add(
+                            TextEdit::singleline(&mut fui.to[tab])
+                                .desired_width(92.0)
+                                .hint_text("2026-12-31"),
+                        );
                         if a.changed() || b.changed() {
                             rule.range = logic::day_range(&fui.from[tab], &fui.to[tab]);
                         }
@@ -235,18 +305,31 @@ impl App {
                     if !months.is_empty() {
                         ui.separator();
                         muted(ui, tr("Months"));
-                        egui::ScrollArea::vertical().id_salt("date-months").max_height(220.0).show(ui, |ui| {
-                            for (m, n) in months {
-                                let mut on = rule.months.contains(&m);
-                                if ui.checkbox(&mut on, RichText::new(format!("{}  ({n})", logic::month_label(m))).monospace()).changed() {
-                                    if on {
-                                        rule.months.insert(m);
-                                    } else {
-                                        rule.months.remove(&m);
+                        egui::ScrollArea::vertical()
+                            .id_salt("date-months")
+                            .max_height(220.0)
+                            .show(ui, |ui| {
+                                for (m, n) in months {
+                                    let mut on = rule.months.contains(&m);
+                                    if ui
+                                        .checkbox(
+                                            &mut on,
+                                            RichText::new(format!(
+                                                "{}  ({n})",
+                                                logic::month_label(m)
+                                            ))
+                                            .monospace(),
+                                        )
+                                        .changed()
+                                    {
+                                        if on {
+                                            rule.months.insert(m);
+                                        } else {
+                                            rule.months.remove(&m);
+                                        }
                                     }
                                 }
-                            }
-                        });
+                            });
                     }
                     if rule.is_active() && ui.button(tr("Clear")).clicked() {
                         *rule = DateFilter::default();
@@ -264,16 +347,35 @@ impl App {
                         ui.set_min_width(240.0);
                         let mut changed = false;
                         ui.horizontal(|ui| {
-                            let (lo, hi) = range.map_or((String::new(), String::new()), |(a, b)| (logic::format_duration(a), logic::format_duration(b)));
-                            changed |= ui.add(TextEdit::singleline(&mut fui.dur_min).desired_width(64.0).hint_text(lo)).changed();
+                            let (lo, hi) = range
+                                .map_or((String::new(), String::new()), |(a, b)| {
+                                    (logic::format_duration(a), logic::format_duration(b))
+                                });
+                            changed |= ui
+                                .add(
+                                    TextEdit::singleline(&mut fui.dur_min)
+                                        .desired_width(64.0)
+                                        .hint_text(lo),
+                                )
+                                .changed();
                             ui.label("–");
-                            changed |= ui.add(TextEdit::singleline(&mut fui.dur_max).desired_width(64.0).hint_text(hi)).changed();
+                            changed |= ui
+                                .add(
+                                    TextEdit::singleline(&mut fui.dur_max)
+                                        .desired_width(64.0)
+                                        .hint_text(hi),
+                                )
+                                .changed();
                             let before = fui.dur_unit;
                             egui::ComboBox::from_id_salt("duration-unit")
                                 .width(56.0)
                                 .selected_text(unit_label(fui.dur_unit))
                                 .show_ui(ui, |ui| {
-                                    for u in [DurationUnit::Seconds, DurationUnit::Minutes, DurationUnit::Hours] {
+                                    for u in [
+                                        DurationUnit::Seconds,
+                                        DurationUnit::Minutes,
+                                        DurationUnit::Hours,
+                                    ] {
                                         ui.selectable_value(&mut fui.dur_unit, u, unit_label(u));
                                     }
                                 });
@@ -281,7 +383,10 @@ impl App {
                         });
                         muted(ui, tr("A number in the unit, or a time such as 1:30"));
                         if changed {
-                            f.duration = (logic::parse_duration(&fui.dur_min, fui.dur_unit), logic::parse_duration(&fui.dur_max, fui.dur_unit));
+                            f.duration = (
+                                logic::parse_duration(&fui.dur_min, fui.dur_unit),
+                                logic::parse_duration(&fui.dur_max, fui.dur_unit),
+                            );
                         }
                         if f.duration != (None, None) && ui.button(tr("Clear")).clicked() {
                             f.duration = (None, None);
@@ -293,7 +398,12 @@ impl App {
             }
             FilterKind::Bpm => {
                 // BPM: min and max, whole numbers as Eagle's parseInt reads them.
-                let tempo = live().filter_map(search::bpm).fold(None, |r: Option<(f64, f64)>, b| Some(r.map_or((b, b), |(lo, hi)| (lo.min(b), hi.max(b)))));
+                let tempo =
+                    live()
+                        .filter_map(search::bpm)
+                        .fold(None, |r: Option<(f64, f64)>, b| {
+                            Some(r.map_or((b, b), |(lo, hi)| (lo.min(b), hi.max(b))))
+                        });
                 if tempo.is_some() || f.bpm != (None, None) {
                     if bpm_fields_stale(&fui.bpm_min, &fui.bpm_max, f.bpm) {
                         // A saved filter set the rule: show its bounds.
@@ -305,10 +415,25 @@ impl App {
                         ui.set_min_width(160.0);
                         let mut changed = false;
                         ui.horizontal(|ui| {
-                            let (lo, hi) = tempo.map_or((tr("Min").to_string(), tr("Max").to_string()), |(a, b)| (a.trunc().to_string(), b.trunc().to_string()));
-                            changed |= ui.add(TextEdit::singleline(&mut fui.bpm_min).desired_width(56.0).hint_text(lo)).changed();
+                            let (lo, hi) = tempo.map_or(
+                                (tr("Min").to_string(), tr("Max").to_string()),
+                                |(a, b)| (a.trunc().to_string(), b.trunc().to_string()),
+                            );
+                            changed |= ui
+                                .add(
+                                    TextEdit::singleline(&mut fui.bpm_min)
+                                        .desired_width(56.0)
+                                        .hint_text(lo),
+                                )
+                                .changed();
                             ui.label("–");
-                            changed |= ui.add(TextEdit::singleline(&mut fui.bpm_max).desired_width(56.0).hint_text(hi)).changed();
+                            changed |= ui
+                                .add(
+                                    TextEdit::singleline(&mut fui.bpm_max)
+                                        .desired_width(56.0)
+                                        .hint_text(hi),
+                                )
+                                .changed();
                         });
                         if changed {
                             f.bpm = (parse_bpm(&fui.bpm_min), parse_bpm(&fui.bpm_max));
@@ -333,18 +458,21 @@ impl App {
                     let resp = filter_chip(ui, tr("Camera"), value);
                     menu(&resp, |ui| {
                         ui.set_min_width(220.0);
-                        egui::ScrollArea::vertical().id_salt("cameras").max_height(300.0).show(ui, |ui| {
-                            for (c, n) in &cameras {
-                                let mut on = f.cameras.contains(c);
-                                if ui.checkbox(&mut on, format!("{c}  ({n})")).changed() {
-                                    if on {
-                                        f.cameras.insert(c.clone());
-                                    } else {
-                                        f.cameras.remove(c);
+                        egui::ScrollArea::vertical()
+                            .id_salt("cameras")
+                            .max_height(300.0)
+                            .show(ui, |ui| {
+                                for (c, n) in &cameras {
+                                    let mut on = f.cameras.contains(c);
+                                    if ui.checkbox(&mut on, format!("{c}  ({n})")).changed() {
+                                        if on {
+                                            f.cameras.insert(c.clone());
+                                        } else {
+                                            f.cameras.remove(c);
+                                        }
                                     }
                                 }
-                            }
-                        });
+                            });
                     });
                 }
             }
@@ -352,7 +480,9 @@ impl App {
                 // Font: activated (through Eagle or falcon) or not; one at a time.
                 let has_fonts = live().any(|i| search::font_key(i).is_some());
                 if has_fonts || f.font != FontFilter::Off {
-                    let keys = fui.font_keys.get_or_insert_with(|| search::installed_font_keys_in(&search::font_dirs()));
+                    let keys = fui.font_keys.get_or_insert_with(|| {
+                        search::installed_font_keys_in(&search::font_dirs())
+                    });
                     let value = match &f.font {
                         FontFilter::Off => None,
                         FontFilter::Activated(_) => Some(tr("Activated").to_string()),
@@ -364,13 +494,30 @@ impl App {
                         let (on, off) = logic::font_counts(items, keys);
                         let mut act = matches!(f.font, FontFilter::Activated(_));
                         let mut deact = matches!(f.font, FontFilter::Deactivated(_));
-                        if ui.checkbox(&mut act, format!("{}  ({on})", tr("Activated"))).changed() {
-                            f.font = if act { FontFilter::Activated(keys.clone()) } else { FontFilter::Off };
+                        if ui
+                            .checkbox(&mut act, format!("{}  ({on})", tr("Activated")))
+                            .changed()
+                        {
+                            f.font = if act {
+                                FontFilter::Activated(keys.clone())
+                            } else {
+                                FontFilter::Off
+                            };
                         }
-                        if ui.checkbox(&mut deact, format!("{}  ({off})", tr("Deactivated"))).changed() {
-                            f.font = if deact { FontFilter::Deactivated(keys.clone()) } else { FontFilter::Off };
+                        if ui
+                            .checkbox(&mut deact, format!("{}  ({off})", tr("Deactivated")))
+                            .changed()
+                        {
+                            f.font = if deact {
+                                FontFilter::Deactivated(keys.clone())
+                            } else {
+                                FontFilter::Off
+                            };
                         }
-                        muted(ui, tr("Activated: installed by Eagle in ~/Library/Fonts/EagleApp"));
+                        muted(
+                            ui,
+                            tr("Activated: installed by Eagle in ~/Library/Fonts/EagleApp"),
+                        );
                     });
                 }
             }
@@ -382,7 +529,14 @@ impl App {
     /// Lock and any menu being opened.
     pub(crate) fn clear_media_filter_text(&mut self) {
         let old = std::mem::take(&mut self.ws.filter_ui);
-        self.ws.filter_ui = MediaFilterUi { font_keys: old.font_keys, locked: old.locked, open_chip: old.open_chip, open_add_menu: old.open_add_menu, showing: old.showing, ..Default::default() };
+        self.ws.filter_ui = MediaFilterUi {
+            font_keys: old.font_keys,
+            locked: old.locked,
+            open_chip: old.open_chip,
+            open_add_menu: old.open_add_menu,
+            showing: old.showing,
+            ..Default::default()
+        };
     }
 
     /// Refills the typed fields from the filter after a saved filter
@@ -412,14 +566,23 @@ impl App {
 
     /// The Shape chip: every shape the library has (or that is ticked)
     /// with its count, plus a Custom W:H option.
-    pub(crate) fn shape_chip(ui: &mut Ui, f: &mut search::Filter, fui: &mut MediaFilterUi, counts: &HashMap<Shape, usize>) {
+    pub(crate) fn shape_chip(
+        ui: &mut Ui,
+        f: &mut search::Filter,
+        fui: &mut MediaFilterUi,
+        counts: &HashMap<Shape, usize>,
+    ) {
         let resp = filter_chip(ui, tr("Shape"), shape_summary(&f.shapes, f.custom_shape));
         menu(&resp, |ui| {
             ui.set_min_width(200.0);
             for shape in Shape::ALL {
                 let n = counts.get(&shape).copied().unwrap_or(0);
                 let mut on = f.shapes.contains(&shape);
-                if (n > 0 || on) && ui.checkbox(&mut on, format!("{}  ({n})", shape_label(shape))).changed() {
+                if (n > 0 || on)
+                    && ui
+                        .checkbox(&mut on, format!("{}  ({n})", shape_label(shape)))
+                        .changed()
+                {
                     if on {
                         f.shapes.insert(shape);
                     } else {
@@ -434,9 +597,17 @@ impl App {
             if let Some((mut w, mut h)) = f.custom_shape {
                 ui.horizontal(|ui| {
                     ui.label("W");
-                    let a = ui.add(egui::DragValue::new(&mut w).range(0.0..=f64::MAX).speed(0.1));
+                    let a = ui.add(
+                        egui::DragValue::new(&mut w)
+                            .range(0.0..=f64::MAX)
+                            .speed(0.1),
+                    );
                     ui.label("H");
-                    let b = ui.add(egui::DragValue::new(&mut h).range(0.0..=f64::MAX).speed(0.1));
+                    let b = ui.add(
+                        egui::DragValue::new(&mut h)
+                            .range(0.0..=f64::MAX)
+                            .speed(0.1),
+                    );
                     if a.changed() || b.changed() {
                         f.custom_shape = Some((w, h));
                         fui.custom_last = Some((w, h));
@@ -444,7 +615,9 @@ impl App {
                 });
                 muted(ui, tr("A side left at 0 is not used"));
             }
-            if (!f.shapes.is_empty() || f.custom_shape.is_some()) && ui.button(tr("Clear")).clicked() {
+            if (!f.shapes.is_empty() || f.custom_shape.is_some())
+                && ui.button(tr("Clear")).clicked()
+            {
                 f.shapes.clear();
                 f.custom_shape = None;
             }
@@ -526,13 +699,27 @@ pub fn parse_whole(text: &str) -> Option<u64> {
 /// A file size bound as typed in KB or MB (fractions allowed), in bytes cut
 /// toward zero. `None` for text that is not a finite non-negative number.
 pub fn parse_size(text: &str, mb: bool) -> Option<u64> {
-    let v: f64 = text.trim().parse().ok().filter(|v: &f64| v.is_finite() && *v >= 0.0)?;
+    let v: f64 = text
+        .trim()
+        .parse()
+        .ok()
+        .filter(|v: &f64| v.is_finite() && *v >= 0.0)?;
     let unit = if mb { 1_048_576.0 } else { 1024.0 };
     Some((v * unit).trunc() as u64)
 }
 
-fn range_text(prefix: &str, (lo, hi): (Option<String>, Option<String>), sep: &str) -> Option<String> {
-    let p = |s: String| if prefix.is_empty() { s } else { format!("{prefix} {s}") };
+fn range_text(
+    prefix: &str,
+    (lo, hi): (Option<String>, Option<String>),
+    sep: &str,
+) -> Option<String> {
+    let p = |s: String| {
+        if prefix.is_empty() {
+            s
+        } else {
+            format!("{prefix} {s}")
+        }
+    };
     match (lo, hi) {
         (None, None) => None,
         (Some(a), None) => Some(p(format!("\u{2265} {a}"))),
@@ -542,15 +729,28 @@ fn range_text(prefix: &str, (lo, hi): (Option<String>, Option<String>), sep: &st
 }
 
 /// The Dimensions chip's value: `W ≥ 100, H 200–800`.
-pub fn dimensions_summary(w: (Option<u64>, Option<u64>), h: (Option<u64>, Option<u64>)) -> Option<String> {
-    let part = |name: &str, r: (Option<u64>, Option<u64>)| range_text(name, (r.0.map(|n| n.to_string()), r.1.map(|n| n.to_string())), "\u{2013}");
+pub fn dimensions_summary(
+    w: (Option<u64>, Option<u64>),
+    h: (Option<u64>, Option<u64>),
+) -> Option<String> {
+    let part = |name: &str, r: (Option<u64>, Option<u64>)| {
+        range_text(
+            name,
+            (r.0.map(|n| n.to_string()), r.1.map(|n| n.to_string())),
+            "\u{2013}",
+        )
+    };
     let parts: Vec<String> = [part("W", w), part("H", h)].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 /// The Size chip's value in the unit the user picked: `≥ 2 MB`, `10–500 KB`.
 pub fn size_summary(r: (Option<u64>, Option<u64>), mb: bool) -> Option<String> {
-    let (div, unit) = if mb { (1_048_576.0, "MB") } else { (1024.0, "KB") };
+    let (div, unit) = if mb {
+        (1_048_576.0, "MB")
+    } else {
+        (1024.0, "KB")
+    };
     let n = |b: u64| format!("{}", b as f64 / div);
     range_text("", (r.0.map(n), r.1.map(n)), "\u{2013}").map(|s| format!("{s} {unit}"))
 }
@@ -583,7 +783,11 @@ pub fn shape_label(s: Shape) -> &'static str {
 /// The Shape chip's value: the ticked options in menu order, the custom
 /// one as `W:H`.
 pub fn shape_summary(shapes: &HashSet<Shape>, custom: Option<(f64, f64)>) -> Option<String> {
-    let mut parts: Vec<String> = Shape::ALL.into_iter().filter(|s| shapes.contains(s)).map(|s| shape_label(s).to_string()).collect();
+    let mut parts: Vec<String> = Shape::ALL
+        .into_iter()
+        .filter(|s| shapes.contains(s))
+        .map(|s| shape_label(s).to_string())
+        .collect();
     if let Some((w, h)) = custom {
         parts.push(format!("{w}:{h}"));
     }
@@ -593,7 +797,10 @@ pub fn shape_summary(shapes: &HashSet<Shape>, custom: Option<(f64, f64)>) -> Opt
 type Bound = (Option<u64>, Option<u64>);
 
 fn dims_fields_stale(wl: &str, wh: &str, hl: &str, hh: &str, (w, h): (Bound, Bound)) -> bool {
-    ((parse_whole(wl), parse_whole(wh)), (parse_whole(hl), parse_whole(hh))) != (w, h)
+    (
+        (parse_whole(wl), parse_whole(wh)),
+        (parse_whole(hl), parse_whole(hh)),
+    ) != (w, h)
 }
 
 fn size_fields_stale(min: &str, max: &str, mb: bool, r: (Option<u64>, Option<u64>)) -> bool {
@@ -622,17 +829,32 @@ mod tests {
         assert_eq!(bpm_summary((None, None)), None);
         assert_eq!(bpm_summary((Some(90.0), None)).as_deref(), Some("≥ 90"));
         assert_eq!(bpm_summary((None, Some(128.5))).as_deref(), Some("≤ 128"));
-        assert_eq!(bpm_summary((Some(90.0), Some(128.0))).as_deref(), Some("90 – 128"));
+        assert_eq!(
+            bpm_summary((Some(90.0), Some(128.0))).as_deref(),
+            Some("90 – 128")
+        );
     }
 
     #[test]
     fn bpm_fields_follow_saved_filters() {
         assert!(!bpm_fields_stale("", "", (None, None)));
         assert!(!bpm_fields_stale("90", "128 ", (Some(90.0), Some(128.0))));
-        assert!(!bpm_fields_stale("fast", "", (None, None)), "unreadable text is no rule");
-        assert!(!bpm_fields_stale("128", "", (Some(128.5), None)), "a saved fraction is truncated");
-        assert!(bpm_fields_stale("", "", (Some(90.0), None)), "a saved filter set a bound");
-        assert!(bpm_fields_stale("90", "", (None, None)), "the rule was cleared");
+        assert!(
+            !bpm_fields_stale("fast", "", (None, None)),
+            "unreadable text is no rule"
+        );
+        assert!(
+            !bpm_fields_stale("128", "", (Some(128.5), None)),
+            "a saved fraction is truncated"
+        );
+        assert!(
+            bpm_fields_stale("", "", (Some(90.0), None)),
+            "a saved filter set a bound"
+        );
+        assert!(
+            bpm_fields_stale("90", "", (None, None)),
+            "the rule was cleared"
+        );
     }
 
     #[test]
@@ -662,20 +884,56 @@ mod tests {
     #[test]
     fn dimension_and_size_chip_values() {
         assert_eq!(dimensions_summary((None, None), (None, None)), None);
-        assert_eq!(dimensions_summary((Some(100), None), (None, None)).as_deref(), Some("W \u{2265} 100"));
-        assert_eq!(dimensions_summary((Some(100), Some(200)), (None, Some(800))).as_deref(), Some("W 100\u{2013}200, H \u{2264} 800"));
+        assert_eq!(
+            dimensions_summary((Some(100), None), (None, None)).as_deref(),
+            Some("W \u{2265} 100")
+        );
+        assert_eq!(
+            dimensions_summary((Some(100), Some(200)), (None, Some(800))).as_deref(),
+            Some("W 100\u{2013}200, H \u{2264} 800")
+        );
         assert_eq!(size_summary((None, None), true), None);
-        assert_eq!(size_summary((Some(2_097_152), None), true).as_deref(), Some("\u{2265} 2 MB"));
-        assert_eq!(size_summary((Some(10_240), Some(512_000)), false).as_deref(), Some("10\u{2013}500 KB"));
-        assert_eq!(size_summary((None, Some(3072)), false).as_deref(), Some("\u{2264} 3 KB"));
-        assert_eq!(size_summary((None, Some(1_572_864)), true).as_deref(), Some("\u{2264} 1.5 MB"));
+        assert_eq!(
+            size_summary((Some(2_097_152), None), true).as_deref(),
+            Some("\u{2265} 2 MB")
+        );
+        assert_eq!(
+            size_summary((Some(10_240), Some(512_000)), false).as_deref(),
+            Some("10\u{2013}500 KB")
+        );
+        assert_eq!(
+            size_summary((None, Some(3072)), false).as_deref(),
+            Some("\u{2264} 3 KB")
+        );
+        assert_eq!(
+            size_summary((None, Some(1_572_864)), true).as_deref(),
+            Some("\u{2264} 1.5 MB")
+        );
     }
 
     #[test]
     fn stale_fields_follow_the_rule() {
-        assert!(!dims_fields_stale("", "", "", "", ((None, None), (None, None))));
-        assert!(!dims_fields_stale("100", "", "", "9.5", ((Some(100), None), (None, Some(9)))));
-        assert!(dims_fields_stale("", "", "", "", ((Some(1), None), (None, None))));
+        assert!(!dims_fields_stale(
+            "",
+            "",
+            "",
+            "",
+            ((None, None), (None, None))
+        ));
+        assert!(!dims_fields_stale(
+            "100",
+            "",
+            "",
+            "9.5",
+            ((Some(100), None), (None, Some(9)))
+        ));
+        assert!(dims_fields_stale(
+            "",
+            "",
+            "",
+            "",
+            ((Some(1), None), (None, None))
+        ));
         assert!(!size_fields_stale("2", "", true, (Some(2_097_152), None)));
         assert!(size_fields_stale("2", "", false, (Some(2_097_152), None)));
         assert!(size_fields_stale("2", "", false, (None, None)));
@@ -684,15 +942,33 @@ mod tests {
     #[test]
     fn text_and_shape_chip_values() {
         assert_eq!(text_filter_summary(&TextFilter::Off), None);
-        assert_eq!(text_filter_summary(&TextFilter::Has).as_deref(), Some("Has"));
-        assert_eq!(text_filter_summary(&TextFilter::No).as_deref(), Some("None"));
-        assert_eq!(text_filter_summary(&TextFilter::Keywords(vec!["a".into(), "b".into()])).as_deref(), Some("a, b"));
+        assert_eq!(
+            text_filter_summary(&TextFilter::Has).as_deref(),
+            Some("Has")
+        );
+        assert_eq!(
+            text_filter_summary(&TextFilter::No).as_deref(),
+            Some("None")
+        );
+        assert_eq!(
+            text_filter_summary(&TextFilter::Keywords(vec!["a".into(), "b".into()])).as_deref(),
+            Some("a, b")
+        );
         let none = HashSet::new();
         assert_eq!(shape_summary(&none, None), None);
         let two: HashSet<Shape> = [Shape::Ratio16x9, Shape::Landscape].into_iter().collect();
-        assert_eq!(shape_summary(&two, None).as_deref(), Some("Horizontal, 16:9"));
-        assert_eq!(shape_summary(&none, Some((2.35, 1.0))).as_deref(), Some("2.35:1"));
-        assert_eq!(shape_summary(&two, Some((4.0, 3.0))).as_deref(), Some("Horizontal, 16:9, 4:3"));
+        assert_eq!(
+            shape_summary(&two, None).as_deref(),
+            Some("Horizontal, 16:9")
+        );
+        assert_eq!(
+            shape_summary(&none, Some((2.35, 1.0))).as_deref(),
+            Some("2.35:1")
+        );
+        assert_eq!(
+            shape_summary(&two, Some((4.0, 3.0))).as_deref(),
+            Some("Horizontal, 16:9, 4:3")
+        );
         assert_eq!(shape_label(Shape::PanoramicPortrait), "Panoramic Vertical");
     }
 

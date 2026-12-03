@@ -78,7 +78,12 @@ pub enum DragAction {
 
 /// Eagle's mouse mapping: the left button orbits, or zooms with Control,
 /// or pans with Shift; the right and middle buttons pan.
-pub fn drag_action(primary: bool, secondary_or_middle: bool, ctrl: bool, shift: bool) -> Option<DragAction> {
+pub fn drag_action(
+    primary: bool,
+    secondary_or_middle: bool,
+    ctrl: bool,
+    shift: bool,
+) -> Option<DragAction> {
     if primary {
         Some(if ctrl {
             DragAction::Zoom
@@ -105,7 +110,11 @@ impl Camera {
     /// The camera a model opens with, before fitting: the eye along the
     /// home direction at unit scale, looking at the origin.
     pub fn home(up: UpAxis) -> Camera {
-        Camera { eye: up.home_direction(), center: [0.0; 3], up: up.vector() }
+        Camera {
+            eye: up.home_direction(),
+            center: [0.0; 3],
+            up: up.vector(),
+        }
     }
 
     pub fn distance(&self) -> f32 {
@@ -186,7 +195,12 @@ impl Camera {
             Projection::Perspective => math::perspective(FOV_DEG.to_radians(), aspect, near, far),
             // The orthographic view shows what the perspective one shows
             // at the centre's depth, so switching keeps the size.
-            Projection::Orthographic => math::orthographic(self.distance() * (FOV_DEG.to_radians() / 2.0).tan(), aspect, near, far),
+            Projection::Orthographic => math::orthographic(
+                self.distance() * (FOV_DEG.to_radians() / 2.0).tan(),
+                aspect,
+                near,
+                far,
+            ),
         }
     }
 
@@ -199,12 +213,18 @@ impl Camera {
         let t = (FOV_DEG.to_radians() / 2.0).tan();
         match mode {
             Projection::Perspective => {
-                let d = math::add(f, math::add(math::scale(r, x * t * aspect), math::scale(u, y * t)));
+                let d = math::add(
+                    f,
+                    math::add(math::scale(r, x * t * aspect), math::scale(u, y * t)),
+                );
                 (self.eye, math::normalize(d))
             }
             Projection::Orthographic => {
                 let h = self.distance() * t;
-                let o = math::add(self.eye, math::add(math::scale(r, x * h * aspect), math::scale(u, y * h)));
+                let o = math::add(
+                    self.eye,
+                    math::add(math::scale(r, x * h * aspect), math::scale(u, y * h)),
+                );
                 (o, f)
             }
         }
@@ -217,7 +237,10 @@ impl Camera {
 
     /// The camera with up turned upside down (Eagle's "Flip up vector").
     pub fn flipped(&self) -> Camera {
-        Camera { up: math::scale(self.up, -1.0), ..*self }
+        Camera {
+            up: math::scale(self.up, -1.0),
+            ..*self
+        }
     }
 }
 
@@ -230,7 +253,10 @@ pub fn screen_point(vp: &M4, p: V3, rect: [f32; 4]) -> Option<[f32; 2]> {
         return None;
     }
     let (x, y) = (c[0] / c[3], c[1] / c[3]);
-    Some([rect[0] + (x * 0.5 + 0.5) * (rect[2] - rect[0]), rect[1] + (0.5 - y * 0.5) * (rect[3] - rect[1])])
+    Some([
+        rect[0] + (x * 0.5 + 0.5) * (rect[2] - rect[0]),
+        rect[1] + (0.5 - y * 0.5) * (rect[3] - rect[1]),
+    ])
 }
 
 /// How far from the centre the eye sits for a sphere of `radius` to fill a
@@ -266,7 +292,11 @@ pub fn wheel_zoom(points: f32) -> f32 {
 /// A trackpad pinch by `factor` (above 1 spreads the fingers) as a zoom
 /// ratio, so the model grows by that factor.
 pub fn pinch_zoom(factor: f32) -> f32 {
-    if factor > 0.0 { 1.0 - 1.0 / factor } else { 0.0 }
+    if factor > 0.0 {
+        1.0 - 1.0 / factor
+    } else {
+        0.0
+    }
 }
 
 /// A round grid step for a model of bounding radius `radius`: a power of
@@ -274,7 +304,11 @@ pub fn pinch_zoom(factor: f32) -> f32 {
 pub fn grid_step(radius: f32) -> f32 {
     let target = if radius > 0.0 { radius / 5.0 } else { 0.2 };
     let p = 10f32.powf(target.log10().floor());
-    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * p).find(|s| *s >= target * 0.75).unwrap_or(10.0 * p)
+    [1.0, 2.0, 5.0, 10.0]
+        .into_iter()
+        .map(|m| m * p)
+        .find(|s| *s >= target * 0.75)
+        .unwrap_or(10.0 * p)
 }
 
 /// The grid's lines on the floor under the model: the plane across the up
@@ -342,29 +376,53 @@ mod viewer3d_tests {
 
     #[test]
     fn mouse_mapping_follows_eagle() {
-        assert_eq!(drag_action(true, false, false, false), Some(DragAction::Orbit));
-        assert_eq!(drag_action(true, false, true, false), Some(DragAction::Zoom));
+        assert_eq!(
+            drag_action(true, false, false, false),
+            Some(DragAction::Orbit)
+        );
+        assert_eq!(
+            drag_action(true, false, true, false),
+            Some(DragAction::Zoom)
+        );
         assert_eq!(drag_action(true, false, false, true), Some(DragAction::Pan));
-        assert_eq!(drag_action(false, true, false, false), Some(DragAction::Pan));
+        assert_eq!(
+            drag_action(false, true, false, false),
+            Some(DragAction::Pan)
+        );
         assert_eq!(drag_action(false, false, false, false), None);
     }
 
     #[test]
     fn fixed_orbit_turns_about_up_and_keeps_distance() {
-        let mut c = Camera { eye: [0.0, 0.0, 5.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 5.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         // 180 points left-right is 90 degrees about Y.
         c.orbit(180.0, 0.0, true);
-        assert!(close(c.eye, [-5.0, 0.0, 0.0], 1e-4) || close(c.eye, [5.0, 0.0, 0.0], 1e-4), "{:?}", c.eye);
+        assert!(
+            close(c.eye, [-5.0, 0.0, 0.0], 1e-4) || close(c.eye, [5.0, 0.0, 0.0], 1e-4),
+            "{:?}",
+            c.eye
+        );
         assert!((c.distance() - 5.0).abs() < 1e-4);
         assert_eq!(c.up, [0.0, 1.0, 0.0]);
         // Dragging down far enough stops short of the pole.
-        let mut c = Camera { eye: [0.0, 0.0, 5.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 5.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         for _ in 0..400 {
             c.orbit(0.0, 1.0, true);
         }
         let f = math::normalize(math::sub(c.center, c.eye));
         let cos = math::dot(f, [0.0, 1.0, 0.0]);
-        assert!(cos > -1.0 + 1e-7 && cos < -0.99, "close to straight down, never on it: {cos}");
+        assert!(
+            cos > -1.0 + 1e-7 && cos < -0.99,
+            "close to straight down, never on it: {cos}"
+        );
         assert!((c.distance() - 5.0).abs() < 1e-3);
     }
 
@@ -372,18 +430,30 @@ mod viewer3d_tests {
     fn orbit_direction_matches_the_drag() {
         // Dragging right brings the model's left side into view: the eye
         // moves to the left (negative X when looking down −Z).
-        let mut c = Camera { eye: [0.0, 0.0, 5.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 5.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         c.orbit(10.0, 0.0, true);
         assert!(c.eye[0] < 0.0);
         // Dragging down lifts the eye.
-        let mut c = Camera { eye: [0.0, 0.0, 5.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 5.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         c.orbit(0.0, 10.0, true);
         assert!(c.eye[1] > 0.0);
     }
 
     #[test]
     fn free_orbit_carries_the_up_vector() {
-        let mut c = Camera { eye: [0.0, 0.0, 5.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 5.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         c.orbit(0.0, 180.0, false);
         // 90 degrees of tilt: looking straight down, up now points along −Z.
         assert!(close(c.eye, [0.0, 5.0, 0.0], 1e-4), "{:?}", c.eye);
@@ -392,7 +462,11 @@ mod viewer3d_tests {
 
     #[test]
     fn pan_moves_eye_and_centre_together() {
-        let mut c = Camera { eye: [0.0, 0.0, 10.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 10.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         c.pan(100.0, 0.0);
         // 100 points at 0.001 of 10 units: the camera slides 1 unit left.
         assert!(close(c.center, [-1.0, 0.0, 0.0], 1e-5));
@@ -403,11 +477,18 @@ mod viewer3d_tests {
 
     #[test]
     fn zoom_and_wheel() {
-        let mut c = Camera { eye: [0.0, 0.0, 10.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let mut c = Camera {
+            eye: [0.0, 0.0, 10.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         c.zoom(wheel_zoom(40.0));
         assert!((c.distance() - 9.0).abs() < 1e-5);
         c.zoom(wheel_zoom(-400.0));
-        assert!((c.distance() - 9.9).abs() < 1e-4, "a frame moves at most one step");
+        assert!(
+            (c.distance() - 9.9).abs() < 1e-4,
+            "a frame moves at most one step"
+        );
         c.zoom(5.0);
         assert!(c.distance() > 0.0);
         assert!((pinch_zoom(2.0) - 0.5).abs() < 1e-6);
@@ -423,7 +504,11 @@ mod viewer3d_tests {
         assert!((c.distance() - d).abs() < 1e-4);
         // The direction is kept.
         let dir = math::normalize(math::sub(c.eye, c.center));
-        assert!(close(dir, math::normalize(UpAxis::Y.home_direction()), 1e-5));
+        assert!(close(
+            dir,
+            math::normalize(UpAxis::Y.home_direction()),
+            1e-5
+        ));
         // A tall view backs off further.
         assert!(fit_distance(2.0, 0.5) > fit_distance(2.0, 1.5));
         // The centre lands in the middle of the screen.
@@ -447,11 +532,18 @@ mod viewer3d_tests {
 
     #[test]
     fn orthographic_keeps_the_size_at_the_centre() {
-        let c = Camera { eye: [0.0, 0.0, 10.0], center: [0.0; 3], up: [0.0, 1.0, 0.0] };
+        let c = Camera {
+            eye: [0.0, 0.0, 10.0],
+            center: [0.0; 3],
+            up: [0.0, 1.0, 0.0],
+        };
         let y = 10.0 * (FOV_DEG.to_radians() / 2.0).tan();
         for mode in [Projection::Perspective, Projection::Orthographic] {
             let p = math::mul(&c.projection(mode, 1.0, 1.0), &c.view());
-            assert!((math::transform_point(&p, [0.0, y, 0.0])[1] - 1.0).abs() < 1e-4, "{mode:?}");
+            assert!(
+                (math::transform_point(&p, [0.0, y, 0.0])[1] - 1.0).abs() < 1e-4,
+                "{mode:?}"
+            );
         }
     }
 
@@ -497,7 +589,11 @@ mod viewer3d_tests {
     #[test]
     fn rays_go_through_the_points_they_project_from() {
         for mode in [Projection::Perspective, Projection::Orthographic] {
-            let cam = Camera { eye: [1.0, 2.0, 5.0], center: [0.0, 0.5, 0.0], up: [0.0, 1.0, 0.0] };
+            let cam = Camera {
+                eye: [1.0, 2.0, 5.0],
+                center: [0.0, 0.5, 0.0],
+                up: [0.0, 1.0, 0.0],
+            };
             let aspect = 1.6;
             let vp = math::mul(&cam.projection(mode, aspect, 1.0), &cam.view());
             let rect = [0.0, 0.0, 160.0, 100.0];
@@ -512,7 +608,13 @@ mod viewer3d_tests {
             assert!(miss < 1e-3, "{mode:?}: {miss}");
         }
         let cam = Camera::home(UpAxis::Y);
-        let vp = math::mul(&cam.projection(Projection::Perspective, 1.0, 1.0), &cam.view());
-        assert!(screen_point(&vp, math::scale(cam.eye, 2.0), [0.0, 0.0, 1.0, 1.0]).is_none(), "behind the eye");
+        let vp = math::mul(
+            &cam.projection(Projection::Perspective, 1.0, 1.0),
+            &cam.view(),
+        );
+        assert!(
+            screen_point(&vp, math::scale(cam.eye, 2.0), [0.0, 0.0, 1.0, 1.0]).is_none(),
+            "behind the eye"
+        );
     }
 }

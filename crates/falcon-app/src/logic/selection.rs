@@ -1,7 +1,7 @@
 //! Marquee and keyboard selection in the grid, and the item to select after a removal.
 
-use std::collections::HashSet;
 use super::layout::Place;
+use std::collections::HashSet;
 
 /// What to select once `removed` leave the grid (`order`): the first
 /// item after the first removed one that stays, else the nearest one
@@ -9,7 +9,11 @@ use super::layout::Place;
 pub fn next_after_removal(order: &[String], removed: &[String]) -> Option<String> {
     let first = order.iter().position(|id| removed.contains(id))?;
     let stays = |id: &&String| !removed.contains(id);
-    order[first..].iter().find(stays).or_else(|| order[..first].iter().rev().find(stays)).cloned()
+    order[first..]
+        .iter()
+        .find(stays)
+        .or_else(|| order[..first].iter().rev().find(stays))
+        .cloned()
 }
 
 /// `ids` in the order they have on screen (`order`); any not shown keep
@@ -17,7 +21,12 @@ pub fn next_after_removal(order: &[String], removed: &[String]) -> Option<String
 pub fn on_screen_order(order: &[String], ids: &[String]) -> Vec<String> {
     let picked: HashSet<&String> = ids.iter().collect();
     let shown: HashSet<&String> = order.iter().collect();
-    order.iter().filter(|id| picked.contains(id)).chain(ids.iter().filter(|id| !shown.contains(id))).cloned().collect()
+    order
+        .iter()
+        .filter(|id| picked.contains(id))
+        .chain(ids.iter().filter(|id| !shown.contains(id)))
+        .cloned()
+        .collect()
 }
 
 /// How a rubber-band drag combines with the selection it started from,
@@ -42,7 +51,12 @@ pub fn marquee_mode(command: bool, shift: bool) -> MarqueeMode {
 
 /// The rectangle `x, y, w, h` spanned by two corners, either way round.
 pub fn rect_between(a: [f32; 2], b: [f32; 2]) -> Place {
-    [a[0].min(b[0]), a[1].min(b[1]), (a[0] - b[0]).abs(), (a[1] - b[1]).abs()]
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        (a[0] - b[0]).abs(),
+        (a[1] - b[1]).abs(),
+    ]
 }
 
 /// Indices of the cards the band `rect` touches (an edge counts, as in
@@ -59,8 +73,17 @@ pub fn rect_hits(cards: &[Place], rect: Place) -> Vec<usize> {
 
 /// The selection while a band touches `hits` (positions in `order`),
 /// starting from `base`, in grid order.
-pub fn marquee_selection(order: &[String], base: &[String], hits: &[usize], mode: MarqueeMode) -> Vec<String> {
-    let hit: HashSet<&str> = hits.iter().filter_map(|&n| order.get(n)).map(String::as_str).collect();
+pub fn marquee_selection(
+    order: &[String],
+    base: &[String],
+    hits: &[usize],
+    mode: MarqueeMode,
+) -> Vec<String> {
+    let hit: HashSet<&str> = hits
+        .iter()
+        .filter_map(|&n| order.get(n))
+        .map(String::as_str)
+        .collect();
     let was: HashSet<&str> = base.iter().map(String::as_str).collect();
     order
         .iter()
@@ -97,12 +120,26 @@ pub fn edge_scroll(y: f32, top: f32, bottom: f32) -> f32 {
 /// anchor when it already reaches past it on the other side. Returns the
 /// new selection and the item to scroll to, or `None` when nothing is
 /// selected or the run is at the end of the grid.
-pub fn extend_selection(order: &[String], selected: &[String], anchor: Option<&str>, forward: bool) -> Option<(Vec<String>, String)> {
-    let pos: Vec<usize> = selected.iter().filter_map(|id| order.iter().position(|x| x == id)).collect();
+pub fn extend_selection(
+    order: &[String],
+    selected: &[String],
+    anchor: Option<&str>,
+    forward: bool,
+) -> Option<(Vec<String>, String)> {
+    let pos: Vec<usize> = selected
+        .iter()
+        .filter_map(|id| order.iter().position(|x| x == id))
+        .collect();
     let (start, end) = (*pos.iter().min()?, *pos.iter().max()?);
-    let a = anchor.and_then(|a| order.iter().position(|x| x == a)).unwrap_or(if forward { start } else { end });
+    let a = anchor
+        .and_then(|a| order.iter().position(|x| x == a))
+        .unwrap_or(if forward { start } else { end });
     let mut out = selected.to_vec();
-    let (drop, add) = if forward { (start < a, end + 1) } else { (end > a, start.wrapping_sub(1)) };
+    let (drop, add) = if forward {
+        (start < a, end + 1)
+    } else {
+        (end > a, start.wrapping_sub(1))
+    };
     if drop {
         let gone = if forward { start } else { end };
         out.retain(|id| *id != order[gone]);
@@ -122,7 +159,10 @@ mod tests {
     fn on_screen_order_follows_the_grid_not_the_clicks() {
         let order: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
         let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(on_screen_order(&order, &ids(&["d", "x", "a", "y"])), ids(&["a", "d", "x", "y"]));
+        assert_eq!(
+            on_screen_order(&order, &ids(&["d", "x", "a", "y"])),
+            ids(&["a", "d", "x", "y"])
+        );
         assert!(on_screen_order(&order, &[]).is_empty());
     }
 
@@ -130,10 +170,22 @@ mod tests {
     fn selection_after_removal() {
         let order: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
         let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(next_after_removal(&order, &ids(&["b"])).as_deref(), Some("c"));
-        assert_eq!(next_after_removal(&order, &ids(&["b", "c"])).as_deref(), Some("d"));
-        assert_eq!(next_after_removal(&order, &ids(&["c", "d"])).as_deref(), Some("b"));
-        assert_eq!(next_after_removal(&order, &ids(&["a", "b", "c", "d"])), None);
+        assert_eq!(
+            next_after_removal(&order, &ids(&["b"])).as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            next_after_removal(&order, &ids(&["b", "c"])).as_deref(),
+            Some("d")
+        );
+        assert_eq!(
+            next_after_removal(&order, &ids(&["c", "d"])).as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            next_after_removal(&order, &ids(&["a", "b", "c", "d"])),
+            None
+        );
         assert_eq!(next_after_removal(&order, &ids(&["x"])), None);
     }
 }
@@ -148,10 +200,25 @@ mod selection_tests {
 
     #[test]
     fn band_hits_touching_cards() {
-        let cards = [[0.0, 0.0, 10.0, 10.0], [20.0, 0.0, 10.0, 10.0], [0.0, 20.0, 10.0, 10.0]];
-        assert_eq!(rect_hits(&cards, rect_between([25.0, 25.0], [5.0, 5.0])), [0, 1, 2]);
-        assert_eq!(rect_hits(&cards, rect_between([12.0, 0.0], [18.0, 30.0])), Vec::<usize>::new(), "the gap between columns");
-        assert_eq!(rect_hits(&cards, [10.0, 10.0, 0.0, 0.0]), [0], "an edge counts");
+        let cards = [
+            [0.0, 0.0, 10.0, 10.0],
+            [20.0, 0.0, 10.0, 10.0],
+            [0.0, 20.0, 10.0, 10.0],
+        ];
+        assert_eq!(
+            rect_hits(&cards, rect_between([25.0, 25.0], [5.0, 5.0])),
+            [0, 1, 2]
+        );
+        assert_eq!(
+            rect_hits(&cards, rect_between([12.0, 0.0], [18.0, 30.0])),
+            Vec::<usize>::new(),
+            "the gap between columns"
+        );
+        assert_eq!(
+            rect_hits(&cards, [10.0, 10.0, 0.0, 0.0]),
+            [0],
+            "an edge counts"
+        );
         assert_eq!(rect_between([5.0, 8.0], [1.0, 2.0]), [1.0, 2.0, 4.0, 6.0]);
     }
 
@@ -162,11 +229,27 @@ mod selection_tests {
         assert_eq!(marquee_mode(false, false), MarqueeMode::Replace);
         assert_eq!(marquee_mode(true, true), MarqueeMode::Toggle);
         assert_eq!(marquee_mode(false, true), MarqueeMode::Add);
-        assert_eq!(marquee_selection(&order, &base, &[1, 2], MarqueeMode::Replace), ids(&["b", "c"]));
-        assert_eq!(marquee_selection(&order, &base, &[1, 2], MarqueeMode::Add), ids(&["a", "b", "c"]));
-        assert_eq!(marquee_selection(&order, &base, &[1, 2], MarqueeMode::Toggle), ids(&["a", "c"]));
-        assert_eq!(marquee_selection(&order, &base, &[], MarqueeMode::Toggle), base, "shrinking the band gives items back");
-        assert_eq!(marquee_selection(&order, &base, &[9], MarqueeMode::Replace), Vec::<String>::new());
+        assert_eq!(
+            marquee_selection(&order, &base, &[1, 2], MarqueeMode::Replace),
+            ids(&["b", "c"])
+        );
+        assert_eq!(
+            marquee_selection(&order, &base, &[1, 2], MarqueeMode::Add),
+            ids(&["a", "b", "c"])
+        );
+        assert_eq!(
+            marquee_selection(&order, &base, &[1, 2], MarqueeMode::Toggle),
+            ids(&["a", "c"])
+        );
+        assert_eq!(
+            marquee_selection(&order, &base, &[], MarqueeMode::Toggle),
+            base,
+            "shrinking the band gives items back"
+        );
+        assert_eq!(
+            marquee_selection(&order, &base, &[9], MarqueeMode::Replace),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -193,9 +276,18 @@ mod selection_tests {
         assert_eq!(s4, ids(&["c", "b"]));
         let (s5, to) = extend_selection(&order, &s4, Some("c"), true).unwrap();
         assert_eq!((s5, to.as_str()), (ids(&["c"]), "c"), "⇧→ drops b first");
-        assert_eq!(extend_selection(&order, &ids(&["a"]), Some("a"), false), None, "at the start");
+        assert_eq!(
+            extend_selection(&order, &ids(&["a"]), Some("a"), false),
+            None,
+            "at the start"
+        );
         assert_eq!(extend_selection(&order, &[], None, true), None);
         // No anchor: the run grows away from its first (or last) item.
-        assert_eq!(extend_selection(&order, &ids(&["b"]), None, true).unwrap().0, ids(&["b", "c"]));
+        assert_eq!(
+            extend_selection(&order, &ids(&["b"]), None, true)
+                .unwrap()
+                .0,
+            ids(&["b", "c"])
+        );
     }
 }

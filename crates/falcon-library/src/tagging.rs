@@ -42,7 +42,9 @@ impl Library {
         }
         let mut changed = 0;
         for id in ids {
-            let Some(mut item) = self.item(id).cloned() else { continue };
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
             let before = item.tags.len();
             for t in &tags {
                 if !item.tags.contains(t) {
@@ -67,7 +69,9 @@ impl Library {
     pub fn remove_tags_from_items(&mut self, ids: &[String], tags: &[String]) -> Result<usize> {
         let mut changed = 0;
         for id in ids {
-            let Some(mut item) = self.item(id).cloned() else { continue };
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
             let before = item.tags.len();
             item.tags.retain(|t| !tags.contains(t));
             if item.tags.len() != before {
@@ -75,7 +79,15 @@ impl Library {
                 changed += 1;
             }
         }
-        let gone: Vec<&String> = tags.iter().filter(|t| !self.items().iter().any(|i| !i.is_deleted && i.tags.contains(t))).collect();
+        let gone: Vec<&String> = tags
+            .iter()
+            .filter(|t| {
+                !self
+                    .items()
+                    .iter()
+                    .any(|i| !i.is_deleted && i.tags.contains(t))
+            })
+            .collect();
         if changed > 0 && gone.iter().any(|t| self.tags.history_tags.contains(t)) {
             self.tags.history_tags.retain(|h| !gone.contains(&h));
             self.save_tags()?;
@@ -88,7 +100,9 @@ impl Library {
     pub fn paste_tags(&mut self, ids: &[String], tags: &[String]) -> Result<usize> {
         let mut changed = 0;
         for id in ids {
-            let Some(mut item) = self.item(id).cloned() else { continue };
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
             if crate::autotag::append_new(&mut item.tags, tags) {
                 self.update_item(item)?;
                 changed += 1;
@@ -102,7 +116,9 @@ impl Library {
     pub fn clear_tags(&mut self, ids: &[String]) -> Result<usize> {
         let mut changed = 0;
         for id in ids {
-            let Some(mut item) = self.item(id).cloned() else { continue };
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
             if !item.tags.is_empty() {
                 item.tags.clear();
                 self.update_item(item)?;
@@ -143,10 +159,16 @@ impl Library {
         })
     }
 
-    fn set_each(&mut self, ids: &[String], mut change: impl FnMut(&mut crate::model::Item) -> bool) -> Result<usize> {
+    fn set_each(
+        &mut self,
+        ids: &[String],
+        mut change: impl FnMut(&mut crate::model::Item) -> bool,
+    ) -> Result<usize> {
         let mut n = 0;
         for id in ids {
-            let Some(mut item) = self.item(id).cloned() else { continue };
+            let Some(mut item) = self.item(id).cloned() else {
+                continue;
+            };
             if change(&mut item) {
                 self.update_item(item)?;
                 n += 1;
@@ -166,8 +188,12 @@ impl Library {
         if into.is_empty() {
             return Ok(0);
         }
-        let affected: std::collections::HashSet<String> =
-            self.items().iter().filter(|i| i.tags.iter().any(|t| t != into && tags.contains(t))).map(|i| i.id.clone()).collect();
+        let affected: std::collections::HashSet<String> = self
+            .items()
+            .iter()
+            .filter(|i| i.tags.iter().any(|t| t != into && tags.contains(t)))
+            .map(|i| i.id.clone())
+            .collect();
         for t in tags {
             if t != into {
                 self.rename_tag(t, into)?;
@@ -179,7 +205,11 @@ impl Library {
     /// Deletes several tags ([`Library::delete_tag`]). Returns how many
     /// items changed.
     pub fn delete_tags(&mut self, tags: &[String]) -> Result<usize> {
-        let affected = self.items().iter().filter(|i| i.tags.iter().any(|t| tags.contains(t))).count();
+        let affected = self
+            .items()
+            .iter()
+            .filter(|i| i.tags.iter().any(|t| tags.contains(t)))
+            .count();
         for t in tags {
             self.delete_tag(t)?;
         }
@@ -269,7 +299,10 @@ pub(crate) mod tests {
     fn cleaning_trims_and_cuts() {
         assert_eq!(clean("  sky "), Some("sky".into()));
         assert_eq!(clean("   "), None);
-        assert_eq!(clean(&"é".repeat(2000)).unwrap().chars().count(), TAG_MAX_CHARS);
+        assert_eq!(
+            clean(&"é".repeat(2000)).unwrap().chars().count(),
+            TAG_MAX_CHARS
+        );
     }
 
     #[test]
@@ -277,13 +310,18 @@ pub(crate) mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = library(tmp.path(), &[&["x"], &["b"]]);
         lib.tags.history_tags = s(&["old", "b"]);
-        let n = lib.add_tags_to_items(&s(&["A1", "A2"]), &s(&[" a ", "b", "c"])).unwrap();
+        let n = lib
+            .add_tags_to_items(&s(&["A1", "A2"]), &s(&[" a ", "b", "c"]))
+            .unwrap();
         assert_eq!(n, 2);
         assert_eq!(lib.item("A1").unwrap().tags, s(&["x", "a", "b", "c"]));
         assert_eq!(lib.item("A2").unwrap().tags, s(&["b", "a", "c"]));
         assert_eq!(lib.tags.history_tags, s(&["c", "b", "a", "old"]));
         // Compact, keys in Eagle's order.
-        assert_eq!(tags_json(&lib), r#"{"historyTags":["c","b","a","old"],"starredTags":[]}"#);
+        assert_eq!(
+            tags_json(&lib),
+            r#"{"historyTags":["c","b","a","old"],"starredTags":[]}"#
+        );
         // Tags every item has already still count as used.
         assert_eq!(lib.add_tags_to_items(&s(&["A1"]), &s(&["x"])).unwrap(), 0);
         assert_eq!(lib.tags.history_tags[0], "x");
@@ -294,11 +332,18 @@ pub(crate) mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = library(tmp.path(), &[&["a", "b"], &["b"]]);
         lib.tags.history_tags = s(&["a", "b", "z"]);
-        assert_eq!(lib.remove_tags_from_items(&s(&["A1"]), &s(&["a", "b"])).unwrap(), 1);
+        assert_eq!(
+            lib.remove_tags_from_items(&s(&["A1"]), &s(&["a", "b"]))
+                .unwrap(),
+            1
+        );
         assert_eq!(lib.item("A1").unwrap().tags, Vec::<String>::new());
         // `b` is still on A2; `z` was not touched.
         assert_eq!(lib.tags.history_tags, s(&["b", "z"]));
-        assert_eq!(Library::open(lib.root()).unwrap().tags.history_tags, s(&["b", "z"]));
+        assert_eq!(
+            Library::open(lib.root()).unwrap().tags.history_tags,
+            s(&["b", "z"])
+        );
     }
 
     #[test]
@@ -307,16 +352,32 @@ pub(crate) mod tests {
         let mut lib = library(tmp.path(), &[&["cat", "kitty", "x"], &["kitten"], &["dog"]]);
         lib.record_tag_use(&s(&["kitty", "dog", "cat"])).unwrap();
         lib.star_tags(&s(&["kitten"]), true).unwrap();
-        let g = lib.create_tag_group("Pets", &s(&["kitty", "dog", "cat"]), None).unwrap();
-        let n = lib.merge_tags(&s(&["cat", "kitty", "kitten"]), " cat ").unwrap();
+        let g = lib
+            .create_tag_group("Pets", &s(&["kitty", "dog", "cat"]), None)
+            .unwrap();
+        let n = lib
+            .merge_tags(&s(&["cat", "kitty", "kitten"]), " cat ")
+            .unwrap();
         assert_eq!(n, 2);
         assert_eq!(lib.item("A1").unwrap().tags, s(&["cat", "x"]));
         assert_eq!(lib.item("A2").unwrap().tags, s(&["cat"]));
         assert_eq!(lib.item("A3").unwrap().tags, s(&["dog"]));
         assert_eq!(lib.tags.history_tags, s(&["dog", "cat"]));
         assert_eq!(lib.tags.starred_tags, s(&["cat"]));
-        assert_eq!(lib.metadata.tags_groups.iter().find(|x| x.id == g).unwrap().tags, s(&["dog", "cat"]));
-        assert_eq!(lib.merge_tags(&s(&["dog"]), "  ").unwrap(), 0, "an empty name does nothing");
+        assert_eq!(
+            lib.metadata
+                .tags_groups
+                .iter()
+                .find(|x| x.id == g)
+                .unwrap()
+                .tags,
+            s(&["dog", "cat"])
+        );
+        assert_eq!(
+            lib.merge_tags(&s(&["dog"]), "  ").unwrap(),
+            0,
+            "an empty name does nothing"
+        );
     }
 
     #[test]
@@ -334,9 +395,19 @@ pub(crate) mod tests {
 
         let one = lib.create_tag_group("One", &s(&["c"]), None).unwrap();
         let two = lib.create_tag_group("Two", &[], None).unwrap();
-        lib.add_tags_to_group_too(&two, &s(&["c", "d\n", "c"])).unwrap();
+        lib.add_tags_to_group_too(&two, &s(&["c", "d\n", "c"]))
+            .unwrap();
         let reopened = Library::open(lib.root()).unwrap();
-        let tags_of = |id: &str| reopened.metadata.tags_groups.iter().find(|g| g.id == id).unwrap().tags.clone();
+        let tags_of = |id: &str| {
+            reopened
+                .metadata
+                .tags_groups
+                .iter()
+                .find(|g| g.id == id)
+                .unwrap()
+                .tags
+                .clone()
+        };
         assert_eq!(tags_of(&one), s(&["c"]), "the tag stays in its first group");
         assert_eq!(tags_of(&two), s(&["c", "d"]));
         assert!(lib.add_tags_to_group_too("nope", &s(&["c"])).is_err());
@@ -352,15 +423,26 @@ pub(crate) mod tests {
         let mut lib = library(tmp.path(), &[&[], &[], &[]]);
         let two = s(&["A1", "A2"]);
         assert_eq!(lib.set_notes(&two, "hello").unwrap(), 2);
-        assert_eq!(lib.set_notes(&two, "hello").unwrap(), 0, "unchanged items are not rewritten");
-        assert_eq!(lib.set_urls(&s(&["A2", "A3"]), "https://example.com/a").unwrap(), 2);
+        assert_eq!(
+            lib.set_notes(&two, "hello").unwrap(),
+            0,
+            "unchanged items are not rewritten"
+        );
+        assert_eq!(
+            lib.set_urls(&s(&["A2", "A3"]), "https://example.com/a")
+                .unwrap(),
+            2
+        );
         let reopened = Library::open(lib.root()).unwrap();
         assert_eq!(reopened.item("A1").unwrap().annotation, "hello");
         assert_eq!(reopened.item("A3").unwrap().annotation, "");
         assert_eq!(reopened.item("A2").unwrap().url, "https://example.com/a");
         assert_eq!(reopened.item("A1").unwrap().url, "");
         lib.set_notes(&two, &"x".repeat(30000)).unwrap();
-        assert_eq!(lib.item("A1").unwrap().annotation.chars().count(), NOTE_MAX_CHARS);
+        assert_eq!(
+            lib.item("A1").unwrap().annotation.chars().count(),
+            NOTE_MAX_CHARS
+        );
     }
 
     #[test]
@@ -377,7 +459,11 @@ pub(crate) mod tests {
         let reopened = Library::open(lib.root()).unwrap();
         assert!(reopened.item("A1").unwrap().tags.is_empty());
         assert_eq!(reopened.item("A3").unwrap().tags, s(&["a", "b"]));
-        assert_eq!(reopened.tags.history_tags, s(&["h"]), "paste and clear leave the history");
+        assert_eq!(
+            reopened.tags.history_tags,
+            s(&["h"]),
+            "paste and clear leave the history"
+        );
         assert_eq!(lib.clear_tags(&s(&["A1"])).unwrap(), 0);
     }
 }

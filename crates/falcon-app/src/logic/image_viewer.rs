@@ -1,7 +1,6 @@
 //! The image viewer: zoom and the zoom slider, resolution tiers and tiling, fitting,
 //! the mouse wheel, panning, grayscale preview and the navigator.
 
-
 /// A zoom step in the image viewer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ViewZoom {
@@ -48,26 +47,41 @@ pub const SLIDER_RANGE: (f32, f32) = (5.0, 200.0);
 /// Zoom (1.0 = 100%) at slider position `v`.
 pub fn slider_zoom(v: f32) -> f32 {
     let v = v.clamp(SLIDER_RANGE.0, SLIDER_RANGE.1);
-    (if v > 100.0 { 100.0 + (v - 100.0) * 7.0 } else { v }) / 100.0
+    (if v > 100.0 {
+        100.0 + (v - 100.0) * 7.0
+    } else {
+        v
+    }) / 100.0
 }
 
 /// Slider position of `zoom`.
 pub fn zoom_slider_pos(zoom: f32) -> f32 {
     let pct = zoom * 100.0;
-    (if pct > 100.0 { (pct - 100.0) / 7.0 + 100.0 } else { pct }).clamp(SLIDER_RANGE.0, SLIDER_RANGE.1)
+    (if pct > 100.0 {
+        (pct - 100.0) / 7.0 + 100.0
+    } else {
+        pct
+    })
+    .clamp(SLIDER_RANGE.0, SLIDER_RANGE.1)
 }
 
 /// The zoom at slider position `v`, snapped to 25, 50, 100, 125, 150, 175
 /// or 200% when within 3% of one, as Eagle's slider does.
 pub fn slider_zoom_snapped(v: f32) -> f32 {
     let pct = slider_zoom(v) * 100.0;
-    [25.0, 50.0, 100.0, 125.0, 150.0, 175.0, 200.0].into_iter().find(|s: &f32| (pct - s).abs() <= 3.0).unwrap_or(pct) / 100.0
+    [25.0, 50.0, 100.0, 125.0, 150.0, 175.0, 200.0]
+        .into_iter()
+        .find(|s: &f32| (pct - s).abs() <= 3.0)
+        .unwrap_or(pct)
+        / 100.0
 }
 
 /// "Fit to window edge" (Eagle's `zoomFitEdge`): the whole image fills the
 /// view, enlarged if it is smaller.
 pub fn edge_fit(natural: (f32, f32), view: (f32, f32)) -> f32 {
-    (view.0 / natural.0.max(1.0)).min(view.1 / natural.1.max(1.0)).clamp(ZOOM_MIN, ZOOM_MAX)
+    (view.0 / natural.0.max(1.0))
+        .min(view.1 / natural.1.max(1.0))
+        .clamp(ZOOM_MIN, ZOOM_MAX)
 }
 
 /// Long side of the loader's full tier, the render the viewer shows first.
@@ -87,8 +101,22 @@ pub const FULL_TIER_SIDE: u32 = 3072;
 /// mapped at the viewer's exposure. PSD and PSB show their merged image, in
 /// tiles up to [`COMPOSITE_TILED_PIXELS`] ([`composite_tiled`]).
 pub fn full_resolution(ext: &str) -> bool {
-    matches!(ext, "jpg" | "jpeg" | "jfif" | "jpe" | "insp" | "png" | "webp" | "bmp" | "tif" | "tiff" | "tga" | "hdr" | "exr")
-        || falcon_library::exif::is_raw(ext)
+    matches!(
+        ext,
+        "jpg"
+            | "jpeg"
+            | "jfif"
+            | "jpe"
+            | "insp"
+            | "png"
+            | "webp"
+            | "bmp"
+            | "tif"
+            | "tiff"
+            | "tga"
+            | "hdr"
+            | "exr"
+    ) || falcon_library::exif::is_raw(ext)
         || falcon_library::psd::handles(ext)
         || (cfg!(target_os = "macos") && falcon_library::imageio::handles(ext))
 }
@@ -107,7 +135,10 @@ pub fn wants_original(ext: &str, natural_long: u32, shown_px: f32) -> bool {
 /// part on screen ([`quicklook_region`]). A PDF-compatible AI file has no
 /// such cap: only that part is drawn ([`illustrator`], [`pdf_compatible`]).
 pub fn hires_quicklook(ext: &str) -> bool {
-    matches!(ext, "psd" | "psdt" | "psb" | "ai" | "ait" | "ppt" | "pptx" | "potx")
+    matches!(
+        ext,
+        "psd" | "psdt" | "psb" | "ai" | "ait" | "ppt" | "pptx" | "potx"
+    )
 }
 
 /// Adobe Illustrator documents and templates, which are PDF files when saved
@@ -136,7 +167,12 @@ pub fn composite_tiled(w: u32, h: u32) -> bool {
 /// side to scale the whole picture to, rounded up to a step. Only the part
 /// is decoded, so the size shown and the picture's own `long` side are the
 /// only limits.
-pub fn composite_region(image: [f32; 4], view: [f32; 4], ppp: f32, long: u32) -> Option<([f32; 4], u32)> {
+pub fn composite_region(
+    image: [f32; 4],
+    view: [f32; 4],
+    ppp: f32,
+    long: u32,
+) -> Option<([f32; 4], u32)> {
     let (rect, _) = svg_region(image, view, ppp, u32::MAX)?;
     let shown = (image[2] - image[0]).max(image[3] - image[1]) * ppp;
     let side = ((shown / QUICKLOOK_STEP).ceil() * QUICKLOOK_STEP).min(long as f32);
@@ -162,22 +198,34 @@ const QUICKLOOK_STEP: f32 = 512.0;
 /// [`QUICKLOOK_RENDER_PIXELS`], [`QUICKLOOK_MAX_SIDE`] and, for a raster
 /// format, its own size (`raster_long`), past which a render adds nothing.
 /// `None` when none of it is visible.
-pub fn quicklook_region(image: [f32; 4], view: [f32; 4], ppp: f32, raster_long: Option<u32>) -> Option<([f32; 4], u32)> {
+pub fn quicklook_region(
+    image: [f32; 4],
+    view: [f32; 4],
+    ppp: f32,
+    raster_long: Option<u32>,
+) -> Option<([f32; 4], u32)> {
     let (rect, _) = svg_region(image, view, ppp, u32::MAX)?;
     let (iw, ih) = (image[2] - image[0], image[3] - image[1]);
     let long = (iw.max(ih) * ppp / QUICKLOOK_STEP).ceil() * QUICKLOOK_STEP;
     let aspect = (iw.min(ih) / iw.max(ih)).max(1e-3);
     let budget = (QUICKLOOK_RENDER_PIXELS / aspect).sqrt();
-    let side = long.min(budget).min(QUICKLOOK_MAX_SIDE as f32).min(raster_long.map_or(f32::MAX, |n| n as f32));
+    let side = long
+        .min(budget)
+        .min(QUICKLOOK_MAX_SIDE as f32)
+        .min(raster_long.map_or(f32::MAX, |n| n as f32));
     Some((rect, side.max(1.0) as u32))
 }
 
 /// The pixels of `rect` (fractions `[x0, y0, x1, y1]`) in a `w` × `h`
 /// picture, as `(x, y, width, height)`: at least one pixel, inside it.
 pub fn crop_span(rect: [f32; 4], w: u32, h: u32) -> (u32, u32, u32, u32) {
-    let at = |f: f32, len: u32| ((f.clamp(0.0, 1.0) * len as f32).round() as u32).min(len.saturating_sub(1));
+    let at = |f: f32, len: u32| {
+        ((f.clamp(0.0, 1.0) * len as f32).round() as u32).min(len.saturating_sub(1))
+    };
     let (x0, y0) = (at(rect[0], w), at(rect[1], h));
-    let end = |f: f32, len: u32, start: u32| ((f.clamp(0.0, 1.0) * len as f32).round() as u32).clamp(start + 1, len.max(start + 1));
+    let end = |f: f32, len: u32, start: u32| {
+        ((f.clamp(0.0, 1.0) * len as f32).round() as u32).clamp(start + 1, len.max(start + 1))
+    };
     let (x1, y1) = (end(rect[2], w, x0), end(rect[3], h, y0));
     (x0, y0, x1 - x0, y1 - y0)
 }
@@ -193,9 +241,51 @@ pub fn quicklook_raster(ext: &str) -> bool {
 pub fn special_picture_format(ext: &str) -> bool {
     matches!(
         ext,
-        "hdr" | "exr" | "ico" | "graffle" | "xmind" | "mindnode" | "psd" | "psdt" | "indd" | "idml" | "indt" | "psb" | "xd" | "c4d" | "blend"
-            | "clip" | "skp" | "dwg" | "dds" | "prd" | "pxd" | "sketch" | "fig" | "afdesign" | "af" | "afpub" | "afphoto" | "aftemplate" | "ai" | "sketchraw"
-            | "icns" | "skt" | "eps" | "key" | "potx" | "pptx" | "ppt" | "docx" | "doc" | "pages" | "xlsx" | "xls" | "eddx" | "emmx" | "numbers"
+        "hdr"
+            | "exr"
+            | "ico"
+            | "graffle"
+            | "xmind"
+            | "mindnode"
+            | "psd"
+            | "psdt"
+            | "indd"
+            | "idml"
+            | "indt"
+            | "psb"
+            | "xd"
+            | "c4d"
+            | "blend"
+            | "clip"
+            | "skp"
+            | "dwg"
+            | "dds"
+            | "prd"
+            | "pxd"
+            | "sketch"
+            | "fig"
+            | "afdesign"
+            | "af"
+            | "afpub"
+            | "afphoto"
+            | "aftemplate"
+            | "ai"
+            | "sketchraw"
+            | "icns"
+            | "skt"
+            | "eps"
+            | "key"
+            | "potx"
+            | "pptx"
+            | "ppt"
+            | "docx"
+            | "doc"
+            | "pages"
+            | "xlsx"
+            | "xls"
+            | "eddx"
+            | "emmx"
+            | "numbers"
             | "cdr"
     )
 }
@@ -260,7 +350,12 @@ pub const PAGE_REST: f32 = 0.05;
 /// Turns the frame's scroll (`scroll`, egui's sign: up and left are
 /// positive), pinch factor and the zoom modifier (⌥; egui already turns
 /// ⌘ and ⌃ scrolling into a pinch) into what the viewer does.
-pub fn wheel_action(mode: WheelMode, scroll: (f32, f32), pinch: f32, zoom_modifier: bool) -> WheelAction {
+pub fn wheel_action(
+    mode: WheelMode,
+    scroll: (f32, f32),
+    pinch: f32,
+    zoom_modifier: bool,
+) -> WheelAction {
     if pinch != 1.0 {
         return WheelAction::Zoom(pinch);
     }
@@ -302,7 +397,15 @@ pub fn is_long_image(w: f32, h: f32) -> bool {
 /// its pixel density: `@2x` shows at 50%, `@3x` at 33%, `@1.5x` at 67%,
 /// `@0.5x` at 200%.
 pub fn density_scale(name: &str) -> Option<f32> {
-    [("@2x", 0.5), ("@3x", 1.0 / 3.0), ("@1.5x", 2.0 / 3.0), ("@0.5x", 2.0)].into_iter().find(|(s, _)| name.ends_with(s)).map(|(_, v)| v)
+    [
+        ("@2x", 0.5),
+        ("@3x", 1.0 / 3.0),
+        ("@1.5x", 2.0 / 3.0),
+        ("@0.5x", 2.0),
+    ]
+    .into_iter()
+    .find(|(s, _)| name.ends_with(s))
+    .map(|(_, v)| v)
 }
 
 /// How an image opens ("Smart Zoom"): the scale, and the vertical offset of
@@ -312,14 +415,21 @@ pub fn density_scale(name: &str) -> Option<f32> {
 /// density's scale when that fits.
 pub fn smart_fit(natural: (f32, f32), view: (f32, f32), margin: f32, name: &str) -> (f32, f32) {
     let (w, h) = (natural.0.max(1.0), natural.1.max(1.0));
-    let (vw, vh) = ((view.0 - 2.0 * margin).max(1.0), (view.1 - 2.0 * margin).max(1.0));
+    let (vw, vh) = (
+        (view.0 - 2.0 * margin).max(1.0),
+        (view.1 - 2.0 * margin).max(1.0),
+    );
     let fit = (vw / w).min(vh / h);
     let mut scale = fit.min(1.0);
     if is_long_image(w, h) {
         scale = (view.0 / w).min(1.0);
     }
     if let Some(d) = density_scale(name) {
-        scale = if w * d <= view.0 && h * d <= view.1 { d } else { fit };
+        scale = if w * d <= view.0 && h * d <= view.1 {
+            d
+        } else {
+            fit
+        };
     }
     let top = ((h * scale - view.1) / 2.0).max(0.0);
     (scale, top)
@@ -337,17 +447,38 @@ pub const QUICKLOOK_SETTLE: f32 = 0.4;
 /// points). Gives the visible part as fractions of the drawing and its
 /// size in pixels (`ppp` pixels per point), at most `max_side` on its long
 /// side; `None` when none of it is visible.
-pub fn svg_region(image: [f32; 4], view: [f32; 4], ppp: f32, max_side: u32) -> Option<([f32; 4], [u32; 2])> {
+pub fn svg_region(
+    image: [f32; 4],
+    view: [f32; 4],
+    ppp: f32,
+    max_side: u32,
+) -> Option<([f32; 4], [u32; 2])> {
     let (iw, ih) = (image[2] - image[0], image[3] - image[1]);
-    let vis = [image[0].max(view[0]), image[1].max(view[1]), image[2].min(view[2]), image[3].min(view[3])];
+    let vis = [
+        image[0].max(view[0]),
+        image[1].max(view[1]),
+        image[2].min(view[2]),
+        image[3].min(view[3]),
+    ];
     if iw <= 0.0 || ih <= 0.0 || vis[2] <= vis[0] || vis[3] <= vis[1] {
         return None;
     }
     let frac = |v: f32, o: f32, len: f32| ((v - o) / len).clamp(0.0, 1.0);
-    let rect = [frac(vis[0], image[0], iw), frac(vis[1], image[1], ih), frac(vis[2], image[0], iw), frac(vis[3], image[1], ih)];
+    let rect = [
+        frac(vis[0], image[0], iw),
+        frac(vis[1], image[1], ih),
+        frac(vis[2], image[0], iw),
+        frac(vis[3], image[1], ih),
+    ];
     let (w, h) = ((vis[2] - vis[0]) * ppp, (vis[3] - vis[1]) * ppp);
     let shrink = (max_side as f32 / w.max(h)).min(1.0);
-    Some((rect, [((w * shrink).round() as u32).max(1), ((h * shrink).round() as u32).max(1)]))
+    Some((
+        rect,
+        [
+            ((w * shrink).round() as u32).max(1),
+            ((h * shrink).round() as u32).max(1),
+        ],
+    ))
 }
 
 /// Pixel count above which Eagle shows its "too large" page instead of a
@@ -358,7 +489,9 @@ pub const TOO_LARGE_PIXELS: u64 = 120_000_000;
 /// a TIFF, HEIC/HEIF or TGA over [`TOO_LARGE_PIXELS`], unless it has a
 /// custom thumbnail, as in Eagle. Other formats show at any size.
 pub fn too_large_to_preview(ext: &str, w: u64, h: u64, custom_thumbnail: bool) -> bool {
-    matches!(ext, "tif" | "tiff" | "heic" | "heif" | "hif" | "tga") && w.saturating_mul(h) > TOO_LARGE_PIXELS && !custom_thumbnail
+    matches!(ext, "tif" | "tiff" | "heic" | "heif" | "hif" | "tga")
+        && w.saturating_mul(h) > TOO_LARGE_PIXELS
+        && !custom_thumbnail
 }
 
 /// Cuts a `w` x `h` image into tiles whose padded size is at most `side`.
@@ -371,7 +504,15 @@ pub fn tile_spans(w: usize, h: usize, side: usize) -> Vec<TileSpan> {
         let mut x = 0;
         while x < w {
             let x1 = (x + step).min(w);
-            out.push(TileSpan { core: [x, y, x1, y1], padded: [x.saturating_sub(1), y.saturating_sub(1), (x1 + 1).min(w), (y1 + 1).min(h)] });
+            out.push(TileSpan {
+                core: [x, y, x1, y1],
+                padded: [
+                    x.saturating_sub(1),
+                    y.saturating_sub(1),
+                    (x1 + 1).min(w),
+                    (y1 + 1).min(h),
+                ],
+            });
             x = x1;
         }
         y = y1;
@@ -384,7 +525,8 @@ pub fn tile_spans(w: usize, h: usize, side: usize) -> Vec<TileSpan> {
 /// becomes the luminance 0.2126 R + 0.7152 G + 0.0722 B; alpha stays. Works
 /// on premultiplied pixels too, since the weights sum to one.
 pub fn grayscale_pixel([r, g, b, a]: [u8; 4]) -> [u8; 4] {
-    let y = ((u32::from(r) * 2126 + u32::from(g) * 7152 + u32::from(b) * 722 + 5000) / 10_000) as u8;
+    let y =
+        ((u32::from(r) * 2126 + u32::from(g) * 7152 + u32::from(b) * 722 + 5000) / 10_000) as u8;
     [y, y, y, a]
 }
 
@@ -423,7 +565,11 @@ pub fn navigator_shown(shown: (f32, f32), view: (f32, f32)) -> bool {
 /// of `side`, centred. Returns `[x, y, w, h]` from the box's top-left.
 pub fn navigator_picture(natural: (f32, f32), side: f32) -> [f32; 4] {
     let (w, h) = (natural.0.max(1.0), natural.1.max(1.0));
-    let (pw, ph) = if w >= h { (side, side * h / w) } else { (side * w / h, side) };
+    let (pw, ph) = if w >= h {
+        (side, side * h / w)
+    } else {
+        (side * w / h, side)
+    };
     [(side - pw) / 2.0, (side - ph) / 2.0, pw, ph]
 }
 
@@ -431,7 +577,10 @@ pub fn navigator_picture(natural: (f32, f32), side: f32) -> [f32; 4] {
 /// (`[x0, y0, x1, y1]`, within 0..1), for a picture drawn at `picture` and
 /// a view at `view` (both `[x0, y0, x1, y1]` on screen).
 pub fn visible_part(picture: [f32; 4], view: [f32; 4]) -> [f32; 4] {
-    let (w, h) = ((picture[2] - picture[0]).max(1e-6), (picture[3] - picture[1]).max(1e-6));
+    let (w, h) = (
+        (picture[2] - picture[0]).max(1e-6),
+        (picture[3] - picture[1]).max(1e-6),
+    );
     let fx = |x: f32| ((x - picture[0]) / w).clamp(0.0, 1.0);
     let fy = |y: f32| ((y - picture[1]) / h).clamp(0.0, 1.0);
     [fx(view[0]), fy(view[1]), fx(view[2]), fy(view[3])]
@@ -441,7 +590,10 @@ pub fn visible_part(picture: [f32; 4], view: [f32; 4]) -> [f32; 4] {
 /// puts the point at fractions `(fx, fy)` of a picture drawn `shown` big in
 /// the middle of the view, as a click on Eagle's navigator does.
 pub fn pan_to_show(fx: f32, fy: f32, shown: (f32, f32)) -> (f32, f32) {
-    (shown.0 * (0.5 - fx.clamp(0.0, 1.0)), shown.1 * (0.5 - fy.clamp(0.0, 1.0)))
+    (
+        shown.0 * (0.5 - fx.clamp(0.0, 1.0)),
+        shown.1 * (0.5 - fy.clamp(0.0, 1.0)),
+    )
 }
 
 #[cfg(test)]
@@ -453,14 +605,29 @@ mod viewer_mode_tests {
         // Shows once the picture overflows the view.
         assert!(!navigator_shown((800.0, 600.0), (1000.0, 700.0)));
         assert!(navigator_shown((1040.0, 600.0), (1000.0, 700.0)));
-        assert!(!navigator_shown((1020.0, 600.0), (1000.0, 700.0)), "within Eagle's 3%");
+        assert!(
+            !navigator_shown((1020.0, 600.0), (1000.0, 700.0)),
+            "within Eagle's 3%"
+        );
         assert!(navigator_shown((800.0, 701.0), (1000.0, 700.0)));
         // A wide picture fills the box's width and sits in the middle.
-        assert_eq!(navigator_picture((400.0, 200.0), 120.0), [0.0, 30.0, 120.0, 60.0]);
-        assert_eq!(navigator_picture((100.0, 200.0), 120.0), [30.0, 0.0, 60.0, 120.0]);
+        assert_eq!(
+            navigator_picture((400.0, 200.0), 120.0),
+            [0.0, 30.0, 120.0, 60.0]
+        );
+        assert_eq!(
+            navigator_picture((100.0, 200.0), 120.0),
+            [30.0, 0.0, 60.0, 120.0]
+        );
         // The right half of a picture twice the view's width, top to bottom.
-        assert_eq!(visible_part([-1000.0, 0.0, 1000.0, 500.0], [0.0, 0.0, 1000.0, 500.0]), [0.5, 0.0, 1.0, 1.0]);
-        assert_eq!(visible_part([0.0, 0.0, 100.0, 100.0], [-50.0, 25.0, 50.0, 200.0]), [0.0, 0.25, 0.5, 1.0]);
+        assert_eq!(
+            visible_part([-1000.0, 0.0, 1000.0, 500.0], [0.0, 0.0, 1000.0, 500.0]),
+            [0.5, 0.0, 1.0, 1.0]
+        );
+        assert_eq!(
+            visible_part([0.0, 0.0, 100.0, 100.0], [-50.0, 25.0, 50.0, 200.0]),
+            [0.0, 0.25, 0.5, 1.0]
+        );
         // Centring the middle needs no pan; the left edge pans right.
         assert_eq!(pan_to_show(0.5, 0.5, (2000.0, 1000.0)), (0.0, 0.0));
         assert_eq!(pan_to_show(0.0, 1.0, (2000.0, 1000.0)), (1000.0, -500.0));
@@ -487,14 +654,26 @@ mod image_viewer_tests {
     #[test]
     fn originals_only_when_the_full_tier_would_be_magnified() {
         assert!(wants_original("jpg", 12000, 3500.0));
-        assert!(!wants_original("jpg", 12000, 1500.0), "fitted, the full tier is enough");
-        assert!(!wants_original("jpg", 3000, 6000.0), "the full tier already is the original");
-        assert!(!wants_original("gif", 12000, 6000.0), "animations are the player's");
+        assert!(
+            !wants_original("jpg", 12000, 1500.0),
+            "fitted, the full tier is enough"
+        );
+        assert!(
+            !wants_original("jpg", 3000, 6000.0),
+            "the full tier already is the original"
+        );
+        assert!(
+            !wants_original("gif", 12000, 6000.0),
+            "animations are the player's"
+        );
         assert!(wants_original("psd", 12000, 6000.0), "the merged image");
         assert!(wants_original("psb", 12000, 6000.0));
         assert!(!wants_original("ai", 12000, 6000.0), "no decoder");
         assert!(wants_original("tiff", 9000, 4000.0));
-        assert!(wants_original("nef", 8256, 4000.0), "a RAW's embedded preview");
+        assert!(
+            wants_original("nef", 8256, 4000.0),
+            "a RAW's embedded preview"
+        );
         if cfg!(target_os = "macos") {
             for ext in ["avif", "heic", "heif", "hif", "jxl"] {
                 assert!(wants_original(ext, 8000, 4000.0), "{ext} through ImageIO");
@@ -506,60 +685,190 @@ mod image_viewer_tests {
     fn wheel_follows_the_preference() {
         use WheelMode::*;
         assert_eq!(WheelMode::default(), Scroll, "Eagle's default");
-        assert_eq!(wheel_action(Scroll, (0.0, -30.0), 1.0, false), WheelAction::Pan(0.0, -30.0));
-        assert_eq!(wheel_action(Scroll, (0.0, 0.0), 1.0, false), WheelAction::None);
+        assert_eq!(
+            wheel_action(Scroll, (0.0, -30.0), 1.0, false),
+            WheelAction::Pan(0.0, -30.0)
+        );
+        assert_eq!(
+            wheel_action(Scroll, (0.0, 0.0), 1.0, false),
+            WheelAction::None
+        );
         // ⌥ (or a pinch, which is also what ⌘-scrolling becomes) zooms in any mode.
-        assert!(matches!(wheel_action(Scroll, (0.0, 30.0), 1.0, true), WheelAction::Zoom(f) if f > 1.0));
-        assert_eq!(wheel_action(Paging, (0.0, 0.0), 1.25, false), WheelAction::Zoom(1.25));
-        assert!(matches!(wheel_action(Zoom, (0.0, -30.0), 1.0, false), WheelAction::Zoom(f) if f < 1.0));
+        assert!(
+            matches!(wheel_action(Scroll, (0.0, 30.0), 1.0, true), WheelAction::Zoom(f) if f > 1.0)
+        );
+        assert_eq!(
+            wheel_action(Paging, (0.0, 0.0), 1.25, false),
+            WheelAction::Zoom(1.25)
+        );
+        assert!(
+            matches!(wheel_action(Zoom, (0.0, -30.0), 1.0, false), WheelAction::Zoom(f) if f < 1.0)
+        );
         // Scrolling down or right goes to the next item.
-        assert_eq!(wheel_action(Paging, (0.0, -5.0), 1.0, false), WheelAction::Page(1));
-        assert_eq!(wheel_action(Paging, (0.0, 5.0), 1.0, false), WheelAction::Page(-1));
-        assert_eq!(wheel_action(Paging, (-5.0, 0.0), 1.0, false), WheelAction::Page(1));
+        assert_eq!(
+            wheel_action(Paging, (0.0, -5.0), 1.0, false),
+            WheelAction::Page(1)
+        );
+        assert_eq!(
+            wheel_action(Paging, (0.0, 5.0), 1.0, false),
+            WheelAction::Page(-1)
+        );
+        assert_eq!(
+            wheel_action(Paging, (-5.0, 0.0), 1.0, false),
+            WheelAction::Page(1)
+        );
     }
 
     #[test]
     fn svg_regions_cover_what_is_on_screen() {
         // A drawing four times the view's size, centred: the middle quarter
         // shows, rendered at the view's pixel size.
-        let (rect, size) = svg_region([-1000.0, -1000.0, 2000.0, 2000.0], [0.0, 0.0, 1000.0, 1000.0], 2.0, 8192).unwrap();
+        let (rect, size) = svg_region(
+            [-1000.0, -1000.0, 2000.0, 2000.0],
+            [0.0, 0.0, 1000.0, 1000.0],
+            2.0,
+            8192,
+        )
+        .unwrap();
         assert_eq!(rect, [1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]);
         assert_eq!(size, [2000, 2000]);
         // Capped on the long side.
-        assert_eq!(svg_region([0.0, 0.0, 1000.0, 500.0], [0.0, 0.0, 1000.0, 500.0], 2.0, 1000).unwrap().1, [1000, 500]);
-        assert_eq!(svg_region([2000.0, 0.0, 3000.0, 10.0], [0.0, 0.0, 1000.0, 1000.0], 2.0, 8192), None);
+        assert_eq!(
+            svg_region(
+                [0.0, 0.0, 1000.0, 500.0],
+                [0.0, 0.0, 1000.0, 500.0],
+                2.0,
+                1000
+            )
+            .unwrap()
+            .1,
+            [1000, 500]
+        );
+        assert_eq!(
+            svg_region(
+                [2000.0, 0.0, 3000.0, 10.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                2.0,
+                8192
+            ),
+            None
+        );
     }
 
     #[test]
     fn quicklook_regions_render_the_page_at_the_zoom_shown() {
         // A page drawn 3000 points square at 2× shows its middle third; the
         // whole page is asked for at its 6000 px size on screen (a step).
-        let (rect, side) = quicklook_region([-1000.0, -1000.0, 2000.0, 2000.0], [0.0, 0.0, 1000.0, 1000.0], 2.0, None).unwrap();
+        let (rect, side) = quicklook_region(
+            [-1000.0, -1000.0, 2000.0, 2000.0],
+            [0.0, 0.0, 1000.0, 1000.0],
+            2.0,
+            None,
+        )
+        .unwrap();
         assert_eq!(rect, [1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]);
         assert_eq!(side, 6144);
         // A square page is held to 8192² pixels; a wide one may be longer.
-        assert_eq!(quicklook_region([0.0, 0.0, 20000.0, 20000.0], [0.0, 0.0, 1000.0, 1000.0], 1.0, None).unwrap().1, 8192);
-        assert_eq!(quicklook_region([0.0, 0.0, 40000.0, 10000.0], [0.0, 0.0, 1000.0, 1000.0], 1.0, None).unwrap().1, 16384);
+        assert_eq!(
+            quicklook_region(
+                [0.0, 0.0, 20000.0, 20000.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                1.0,
+                None
+            )
+            .unwrap()
+            .1,
+            8192
+        );
+        assert_eq!(
+            quicklook_region(
+                [0.0, 0.0, 40000.0, 10000.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                1.0,
+                None
+            )
+            .unwrap()
+            .1,
+            16384
+        );
         // A merged image has no pixel cap, only its own size.
-        assert_eq!(composite_region([0.0, 0.0, 40000.0, 40000.0], [0.0, 0.0, 1000.0, 1000.0], 1.0, 90000).unwrap().1, 40448);
-        assert_eq!(composite_region([0.0, 0.0, 40000.0, 40000.0], [0.0, 0.0, 1000.0, 1000.0], 1.0, 30000).unwrap().1, 30000);
-        assert_eq!(composite_region([2000.0, 0.0, 3000.0, 10.0], [0.0, 0.0, 1000.0, 1000.0], 1.0, 30000), None);
+        assert_eq!(
+            composite_region(
+                [0.0, 0.0, 40000.0, 40000.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                1.0,
+                90000
+            )
+            .unwrap()
+            .1,
+            40448
+        );
+        assert_eq!(
+            composite_region(
+                [0.0, 0.0, 40000.0, 40000.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                1.0,
+                30000
+            )
+            .unwrap()
+            .1,
+            30000
+        );
+        assert_eq!(
+            composite_region(
+                [2000.0, 0.0, 3000.0, 10.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                1.0,
+                30000
+            ),
+            None
+        );
         assert!(composite_tiled(16384, 16384) && composite_tiled(30000, 8000));
         assert!(!composite_tiled(30000, 30000));
         // A PSD never past its own pixels.
-        assert_eq!(quicklook_region([0.0, 0.0, 9000.0, 6000.0], [0.0, 0.0, 1000.0, 1000.0], 1.0, Some(5000)).unwrap().1, 5000);
-        assert_eq!(quicklook_region([2000.0, 0.0, 3000.0, 10.0], [0.0, 0.0, 1000.0, 1000.0], 2.0, None), None);
-        assert_eq!(crop_span([0.25, 0.5, 0.75, 1.0], 400, 200), (100, 100, 200, 100));
+        assert_eq!(
+            quicklook_region(
+                [0.0, 0.0, 9000.0, 6000.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                1.0,
+                Some(5000)
+            )
+            .unwrap()
+            .1,
+            5000
+        );
+        assert_eq!(
+            quicklook_region(
+                [2000.0, 0.0, 3000.0, 10.0],
+                [0.0, 0.0, 1000.0, 1000.0],
+                2.0,
+                None
+            ),
+            None
+        );
+        assert_eq!(
+            crop_span([0.25, 0.5, 0.75, 1.0], 400, 200),
+            (100, 100, 200, 100)
+        );
         assert_eq!(crop_span([1.0, 1.0, 1.0, 1.0], 400, 200), (399, 199, 1, 1));
     }
 
     #[test]
     fn scrolling_stops_at_the_edges() {
         // A long picture scrolls until its bottom meets the view's bottom.
-        assert_eq!(clamp_pan((0.0, -5000.0), (1000.0, 6000.0), (1000.0, 800.0)), (0.0, -2600.0));
-        assert_eq!(clamp_pan((0.0, 100.0), (1000.0, 6000.0), (1000.0, 800.0)), (0.0, 100.0));
+        assert_eq!(
+            clamp_pan((0.0, -5000.0), (1000.0, 6000.0), (1000.0, 800.0)),
+            (0.0, -2600.0)
+        );
+        assert_eq!(
+            clamp_pan((0.0, 100.0), (1000.0, 6000.0), (1000.0, 800.0)),
+            (0.0, 100.0)
+        );
         // A small one moves only within the view.
-        assert_eq!(clamp_pan((900.0, 0.0), (200.0, 100.0), (1000.0, 800.0)), (400.0, 0.0));
+        assert_eq!(
+            clamp_pan((900.0, 0.0), (200.0, 100.0), (1000.0, 800.0)),
+            (400.0, 0.0)
+        );
     }
 
     #[test]
@@ -601,17 +910,29 @@ mod image_viewer_tests {
     #[test]
     fn smart_fit_fits_long_images_to_the_width_at_the_top() {
         // An ordinary image fits inside the margins, never enlarged.
-        assert_eq!(smart_fit((2000.0, 1000.0), (1040.0, 600.0), 20.0, "a"), (0.5, 0.0));
-        assert_eq!(smart_fit((200.0, 100.0), (1040.0, 600.0), 20.0, "a"), (1.0, 0.0));
+        assert_eq!(
+            smart_fit((2000.0, 1000.0), (1040.0, 600.0), 20.0, "a"),
+            (0.5, 0.0)
+        );
+        assert_eq!(
+            smart_fit((200.0, 100.0), (1040.0, 600.0), 20.0, "a"),
+            (1.0, 0.0)
+        );
         // A web page capture fills the width and opens at its top: its
         // centre sits half the overflow below the view's centre.
         let (scale, top) = smart_fit((1500.0, 9000.0), (1000.0, 800.0), 20.0, "page");
         assert!((scale - 1000.0 / 1500.0).abs() < 1e-6);
         assert!((top - (6000.0 - 800.0) / 2.0).abs() < 1e-3);
         // Narrower than the view, a long image shows at 100%.
-        assert_eq!(smart_fit((400.0, 2000.0), (1000.0, 800.0), 20.0, "x").0, 1.0);
+        assert_eq!(
+            smart_fit((400.0, 2000.0), (1000.0, 800.0), 20.0, "x").0,
+            1.0
+        );
         // @2x opens at half size when that fits.
-        assert_eq!(smart_fit((1200.0, 800.0), (1000.0, 800.0), 20.0, "shot@2x").0, 0.5);
+        assert_eq!(
+            smart_fit((1200.0, 800.0), (1000.0, 800.0), 20.0, "shot@2x").0,
+            0.5
+        );
         assert_eq!(density_scale("icon@3x"), Some(1.0 / 3.0));
         assert_eq!(density_scale("plain"), None);
     }
@@ -619,10 +940,16 @@ mod image_viewer_tests {
     #[test]
     fn too_large_only_for_eagles_formats_over_the_limit() {
         assert!(too_large_to_preview("tiff", 12000, 10001, false));
-        assert!(!too_large_to_preview("tiff", 12000, 10000, false), "exactly the limit still shows");
+        assert!(
+            !too_large_to_preview("tiff", 12000, 10000, false),
+            "exactly the limit still shows"
+        );
         assert!(too_large_to_preview("heic", 20000, 7000, false));
         assert!(too_large_to_preview("tga", 20000, 7000, false));
-        assert!(!too_large_to_preview("tiff", 20000, 7000, true), "a custom thumbnail shows instead");
+        assert!(
+            !too_large_to_preview("tiff", 20000, 7000, true),
+            "a custom thumbnail shows instead"
+        );
         assert!(!too_large_to_preview("png", 20000, 7000, false));
         assert!(!too_large_to_preview("jpg", 100_000, 100_000, false));
     }
@@ -645,7 +972,13 @@ mod image_viewer_tests {
         // Inner edges carry a pixel of overlap; the image's own edges don't.
         assert_eq!(spans[0].padded, [0, 0, 2047, 2047]);
         assert_eq!(spans[1].padded[0], 2045);
-        assert_eq!(tile_spans(10, 10, 2048), vec![TileSpan { core: [0, 0, 10, 10], padded: [0, 0, 10, 10] }]);
+        assert_eq!(
+            tile_spans(10, 10, 2048),
+            vec![TileSpan {
+                core: [0, 0, 10, 10],
+                padded: [0, 0, 10, 10]
+            }]
+        );
     }
 }
 
@@ -658,8 +991,15 @@ mod zoom_tests {
         assert!(hires_quicklook("pptx") && !hires_quicklook("sketch"));
         assert!(quicklook_raster("psb") && !quicklook_raster("ai"));
         assert!(hires_quicklook("ai") && hires_quicklook("ait"));
-        assert!(illustrator("ai") && illustrator("ait") && !illustrator("pdf") && !illustrator("pptx"));
-        assert!(pdf_compatible(b"%PDF-1.6\n") && !pdf_compatible(b"%!PS-Adobe-3.0") && !pdf_compatible(b"%PD") && !pdf_compatible(b""));
+        assert!(
+            illustrator("ai") && illustrator("ait") && !illustrator("pdf") && !illustrator("pptx")
+        );
+        assert!(
+            pdf_compatible(b"%PDF-1.6\n")
+                && !pdf_compatible(b"%!PS-Adobe-3.0")
+                && !pdf_compatible(b"%PD")
+                && !pdf_compatible(b"")
+        );
         assert!(custom_thumbnail_is_picture("zip", true));
         assert!(!custom_thumbnail_is_picture("zip", false));
         assert!(!custom_thumbnail_is_picture("psd", true));

@@ -3,7 +3,9 @@
 //! held over a card. Placement and timing are pure functions so they can be
 //! tested; `paint` draws the result.
 
-use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke, StrokeKind, TextureId, Vec2, vec2};
+use eframe::egui::{
+    self, Color32, CornerRadius, Pos2, Rect, Stroke, StrokeKind, TextureId, Vec2, vec2,
+};
 
 /// How long the pointer must rest on the zoom button before the preview
 /// shows (Eagle's default delay is 200 ms).
@@ -23,12 +25,14 @@ const FRAME: f32 = 3.0;
 
 /// Types Eagle loads the original of for the preview; the rest keep their
 /// thumbnail.
-const RASTER: [&str; 11] = ["avif", "gif", "webp", "png", "jpg", "jpeg", "bmp", "ico", "jfif", "jpe", "insp"];
+const RASTER: [&str; 11] = [
+    "avif", "gif", "webp", "png", "jpg", "jpeg", "bmp", "ico", "jfif", "jpe", "insp",
+];
 /// Types whose cards have no zoom button (they have their own hover
 /// behaviour in Eagle, or nothing to enlarge).
 const NO_BUTTON: [&str; 21] = [
-    "ts", "mp4", "mov", "m4v", "mkv", "avi", "wmv", "mpg", "webm", "mp3", "wav", "flac", "ogg", "aac", "m4a", "ttf", "otf",
-    "ttc", "woff", "woff2", "url",
+    "ts", "mp4", "mov", "m4v", "mkv", "avi", "wmv", "mpg", "webm", "mp3", "wav", "flac", "ogg",
+    "aac", "m4a", "ttf", "otf", "ttc", "woff", "woff2", "url",
 ];
 
 /// Whether cards of this type show a zoom button (audio cards, including
@@ -57,14 +61,18 @@ pub fn zoom_button_rect(thumb: Rect, tile: f32, list: bool) -> Rect {
     if list {
         return thumb;
     }
-    let side = zoom_button_side(tile).min(thumb.width()).min(thumb.height());
+    let side = zoom_button_side(tile)
+        .min(thumb.width())
+        .min(thumb.height());
     Rect::from_min_max(thumb.max - Vec2::splat(side), thumb.max)
 }
 
 /// Whether to load the full-size original for a preview shown at `display`
 /// size, rather than keep the grid thumbnail (decoded at up to `thumb_side`).
 pub fn wants_original(ext: &str, width: u64, height: u64, display: Vec2, thumb_side: f32) -> bool {
-    RASTER.contains(&ext.to_lowercase().as_str()) && width * height < ORIGINAL_PIXEL_LIMIT && display.max_elem() > thumb_side
+    RASTER.contains(&ext.to_lowercase().as_str())
+        && width * height < ORIGINAL_PIXEL_LIMIT
+        && display.max_elem() > thumb_side
 }
 
 /// Where the preview of an image of `natural` size goes for a card at `card`
@@ -78,14 +86,24 @@ pub fn preview_rect(card: Rect, natural: Vec2, window: Rect, max_side: f32) -> R
     if natural.x <= 0.0 || natural.y <= 0.0 || bounds.width() <= 0.0 || bounds.height() <= 0.0 {
         return Rect::from_center_size(card.center(), Vec2::ZERO);
     }
-    let cap = 1.0f32.min(max_side / natural.max_elem()).min(bounds.width() / natural.x).min(bounds.height() / natural.y);
-    let fit = |avail: Vec2| (avail.x / natural.x).min(avail.y / natural.y).clamp(0.0, cap);
+    let cap = 1.0f32
+        .min(max_side / natural.max_elem())
+        .min(bounds.width() / natural.x)
+        .min(bounds.height() / natural.y);
+    let fit = |avail: Vec2| {
+        (avail.x / natural.x)
+            .min(avail.y / natural.y)
+            .clamp(0.0, cap)
+    };
     let (above, below) = (card.top() - bounds.top(), bounds.bottom() - card.bottom());
     let (left, right) = (card.left() - bounds.left(), bounds.right() - card.right());
     let v_scale = fit(vec2(bounds.width(), above.max(below)));
     // Beside the card, the preview may cover the card itself, all but the
     // inset strip it grows from.
-    let h_scale = fit(vec2(left.max(right) + card.width() - INSET, bounds.height()));
+    let h_scale = fit(vec2(
+        left.max(right) + card.width() - INSET,
+        bounds.height(),
+    ));
     let vertical = if v_scale == h_scale {
         card.top() < bounds.top() || card.bottom() > bounds.bottom()
     } else {
@@ -96,14 +114,30 @@ pub fn preview_rect(card: Rect, natural: Vec2, window: Rect, max_side: f32) -> R
     // card, at most 20 pt), as in Eagle.
     let lip = (card.height() / 4.0).min(20.0);
     let min = if vertical {
-        let y = if above > below { card.top() + lip - size.y } else { card.top() + lip };
+        let y = if above > below {
+            card.top() + lip - size.y
+        } else {
+            card.top() + lip
+        };
         Pos2::new(card.left(), y)
     } else {
-        let x = if right >= left { card.left() + INSET } else { card.right() - INSET - size.x };
+        let x = if right >= left {
+            card.left() + INSET
+        } else {
+            card.right() - INSET - size.x
+        };
         Pos2::new(x, card.top() + lip)
     };
     let r = Rect::from_min_size(min, size);
-    let shift = |lo: f32, hi: f32, a: f32, b: f32| if hi > b { b - hi } else if lo < a { a - lo } else { 0.0 };
+    let shift = |lo: f32, hi: f32, a: f32, b: f32| {
+        if hi > b {
+            b - hi
+        } else if lo < a {
+            a - lo
+        } else {
+            0.0
+        }
+    };
     let dx = shift(r.left(), r.right(), bounds.left(), bounds.right());
     let dy = shift(r.top(), r.bottom(), bounds.top(), bounds.bottom());
     r.translate(vec2(dx, dy))
@@ -199,30 +233,87 @@ impl Hover {
 
 /// Draws the faint zoom-in mark on a hovered card's zoom button: half
 /// strength while the card is hovered, full while the button is.
-pub fn paint_button(painter: &egui::Painter, rect: Rect, list: bool, hot: bool, font: egui::FontId, glyph: &str) {
+pub fn paint_button(
+    painter: &egui::Painter,
+    rect: Rect,
+    list: bool,
+    hot: bool,
+    font: egui::FontId,
+    glyph: &str,
+) {
     let alpha = if hot { 1.0 } else { 0.5 };
     if list {
-        painter.rect_filled(rect, CornerRadius::same(4), Color32::from_black_alpha((90.0 * alpha) as u8));
+        painter.rect_filled(
+            rect,
+            CornerRadius::same(4),
+            Color32::from_black_alpha((90.0 * alpha) as u8),
+        );
     }
     let c = rect.center();
-    painter.circle_filled(c, rect.width().min(rect.height()).min(24.0) * 0.45, Color32::from_black_alpha((140.0 * alpha) as u8));
-    painter.text(c, egui::Align2::CENTER_CENTER, glyph, font, Color32::WHITE.gamma_multiply(alpha));
+    painter.circle_filled(
+        c,
+        rect.width().min(rect.height()).min(24.0) * 0.45,
+        Color32::from_black_alpha((140.0 * alpha) as u8),
+    );
+    painter.text(
+        c,
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        font,
+        Color32::WHITE.gamma_multiply(alpha),
+    );
 }
 
 /// Draws the preview: the window dimmed behind it, then the image in a
 /// rounded frame with a soft shadow. `fade` runs from 0 to 1 as it appears.
-pub fn paint(ctx: &egui::Context, window: Rect, rect: Rect, tex: TextureId, background: Color32, fade: f32) {
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("hover-preview")));
-    painter.rect_filled(window, CornerRadius::ZERO, Color32::from_black_alpha((128.0 * fade) as u8));
+pub fn paint(
+    ctx: &egui::Context,
+    window: Rect,
+    rect: Rect,
+    tex: TextureId,
+    background: Color32,
+    fade: f32,
+) {
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::unique("hover-preview"),
+    ));
+    painter.rect_filled(
+        window,
+        CornerRadius::ZERO,
+        Color32::from_black_alpha((128.0 * fade) as u8),
+    );
     let frame = rect.expand(FRAME);
     let radius = CornerRadius::same(6);
-    let shadow = egui::Shadow { offset: [0, 12], blur: 24, spread: 0, color: Color32::from_black_alpha((77.0 * fade) as u8) };
+    let shadow = egui::Shadow {
+        offset: [0, 12],
+        blur: 24,
+        spread: 0,
+        color: Color32::from_black_alpha((77.0 * fade) as u8),
+    };
     painter.add(shadow.as_shape(frame, radius));
     painter.rect_filled(frame, radius, background.gamma_multiply(fade));
     let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-    painter.add(egui::epaint::RectShape::filled(rect, CornerRadius::same(3), Color32::WHITE.gamma_multiply(fade)).with_texture(tex, uv));
-    painter.rect_stroke(frame, radius, Stroke::new(FRAME, Color32::from_white_alpha((38.0 * fade) as u8)), StrokeKind::Inside);
-    painter.rect_stroke(frame, radius, Stroke::new(1.0, Color32::from_black_alpha((128.0 * fade) as u8)), StrokeKind::Outside);
+    painter.add(
+        egui::epaint::RectShape::filled(
+            rect,
+            CornerRadius::same(3),
+            Color32::WHITE.gamma_multiply(fade),
+        )
+        .with_texture(tex, uv),
+    );
+    painter.rect_stroke(
+        frame,
+        radius,
+        Stroke::new(FRAME, Color32::from_white_alpha((38.0 * fade) as u8)),
+        StrokeKind::Inside,
+    );
+    painter.rect_stroke(
+        frame,
+        radius,
+        Stroke::new(1.0, Color32::from_black_alpha((128.0 * fade) as u8)),
+        StrokeKind::Outside,
+    );
 }
 
 #[cfg(test)]
@@ -281,7 +372,11 @@ mod tests {
     #[test]
     fn keeps_shape_and_respects_max_side() {
         let card = Rect::from_min_size(Pos2::new(500.0, 300.0), vec2(140.0, 200.0));
-        for natural in [vec2(5000.0, 2000.0), vec2(800.0, 2400.0), vec2(300.0, 300.0)] {
+        for natural in [
+            vec2(5000.0, 2000.0),
+            vec2(800.0, 2400.0),
+            vec2(300.0, 300.0),
+        ] {
             let r = preview_rect(card, natural, window(), 480.0);
             assert!(r.width().max(r.height()) <= 480.01);
             assert!((aspect(r.size()) - aspect(natural)).abs() < 0.001);
@@ -295,7 +390,8 @@ mod tests {
         for x in (-100..1300).step_by(70) {
             for y in (-100..900).step_by(70) {
                 for natural in [vec2(4000.0, 3000.0), vec2(300.0, 2000.0), vec2(120.0, 90.0)] {
-                    let card = Rect::from_min_size(Pos2::new(x as f32, y as f32), vec2(150.0, 110.0));
+                    let card =
+                        Rect::from_min_size(Pos2::new(x as f32, y as f32), vec2(150.0, 110.0));
                     let r = preview_rect(card, natural, w, f32::INFINITY);
                     assert!(inside(r, w), "{card:?} {natural:?} -> {r:?}");
                 }
@@ -314,7 +410,10 @@ mod tests {
     #[test]
     fn degenerate_sizes_give_an_empty_rect() {
         let card = Rect::from_min_size(Pos2::new(10.0, 10.0), vec2(100.0, 100.0));
-        assert_eq!(preview_rect(card, Vec2::ZERO, window(), 100.0).size(), Vec2::ZERO);
+        assert_eq!(
+            preview_rect(card, Vec2::ZERO, window(), 100.0).size(),
+            Vec2::ZERO
+        );
     }
 
     #[test]
@@ -325,7 +424,10 @@ mod tests {
         assert_eq!(zoom_button_side(400.0), 21.0);
         assert_eq!(zoom_button_side(1000.0), 32.0);
         let thumb = Rect::from_min_size(Pos2::new(0.0, 0.0), vec2(200.0, 100.0));
-        assert_eq!(zoom_button_rect(thumb, 200.0, false), Rect::from_min_max(Pos2::new(176.0, 76.0), Pos2::new(200.0, 100.0)));
+        assert_eq!(
+            zoom_button_rect(thumb, 200.0, false),
+            Rect::from_min_max(Pos2::new(176.0, 76.0), Pos2::new(200.0, 100.0))
+        );
         assert_eq!(zoom_button_rect(thumb, 200.0, true), thumb);
     }
 
@@ -336,13 +438,36 @@ mod tests {
         assert!(!has_zoom_button("mp4"));
         assert!(!has_zoom_button("woff2"));
         assert!(wants_original("png", 4000, 3000, vec2(900.0, 600.0), 512.0));
-        assert!(!wants_original("png", 4000, 3000, vec2(400.0, 300.0), 512.0));
-        assert!(!wants_original("pdf", 4000, 3000, vec2(900.0, 600.0), 512.0));
-        assert!(!wants_original("jpg", 10000, 6000, vec2(900.0, 600.0), 512.0));
+        assert!(!wants_original(
+            "png",
+            4000,
+            3000,
+            vec2(400.0, 300.0),
+            512.0
+        ));
+        assert!(!wants_original(
+            "pdf",
+            4000,
+            3000,
+            vec2(900.0, 600.0),
+            512.0
+        ));
+        assert!(!wants_original(
+            "jpg",
+            10000,
+            6000,
+            vec2(900.0, 600.0),
+            512.0
+        ));
     }
 
     fn at(card: Option<&str>, on_button: bool, now: f64) -> Input<'_> {
-        Input { card, on_button, now, ..Input::default() }
+        Input {
+            card,
+            on_button,
+            now,
+            ..Input::default()
+        }
     }
 
     #[test]
@@ -373,11 +498,17 @@ mod tests {
         assert_eq!(h.shown(), None);
         h.update(at(Some("a"), true, 0.5));
         h.update(at(Some("a"), true, 0.8));
-        h.update(Input { scrolled: true, ..at(Some("a"), true, 0.9) });
+        h.update(Input {
+            scrolled: true,
+            ..at(Some("a"), true, 0.9)
+        });
         assert_eq!(h.shown(), None);
         h.update(at(Some("a"), true, 1.0));
         h.update(at(Some("a"), true, 1.3));
-        h.update(Input { cancel: true, ..at(Some("a"), true, 1.4) });
+        h.update(Input {
+            cancel: true,
+            ..at(Some("a"), true, 1.4)
+        });
         assert_eq!(h.shown(), None);
     }
 
@@ -385,7 +516,10 @@ mod tests {
     fn a_click_on_the_button_needs_the_pointer_to_leave_first() {
         let mut h = Hover::default();
         h.update(at(Some("a"), true, 0.0));
-        h.update(Input { cancel: true, ..at(Some("a"), true, 0.1) });
+        h.update(Input {
+            cancel: true,
+            ..at(Some("a"), true, 0.1)
+        });
         h.update(at(Some("a"), true, 0.2));
         h.update(at(Some("a"), true, 0.9));
         assert_eq!(h.shown(), None);
@@ -398,10 +532,16 @@ mod tests {
     #[test]
     fn holding_z_shows_at_once_and_follows_the_pointer() {
         let mut h = Hover::default();
-        let key = |card, now| Input { key: true, ..at(card, false, now) };
+        let key = |card, now| Input {
+            key: true,
+            ..at(card, false, now)
+        };
         h.update(key(Some("a"), 0.0));
         assert_eq!(h.shown(), Some("a"));
-        h.update(Input { scrolled: true, ..key(Some("b"), 0.1) });
+        h.update(Input {
+            scrolled: true,
+            ..key(Some("b"), 0.1)
+        });
         assert_eq!(h.shown(), Some("b"));
         h.update(key(None, 0.2));
         assert_eq!(h.shown(), None);
@@ -415,9 +555,15 @@ mod tests {
     #[test]
     fn a_click_while_holding_z_needs_z_pressed_again() {
         let mut h = Hover::default();
-        let key = |now| Input { key: true, ..at(Some("a"), false, now) };
+        let key = |now| Input {
+            key: true,
+            ..at(Some("a"), false, now)
+        };
         h.update(key(0.0));
-        h.update(Input { cancel: true, ..key(0.1) });
+        h.update(Input {
+            cancel: true,
+            ..key(0.1)
+        });
         h.update(key(0.2));
         assert_eq!(h.shown(), None);
         h.update(at(Some("a"), false, 0.3));

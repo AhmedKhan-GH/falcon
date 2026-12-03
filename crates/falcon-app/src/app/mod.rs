@@ -10,8 +10,8 @@ use falcon_library::Library;
 use falcon_library::search::OrderBy;
 
 use crate::icons as ic;
-use crate::logic::{self, Layout};
 use crate::locale::tr;
+use crate::logic::{self, Layout};
 use crate::theme as t;
 use crate::ui::widgets::{galley, icon_button};
 
@@ -27,8 +27,8 @@ pub(crate) mod modal;
 pub(crate) mod navigation;
 pub(crate) mod open_queue;
 pub(crate) mod page_shots;
-pub(crate) mod state;
 pub(crate) mod sounds;
+pub(crate) mod state;
 pub(crate) mod system;
 
 pub(crate) use actions::{Action, BULK_CONFIRM};
@@ -36,8 +36,8 @@ use commands::editable_now;
 use navigation::parent_scope;
 pub use state::Launch;
 pub(crate) use state::{
-    Confirm, DragFolder, DragItems, DragQuick, EditBuf, Fold, Folds, Marquee, MultiEditBuf, Progress, Saved,
-    SmartDraft, Switch, TILE_MAX, TILE_MIN, ViewState, Workspace,
+    Confirm, DragFolder, DragItems, DragQuick, EditBuf, Fold, Folds, Marquee, MultiEditBuf,
+    Progress, Saved, SmartDraft, Switch, TILE_MAX, TILE_MIN, ViewState, Workspace,
 };
 
 pub struct App {
@@ -331,19 +331,38 @@ impl App {
             opens: Default::default(),
             system: Default::default(),
         };
-        let saved: Saved = cc.storage.and_then(|s| eframe::get_value(s, eframe::APP_KEY)).unwrap_or_default();
-        app.welcomed = crate::ui::dialogs::library::already_welcomed(saved.welcomed, saved.recent.len(), saved.libraries.len(), saved.library.is_some());
+        let saved: Saved = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
+            .unwrap_or_default();
+        app.welcomed = crate::ui::dialogs::library::already_welcomed(
+            saved.welcomed,
+            saved.recent.len(),
+            saved.libraries.len(),
+            saved.library.is_some(),
+        );
         app.tips_seen = saved.tips_seen;
         app.tile = saved.tile.unwrap_or(app.tile).clamp(TILE_MIN, TILE_MAX);
-        app.ws.sort = saved.sort.as_deref().and_then(|l| OrderBy::ALL.into_iter().find(|o| o.label() == l)).unwrap_or(app.ws.sort);
+        app.ws.sort = saved
+            .sort
+            .as_deref()
+            .and_then(|l| OrderBy::ALL.into_iter().find(|o| o.label() == l))
+            .unwrap_or(app.ws.sort);
         app.ws.increase = saved.increase.unwrap_or(app.ws.increase);
         app.show_sidebar = saved.show_sidebar.unwrap_or(true);
         crate::dock::on_hidden(crate::hover_media::window_hidden);
-        let clamp = |w: Option<f32>, default: f32| w.unwrap_or(default).clamp(*t::PANEL_WIDTHS.start(), *t::PANEL_WIDTHS.end());
+        let clamp = |w: Option<f32>, default: f32| {
+            w.unwrap_or(default)
+                .clamp(*t::PANEL_WIDTHS.start(), *t::PANEL_WIDTHS.end())
+        };
         app.sidebar_width = clamp(saved.sidebar_width, t::SIDEBAR_WIDTH);
         app.inspector_width = clamp(saved.inspector_width, t::INSPECTOR_WIDTH);
         app.show_inspector = saved.show_inspector.unwrap_or(true);
-        app.sections = crate::ui::sidebar::SectionFold { quick: saved.quick_collapsed, smart: saved.smart_collapsed, folders: saved.folders_collapsed };
+        app.sections = crate::ui::sidebar::SectionFold {
+            quick: saved.quick_collapsed,
+            smart: saved.smart_collapsed,
+            folders: saved.folders_collapsed,
+        };
         app.ws.collapsed = saved.collapsed.into_iter().collect();
         app.recent = saved.recent;
         app.recent_folders = saved.recent_folders;
@@ -360,7 +379,8 @@ impl App {
         // The interface size is a preference, as in Eagle, so egui's own
         // ⌘+ and ⌘− (which falcon uses to zoom the grid) must not change it.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        cc.egui_ctx.set_zoom_factor(crate::prefs::zoom_factor(app.prefs.ui_zoom));
+        cc.egui_ctx
+            .set_zoom_factor(crate::prefs::zoom_factor(app.prefs.ui_zoom));
         app.prefs_window.set_pane(saved.prefs_pane);
         app.prefs_window.ai_search = app.ai.engine.clone();
         app.lock = crate::applock::Lock::at_launch(app.prefs.app_lock.as_ref());
@@ -376,15 +396,28 @@ impl App {
         app.folds = saved.folds;
         app.tag_look = saved.tag_look;
         app.folder_emoji.store = saved.folder_emoji;
-        app.text_zoom = saved.text_zoom.unwrap_or(0).min(crate::textdoc::ZOOM_LEVELS - 1);
+        app.text_zoom = saved
+            .text_zoom
+            .unwrap_or(0)
+            .min(crate::textdoc::ZOOM_LEVELS - 1);
         app.auto_import.imported = Arc::new(Mutex::new(saved.auto_imported));
         app.font_look = saved.font_look.unwrap_or_default();
         app.modes.hide_navigator = saved.hide_navigator.unwrap_or(false);
         app.recent_items = saved.recent_items;
         // Reopen the libraries that were open, then the one given on the
         // command line (focused if it was already open).
-        app.missing = crate::workspaces::missing_shown(&saved.libraries, saved.active, saved.library.as_deref(), |p| p.is_dir());
-        let (libraries, active) = crate::workspaces::restore(&saved.libraries, saved.active, saved.library.as_deref(), |p| p.is_dir());
+        app.missing = crate::workspaces::missing_shown(
+            &saved.libraries,
+            saved.active,
+            saved.library.as_deref(),
+            |p| p.is_dir(),
+        );
+        let (libraries, active) = crate::workspaces::restore(
+            &saved.libraries,
+            saved.active,
+            saved.library.as_deref(),
+            |p| p.is_dir(),
+        );
         // Each is read behind the loading screen; the command line's
         // starting view waits until they are open (`app/open_queue.rs`).
         let show = initial.or_else(|| libraries.get(active).cloned());
@@ -393,9 +426,7 @@ impl App {
         crate::open_files::set_repaint(&app.ctx);
         app
     }
-
 }
-
 
 pub(crate) type Shared = falcon_server::Shared;
 
@@ -430,7 +461,11 @@ impl eframe::App for App {
         // icon is shown, else the close goes through and quits (`dock.rs`).
         let mut left_dock = false;
         if ctx.input(|i| i.viewport().close_requested()) && self.quit_on_close_request(&ctx) {
-            let action = crate::dock::close_action(self.prefs.keep_dock_icon, self.prefs.menu_icon, crate::dock::CAN_HIDE);
+            let action = crate::dock::close_action(
+                self.prefs.keep_dock_icon,
+                self.prefs.menu_icon,
+                crate::dock::CAN_HIDE,
+            );
             if action != crate::dock::CloseAction::Quit && crate::dock::keep_running_hidden() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 if action == crate::dock::CloseAction::HideFromDock {
@@ -444,7 +479,10 @@ impl eframe::App for App {
             }
         }
         // Opened again some other way (Finder, a link): back in the Dock.
-        if !left_dock && !crate::dock::in_dock() && ctx.input(|i| i.viewport().focused == Some(true)) {
+        if !left_dock
+            && !crate::dock::in_dock()
+            && ctx.input(|i| i.viewport().focused == Some(true))
+        {
             crate::dock::set_in_dock(true);
         }
         self.system_tick(&ctx);
@@ -472,7 +510,12 @@ impl eframe::App for App {
         crate::colorspace::sync(frame, self.prefs.color_space);
         crate::vibrancy::sync_main_window(frame, self.vibrancy_on());
         let state = self.menu_state(&ctx);
-        self.menu_bar.sync(&ctx, &self.shortcuts, &state, &self.user_actions.menu_entries());
+        self.menu_bar.sync(
+            &ctx,
+            &self.shortcuts,
+            &state,
+            &self.user_actions.menu_entries(),
+        );
     }
 }
 
@@ -518,7 +561,10 @@ impl App {
         t::follow_system(&ctx);
         self.ws.loader.poll(&ctx);
         let title = match &self.ws.root {
-            Some(r) => r.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+            Some(r) => r
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default(),
             None => "Falcon".to_string(),
         };
         if title != self.title {
@@ -528,7 +574,13 @@ impl App {
 
         self.run_backups();
         self.apply_outside_changes();
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
         // Our own items dragged out and back in must not import twice.
         let dragging_out = self.native_drag.load(std::sync::atomic::Ordering::Relaxed);
         if !dropped.is_empty() && !dragging_out {
@@ -552,7 +604,10 @@ impl App {
             self.apply_preferences(d);
         }
         if let Some(e) = self.prefs_window.take_key_error() {
-            self.flash_error(crate::locale::trf("Could not save the key: {e}", &[("e", &e)]));
+            self.flash_error(crate::locale::trf(
+                "Could not save the key: {e}",
+                &[("e", &e)],
+            ));
         }
         self.import_dialogs(&ctx);
         self.import_links_ui(&ctx);
@@ -563,7 +618,11 @@ impl App {
         if self.collect.open {
             self.collect_window(&ctx);
             for status in self.collect.take_statuses() {
-                self.notices.record(&status, crate::notice_history::Kind::Info, crate::notice_history::now());
+                self.notices.record(
+                    &status,
+                    crate::notice_history::Kind::Info,
+                    crate::notice_history::now(),
+                );
             }
         }
         self.merge_dialogs(&ctx);
@@ -586,15 +645,17 @@ impl App {
         }
 
         let Some(shared) = self.ws.lib.clone() else {
-            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-                if self.loading.is_some() {
-                    self.loading_page(ui);
-                } else if self.missing.is_some() {
-                    self.missing_page(ui);
-                } else {
-                    self.empty_or_welcome(ui);
-                }
-            });
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    if self.loading.is_some() {
+                        self.loading_page(ui);
+                    } else if self.missing.is_some() {
+                        self.missing_page(ui);
+                    } else {
+                        self.empty_or_welcome(ui);
+                    }
+                });
             return;
         };
         let mut guard = lock(&shared);
@@ -650,59 +711,76 @@ impl App {
                 .show(ui, |ui| self.inspector(ui, lib));
             self.inspector_width = shown.response.rect.width();
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t::p().main)).show(ui, |ui| {
-            let full = ui.max_rect();
-            if self.ws.viewer.is_some() {
-                // Eagle's detail mode: the viewer, with its own bar, takes
-                // the place of the toolbar, filter bar and grid, between
-                // the sidebar and the inspector.
-                self.refresh_order(lib);
-                let window = ctx.content_rect();
-                let (l, r) = logic::viewer_span(
-                    window.left(),
-                    window.right(),
-                    show_sidebar.then_some(self.sidebar_width),
-                    show_inspector.then_some(self.inspector_width),
-                );
-                let mut screen = Rect::from_x_y_ranges(l..=r, full.y_range()).intersect(full);
-                // Presenting, the viewer's bar sits above the window, out
-                // of sight, and the picture has the whole screen.
-                if self.modes.presenting {
-                    screen.min.y -= t::BAR_HEIGHT;
-                }
-                self.viewer(ui, lib, screen);
-            }
-            if self.ws.viewer.is_none() {
-                let bar = Rect::from_min_size(full.min, vec2(full.width(), t::BAR_HEIGHT));
-                let mut top = ui.new_child(egui::UiBuilder::new().max_rect(bar));
-                self.toolbar(&mut top, lib);
-                if !self.show_inspector {
-                    let c = Pos2::new(bar.right() - 24.0, bar.center().y);
-                    if icon_button(&mut top, c, ic::SIDEBAR_SIMPLE, 18.0, true, tr("Show inspector")).clicked() {
-                        self.show_inspector = true;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(t::p().main))
+            .show(ui, |ui| {
+                let full = ui.max_rect();
+                if self.ws.viewer.is_some() {
+                    // Eagle's detail mode: the viewer, with its own bar, takes
+                    // the place of the toolbar, filter bar and grid, between
+                    // the sidebar and the inspector.
+                    self.refresh_order(lib);
+                    let window = ctx.content_rect();
+                    let (l, r) = logic::viewer_span(
+                        window.left(),
+                        window.right(),
+                        show_sidebar.then_some(self.sidebar_width),
+                        show_inspector.then_some(self.inspector_width),
+                    );
+                    let mut screen = Rect::from_x_y_ranges(l..=r, full.y_range()).intersect(full);
+                    // Presenting, the viewer's bar sits above the window, out
+                    // of sight, and the picture has the whole screen.
+                    if self.modes.presenting {
+                        screen.min.y -= t::BAR_HEIGHT;
                     }
+                    self.viewer(ui, lib, screen);
                 }
-                let mut grid_top = bar.bottom();
-                let pb = Rect::from_min_size(Pos2::new(full.left(), grid_top), vec2(full.width(), 26.0));
-                let mut pui = ui.new_child(egui::UiBuilder::new().max_rect(pb));
-                if self.progress_bar(&mut pui, pb) {
-                    grid_top = pb.bottom();
+                if self.ws.viewer.is_none() {
+                    let bar = Rect::from_min_size(full.min, vec2(full.width(), t::BAR_HEIGHT));
+                    let mut top = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+                    self.toolbar(&mut top, lib);
+                    if !self.show_inspector {
+                        let c = Pos2::new(bar.right() - 24.0, bar.center().y);
+                        if icon_button(
+                            &mut top,
+                            c,
+                            ic::SIDEBAR_SIMPLE,
+                            18.0,
+                            true,
+                            tr("Show inspector"),
+                        )
+                        .clicked()
+                        {
+                            self.show_inspector = true;
+                        }
+                    }
+                    let mut grid_top = bar.bottom();
+                    let pb = Rect::from_min_size(
+                        Pos2::new(full.left(), grid_top),
+                        vec2(full.width(), 26.0),
+                    );
+                    let mut pui = ui.new_child(egui::UiBuilder::new().max_rect(pb));
+                    if self.progress_bar(&mut pui, pb) {
+                        grid_top = pb.bottom();
+                    }
+                    if self.ws.show_filter {
+                        let fb = Rect::from_min_size(
+                            Pos2::new(full.left(), bar.bottom()),
+                            vec2(full.width(), 40.0),
+                        );
+                        let mut fui = ui.new_child(egui::UiBuilder::new().max_rect(fb));
+                        self.filter_bar(&mut fui, lib);
+                        grid_top = fb.bottom();
+                    }
+                    let grid = Rect::from_min_max(Pos2::new(full.left(), grid_top), full.max);
+                    let mut g = ui.new_child(egui::UiBuilder::new().max_rect(grid));
+                    g.set_clip_rect(grid);
+                    self.grid(&mut g, lib);
+                    self.error_toast(ui, Pos2::new(full.center().x, grid_top + 10.0));
                 }
-                if self.ws.show_filter {
-                    let fb = Rect::from_min_size(Pos2::new(full.left(), bar.bottom()), vec2(full.width(), 40.0));
-                    let mut fui = ui.new_child(egui::UiBuilder::new().max_rect(fb));
-                    self.filter_bar(&mut fui, lib);
-                    grid_top = fb.bottom();
-                }
-                let grid = Rect::from_min_max(Pos2::new(full.left(), grid_top), full.max);
-                let mut g = ui.new_child(egui::UiBuilder::new().max_rect(grid));
-                g.set_clip_rect(grid);
-                self.grid(&mut g, lib);
-                self.error_toast(ui, Pos2::new(full.center().x, grid_top + 10.0));
-            }
 
-            self.status_toast(ui, &ctx, full);
-        });
+                self.status_toast(ui, &ctx, full);
+            });
         // Playback stops when the viewer closes or moves to another item.
         if self.audio.loaded().is_some() && self.audio.loaded() != self.ws.viewer.as_deref() {
             self.audio.stop();
@@ -710,7 +788,10 @@ impl App {
         self.drop_hint(&ctx);
         self.capture_notice_ui(&ctx);
         self.video.keep_only(self.ws.viewer.as_deref());
-        self.fetches.prune((self.ws.view.id.as_str() == self.ws.viewer.as_deref().unwrap_or_default()).then_some(self.ws.view.file.as_path()));
+        self.fetches.prune(
+            (self.ws.view.id.as_str() == self.ws.viewer.as_deref().unwrap_or_default())
+                .then_some(self.ws.view.file.as_path()),
+        );
         self.pdf.keep_only(self.ws.viewer.as_deref());
         self.drag_out(&ctx, frame, lib);
         if self.ws.smart_dialog.is_some() {
@@ -738,7 +819,9 @@ impl App {
         self.ws.loader.want(std::mem::take(&mut self.ws.frame_jobs));
         drop(guard);
         match self.switch_to.take() {
-            Some(Switch::Open(p)) => self.request_switch(crate::ui::dialogs::switch_warning::Target::Open(p)),
+            Some(Switch::Open(p)) => {
+                self.request_switch(crate::ui::dialogs::switch_warning::Target::Open(p))
+            }
             Some(Switch::Pick) => self.pick_library(),
             Some(Switch::Create) => self.new_library(),
             Some(Switch::Focus(i)) => self.request_focus(i),

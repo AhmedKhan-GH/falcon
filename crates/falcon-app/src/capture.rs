@@ -71,7 +71,11 @@ impl Format {
 
 /// Eagle's three qualities for JPG and WebP screenshots: High, Medium and
 /// Low.
-pub const QUALITIES: [(u8, &str); 3] = [(90, crate::locale::tr_key("High")), (80, crate::locale::tr_key("Medium")), (70, crate::locale::tr_key("Low"))];
+pub const QUALITIES: [(u8, &str); 3] = [
+    (90, crate::locale::tr_key("High")),
+    (80, crate::locale::tr_key("Medium")),
+    (70, crate::locale::tr_key("Low")),
+];
 /// Eagle's default quality (High).
 pub const DEFAULT_QUALITY: u8 = 90;
 
@@ -113,7 +117,11 @@ pub fn item_name(now: chrono::NaiveDateTime) -> String {
 
 /// The tags a screenshot is imported with.
 pub fn tags(auto_tag: bool) -> Vec<String> {
-    if auto_tag { vec![TAG.to_string()] } else { Vec::new() }
+    if auto_tag {
+        vec![TAG.to_string()]
+    } else {
+        Vec::new()
+    }
 }
 
 /// Whether the picture is halved: @2x pictures are off and the screen is
@@ -151,7 +159,14 @@ pub fn finish_file(png: &Path, opts: &Options, scale: f32, name: &str) -> Result
     } else {
         None
     };
-    let bytes = export::convert_bytes(png, &export::Convert { format: opts.format.export(), quality: opts.quality.clamp(1, 100), longest })?;
+    let bytes = export::convert_bytes(
+        png,
+        &export::Convert {
+            format: opts.format.export(),
+            quality: opts.quality.clamp(1, 100),
+            longest,
+        },
+    )?;
     std::fs::write(&out, bytes).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(png);
     Ok(out)
@@ -172,7 +187,9 @@ pub type Shooter = Arc<dyn Fn(&[OsString]) -> std::io::Result<()> + Send + Sync>
 /// The real [`Shooter`].
 pub fn system_shooter() -> Shooter {
     Arc::new(|args: &[OsString]| {
-        let status = std::process::Command::new("/usr/sbin/screencapture").args(args).status()?;
+        let status = std::process::Command::new("/usr/sbin/screencapture")
+            .args(args)
+            .status()?;
         // Esc while picking exits non-zero (or zero, depending on the
         // macOS version) without a file; the missing file says it.
         let _ = status;
@@ -190,17 +207,28 @@ pub struct Screen {
 
 impl Default for Screen {
     fn default() -> Self {
-        Screen { scale: 1.0, display: 1 }
+        Screen {
+            scale: 1.0,
+            display: 1,
+        }
     }
 }
 
 /// Takes one screenshot into `dir`: `Ok(None)` when it was cancelled
 /// (Esc while picking leaves no file).
-pub fn take(mode: Mode, opts: &Options, screen: Screen, dir: &Path, now: chrono::NaiveDateTime, shoot: &Shooter) -> Result<Option<Shot>, String> {
+pub fn take(
+    mode: Mode,
+    opts: &Options,
+    screen: Screen,
+    dir: &Path,
+    now: chrono::NaiveDateTime,
+    shoot: &Shooter,
+) -> Result<Option<Shot>, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let stamp = now.and_utc().timestamp_nanos_opt().unwrap_or_default();
     let raw = dir.join(format!(".capture-{}-{stamp}.png", std::process::id()));
-    shoot(&args(mode, &raw, screen.display)).map_err(|e| trf("Couldn't run screencapture: {error}", &[("error", &e)]))?;
+    shoot(&args(mode, &raw, screen.display))
+        .map_err(|e| trf("Couldn't run screencapture: {error}", &[("error", &e)]))?;
     if !raw.is_file() {
         return Ok(None);
     }
@@ -225,7 +253,14 @@ pub struct Captures {
 impl Captures {
     /// Starts a capture on a worker thread; `wake` runs when it ends.
     /// Returns false when one is already running.
-    pub fn start(&self, mode: Mode, opts: Options, screen: Screen, dir: PathBuf, wake: impl Fn() + Send + 'static) -> bool {
+    pub fn start(
+        &self,
+        mode: Mode,
+        opts: Options,
+        screen: Screen,
+        dir: PathBuf,
+        wake: impl Fn() + Send + 'static,
+    ) -> bool {
         if self.busy.swap(true, Ordering::SeqCst) {
             return false;
         }
@@ -238,10 +273,15 @@ impl Captures {
                 && let Ok(Some(shot)) = &result
                 && let Err(e) = copy_to_clipboard(&shot.path)
             {
-                crate::errlog::error(&format!("screenshot: couldn't copy it to the clipboard: {e}"));
+                crate::errlog::error(&format!(
+                    "screenshot: couldn't copy it to the clipboard: {e}"
+                ));
             }
             match result {
-                Ok(Some(shot)) => done.lock().unwrap_or_else(|p| p.into_inner()).push(Ok(shot)),
+                Ok(Some(shot)) => done
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push(Ok(shot)),
                 Ok(None) => {}
                 Err(e) => done.lock().unwrap_or_else(|p| p.into_inner()).push(Err(e)),
             }
@@ -272,8 +312,14 @@ pub fn pointer_screen() -> Screen {
 pub fn copy_to_clipboard(path: &Path) -> Result<(), String> {
     let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
     let (w, h) = img.dimensions();
-    let data = arboard::ImageData { width: w as usize, height: h as usize, bytes: std::borrow::Cow::Owned(img.into_raw()) };
-    arboard::Clipboard::new().and_then(|mut c| c.set_image(data)).map_err(|e| e.to_string())
+    let data = arboard::ImageData {
+        width: w as usize,
+        height: h as usize,
+        bytes: std::borrow::Cow::Owned(img.into_raw()),
+    };
+    arboard::Clipboard::new()
+        .and_then(|mut c| c.set_image(data))
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(target_os = "macos")]
@@ -284,17 +330,28 @@ mod platform {
     use super::Screen;
 
     pub fn pointer_screen() -> Screen {
-        let Some(mtm) = MainThreadMarker::new() else { return Screen::default() };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return Screen::default();
+        };
         let at = NSEvent::mouseLocation();
         let screens = NSScreen::screens(mtm);
         for (i, s) in screens.iter().enumerate() {
             let f = s.frame();
-            let inside = at.x >= f.origin.x && at.x < f.origin.x + f.size.width && at.y >= f.origin.y && at.y < f.origin.y + f.size.height;
+            let inside = at.x >= f.origin.x
+                && at.x < f.origin.x + f.size.width
+                && at.y >= f.origin.y
+                && at.y < f.origin.y + f.size.height;
             if inside {
-                return Screen { scale: s.backingScaleFactor() as f32, display: i + 1 };
+                return Screen {
+                    scale: s.backingScaleFactor() as f32,
+                    display: i + 1,
+                };
             }
         }
-        NSScreen::mainScreen(mtm).map_or_else(Screen::default, |s| Screen { scale: s.backingScaleFactor() as f32, display: 1 })
+        NSScreen::mainScreen(mtm).map_or_else(Screen::default, |s| Screen {
+            scale: s.backingScaleFactor() as f32,
+            display: 1,
+        })
     }
 }
 
@@ -310,17 +367,28 @@ mod tests {
     use super::*;
 
     fn png(path: &Path, w: u32, h: u32) {
-        image::RgbaImage::from_pixel(w, h, image::Rgba([10, 200, 30, 255])).save(path).unwrap();
+        image::RgbaImage::from_pixel(w, h, image::Rgba([10, 200, 30, 255]))
+            .save(path)
+            .unwrap();
     }
 
     fn at() -> chrono::NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap().and_hms_opt(9, 5, 7).unwrap()
+        chrono::NaiveDate::from_ymd_opt(2026, 11, 1)
+            .unwrap()
+            .and_hms_opt(9, 5, 7)
+            .unwrap()
     }
 
     #[test]
     fn arguments_follow_the_mode() {
         let p = Path::new("/tmp/x.png");
-        let s = |m, d| args(m, p, d).into_iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        let s = |m, d| {
+            args(m, p, d)
+                .into_iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         assert_eq!(s(Mode::Area, 1), "-x -i -o -t png /tmp/x.png");
         assert_eq!(s(Mode::Window, 1), "-x -w -o -t png /tmp/x.png");
         assert_eq!(s(Mode::Full, 2), "-x -D 2 -t png /tmp/x.png");
@@ -339,14 +407,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("raw.png");
         png(&raw, 40, 20);
-        let opts = Options { format: Format::Jpg, quality: 80, retina: false, clipboard: false };
+        let opts = Options {
+            format: Format::Jpg,
+            quality: 80,
+            retina: false,
+            clipboard: false,
+        };
         let out = finish_file(&raw, &opts, 2.0, "Shot").unwrap();
         assert_eq!(out, dir.path().join("Shot.jpg"));
         assert!(!raw.exists());
         assert_eq!(image::image_dimensions(&out).unwrap(), (20, 10));
         // A PNG at full size is only renamed; a second one gets " 2".
         png(&raw, 40, 20);
-        let keep = Options { format: Format::Png, quality: 90, retina: true, clipboard: false };
+        let keep = Options {
+            format: Format::Png,
+            quality: 90,
+            retina: true,
+            clipboard: false,
+        };
         std::fs::write(dir.path().join("Shot.png"), b"x").unwrap();
         let out = finish_file(&raw, &keep, 2.0, "Shot").unwrap();
         assert_eq!(out, dir.path().join("Shot 2.png"));
@@ -356,16 +434,43 @@ mod tests {
     #[test]
     fn take_runs_the_shooter_and_reports_cancel() {
         let dir = tempfile::tempdir().unwrap();
-        let opts = Options { format: Format::Png, quality: 90, retina: true, clipboard: false };
+        let opts = Options {
+            format: Format::Png,
+            quality: 90,
+            retina: true,
+            clipboard: false,
+        };
         let writes: Shooter = Arc::new(|a: &[OsString]| {
             png(Path::new(a.last().unwrap()), 4, 4);
             Ok(())
         });
-        let shot = take(Mode::Window, &opts, Screen::default(), dir.path(), at(), &writes).unwrap().unwrap();
+        let shot = take(
+            Mode::Window,
+            &opts,
+            Screen::default(),
+            dir.path(),
+            at(),
+            &writes,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(shot.name, "Screenshot - 2026-11-01 09.05.07");
-        assert_eq!(shot.path, dir.path().join("Screenshot - 2026-11-01 09.05.07.png"));
+        assert_eq!(
+            shot.path,
+            dir.path().join("Screenshot - 2026-11-01 09.05.07.png")
+        );
         let cancels: Shooter = Arc::new(|_: &[OsString]| Ok(()));
-        assert_eq!(take(Mode::Area, &opts, Screen::default(), dir.path(), at(), &cancels), Ok(None));
+        assert_eq!(
+            take(
+                Mode::Area,
+                &opts,
+                Screen::default(),
+                dir.path(),
+                at(),
+                &cancels
+            ),
+            Ok(None)
+        );
     }
 
     #[test]
@@ -378,11 +483,31 @@ mod tests {
             png(Path::new(a.last().unwrap()), 2, 2);
             Ok(())
         });
-        let c = Captures { shooter: Some(slow), ..Default::default() };
-        let opts = Options { format: Format::Png, quality: 90, retina: true, clipboard: false };
+        let c = Captures {
+            shooter: Some(slow),
+            ..Default::default()
+        };
+        let opts = Options {
+            format: Format::Png,
+            quality: 90,
+            retina: true,
+            clipboard: false,
+        };
         let (wtx, wrx) = std::sync::mpsc::channel();
-        assert!(c.start(Mode::Area, opts, Screen::default(), dir.path().into(), move || wtx.send(()).unwrap()));
-        assert!(!c.start(Mode::Area, opts, Screen::default(), dir.path().into(), || {}));
+        assert!(c.start(
+            Mode::Area,
+            opts,
+            Screen::default(),
+            dir.path().into(),
+            move || wtx.send(()).unwrap()
+        ));
+        assert!(!c.start(
+            Mode::Area,
+            opts,
+            Screen::default(),
+            dir.path().into(),
+            || {}
+        ));
         tx.send(()).unwrap();
         wrx.recv().unwrap();
         let done = c.take_done();
@@ -393,8 +518,16 @@ mod tests {
 
     #[test]
     fn halves_only_without_retina_on_a_retina_screen() {
-        let on = Options { format: Format::Png, quality: 90, retina: true, clipboard: false };
-        let off = Options { retina: false, ..on };
+        let on = Options {
+            format: Format::Png,
+            quality: 90,
+            retina: true,
+            clipboard: false,
+        };
+        let off = Options {
+            retina: false,
+            ..on
+        };
         assert!(!halves(&on, 2.0));
         assert!(!halves(&on, 1.0));
         assert!(halves(&off, 2.0));
@@ -406,9 +539,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(free_path(dir.path(), "S", "png"), dir.path().join("S.png"));
         std::fs::write(dir.path().join("S.png"), b"x").unwrap();
-        assert_eq!(free_path(dir.path(), "S", "png"), dir.path().join("S 2.png"));
+        assert_eq!(
+            free_path(dir.path(), "S", "png"),
+            dir.path().join("S 2.png")
+        );
         std::fs::write(dir.path().join("S 2.png"), b"x").unwrap();
-        assert_eq!(free_path(dir.path(), "S", "png"), dir.path().join("S 3.png"));
+        assert_eq!(
+            free_path(dir.path(), "S", "png"),
+            dir.path().join("S 3.png")
+        );
         assert_eq!(free_path(dir.path(), "S", "jpg"), dir.path().join("S.jpg"));
     }
 
@@ -424,7 +563,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("raw.png");
         png(&raw, 40, 20);
-        let opts = Options { format: Format::Webp, quality: 80, retina: true, clipboard: false };
+        let opts = Options {
+            format: Format::Webp,
+            quality: 80,
+            retina: true,
+            clipboard: false,
+        };
         let out = finish_file(&raw, &opts, 2.0, "Shot").unwrap();
         assert_eq!(out, dir.path().join("Shot.webp"));
         assert!(!raw.exists());
@@ -436,7 +580,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("raw.png");
         png(&raw, 40, 20);
-        let opts = Options { format: Format::Jpg, quality: 90, retina: true, clipboard: false };
+        let opts = Options {
+            format: Format::Jpg,
+            quality: 90,
+            retina: true,
+            clipboard: false,
+        };
         let out = finish_file(&raw, &opts, 2.0, "Shot").unwrap();
         assert_eq!(out, dir.path().join("Shot.jpg"));
         assert_eq!(image::image_dimensions(&out).unwrap(), (40, 20));
@@ -445,11 +594,27 @@ mod tests {
     #[test]
     fn a_shooter_error_is_an_error_and_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
-        let opts = Options { format: Format::Png, quality: 90, retina: true, clipboard: false };
-        let fails: Shooter = Arc::new(|_: &[OsString]| Err(std::io::Error::other("no screencapture")));
-        let r = take(Mode::Area, &opts, Screen::default(), dir.path(), at(), &fails);
+        let opts = Options {
+            format: Format::Png,
+            quality: 90,
+            retina: true,
+            clipboard: false,
+        };
+        let fails: Shooter =
+            Arc::new(|_: &[OsString]| Err(std::io::Error::other("no screencapture")));
+        let r = take(
+            Mode::Area,
+            &opts,
+            Screen::default(),
+            dir.path(),
+            at(),
+            &fails,
+        );
         assert!(r.is_err_and(|e| e.contains("no screencapture")));
-        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert!(left.is_empty(), "stray files: {left:?}");
     }
 

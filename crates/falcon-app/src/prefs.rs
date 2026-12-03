@@ -6,7 +6,9 @@
 
 use std::ops::RangeInclusive;
 
-use eframe::egui::{self, Align2, Color32, CornerRadius, Key, Modifiers, RichText, Sense, Stroke, Ui, vec2};
+use eframe::egui::{
+    self, Align2, Color32, CornerRadius, Key, Modifiers, RichText, Sense, Stroke, Ui, vec2,
+};
 
 use crate::applock::{self, Secret};
 use crate::locale::{tr, tr_key, trf};
@@ -301,7 +303,15 @@ pub struct SidebarSections {
 
 impl Default for SidebarSections {
     fn default() -> Self {
-        SidebarSections { uncategorized: true, untagged: true, recent: true, random: true, quick_access: true, smart_folders: true, folders: true }
+        SidebarSections {
+            uncategorized: true,
+            untagged: true,
+            recent: true,
+            random: true,
+            quick_access: true,
+            smart_folders: true,
+            folders: true,
+        }
     }
 }
 
@@ -414,9 +424,14 @@ impl Prefs {
         if self.api_token.trim().is_empty() {
             self.api_token.clear();
         }
-        self.ui_zoom = self.ui_zoom.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+        self.ui_zoom = self
+            .ui_zoom
+            .clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
         // Only Eagle's three qualities are offered.
-        if !crate::capture::QUALITIES.iter().any(|q| q.0 == self.screenshot_quality) {
+        if !crate::capture::QUALITIES
+            .iter()
+            .any(|q| q.0 == self.screenshot_quality)
+        {
             self.screenshot_quality = crate::capture::DEFAULT_QUALITY;
         }
         // As in Eagle, a chosen folder that is gone is forgotten and
@@ -485,19 +500,31 @@ impl Prefs {
 
     /// How screenshots are saved.
     pub fn capture_options(&self) -> crate::capture::Options {
-        crate::capture::Options { format: self.screenshot_format, quality: self.screenshot_quality, retina: self.screenshot_retina, clipboard: self.screenshot_clipboard }
+        crate::capture::Options {
+            format: self.screenshot_format,
+            quality: self.screenshot_quality,
+            retina: self.screenshot_retina,
+            clipboard: self.screenshot_clipboard,
+        }
     }
 
     /// The folder the library at `root` watches, while auto-import is on
     /// and a folder is chosen.
     pub fn auto_import_dir(&self, root: &std::path::Path) -> Option<std::path::PathBuf> {
-        let chosen = self.auto_import_path.as_ref().filter(|_| self.auto_import)?;
+        let chosen = self
+            .auto_import_path
+            .as_ref()
+            .filter(|_| self.auto_import)?;
         Some(crate::auto_import::watch_dir(chosen, root))
     }
 
     /// The ports to try for the API, or None when it is off.
     pub fn api_ports(&self) -> Option<RangeInclusive<u16>> {
-        let first = if port_error(self.api_port).is_none() { self.api_port } else { falcon_server::DEFAULT_PORT };
+        let first = if port_error(self.api_port).is_none() {
+            self.api_port
+        } else {
+            falcon_server::DEFAULT_PORT
+        };
         self.api_enabled.then_some(first..=first + (PORT_SPAN - 1))
     }
 
@@ -609,7 +636,11 @@ pub fn saved_theme(storage: Option<&dyn eframe::Storage>) -> Theme {
     struct ThemeOnly {
         theme: Theme,
     }
-    storage.and_then(|s| eframe::get_value::<Saved>(s, eframe::APP_KEY)).unwrap_or_default().prefs.theme
+    storage
+        .and_then(|s| eframe::get_value::<Saved>(s, eframe::APP_KEY))
+        .unwrap_or_default()
+        .prefs
+        .theme
 }
 
 /// The theme to switch back to when the window closes without saving:
@@ -624,17 +655,26 @@ pub fn port_error(first: u16) -> Option<String> {
         return Some(tr("Use a port of 1024 or higher").to_string());
     }
     let Some(last) = first.checked_add(PORT_SPAN - 1) else {
-        return Some(trf("Use a port of {port} or lower", &[("port", &(u16::MAX - (PORT_SPAN - 1)))]));
+        return Some(trf(
+            "Use a port of {port} or lower",
+            &[("port", &(u16::MAX - (PORT_SPAN - 1)))],
+        ));
     };
     if (first..=last).contains(&EAGLE_PORT) {
-        return Some(trf("{first}–{last} would include Eagle's port {port}", &[("first", &first), ("last", &last), ("port", &EAGLE_PORT)]));
+        return Some(trf(
+            "{first}–{last} would include Eagle's port {port}",
+            &[("first", &first), ("last", &last), ("port", &EAGLE_PORT)],
+        ));
     }
     None
 }
 
 /// Parses the port field.
 pub fn parse_port(text: &str) -> Result<u16, String> {
-    let p: u16 = text.trim().parse().map_err(|_| tr("Enter a number from 1024 to 65531").to_string())?;
+    let p: u16 = text
+        .trim()
+        .parse()
+        .map_err(|_| tr("Enter a number from 1024 to 65531").to_string())?;
     match port_error(p) {
         Some(e) => Err(e),
         None => Ok(p),
@@ -661,7 +701,9 @@ pub struct Draft {
 
 /// The panes, in Eagle's order. Eagle's Proxy pane has no counterpart, and
 /// a pane appears only once it has a setting that works.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[derive(
+    serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Section {
     #[default]
@@ -754,7 +796,9 @@ impl Section {
 /// search matches everything.
 pub fn matches(query: &str, fields: &[&str]) -> bool {
     let hay = fields.join(" ").to_lowercase();
-    query.split_whitespace().all(|w| hay.contains(&w.to_lowercase()))
+    query
+        .split_whitespace()
+        .all(|w| hay.contains(&w.to_lowercase()))
 }
 
 /// The Preferences window. Edits go to a draft; Save and Apply hand it to
@@ -828,7 +872,11 @@ impl Page<'_> {
         if self.searching() && !self.headed {
             self.headed = true;
             self.ui.add_space(if self.hits == 0 { 4.0 } else { 8.0 });
-            self.ui.label(RichText::new(tr(self.pane.label()).to_uppercase()).size(11.0).color(t::p().text_muted));
+            self.ui.label(
+                RichText::new(tr(self.pane.label()).to_uppercase())
+                    .size(11.0)
+                    .color(t::p().text_muted),
+            );
         }
         self.hits += 1;
         let ui = &mut *self.ui;
@@ -867,13 +915,19 @@ impl Window {
     /// is open, so the global keys follow them at once and a refused one
     /// shows on its row before Save.
     pub fn live_keys(&self) -> Option<(&Shortcuts, bool)> {
-        self.draft.as_ref().filter(|_| self.open).map(|d| (&d.keys, d.prefs.screenshot_shortcuts))
+        self.draft
+            .as_ref()
+            .filter(|_| self.open)
+            .map(|d| (&d.keys, d.prefs.screenshot_shortcuts))
     }
 
     /// The transparency switch being edited, while the window is open, so
     /// that it shows at once and Cancel takes it back, as the theme does.
     pub fn live_vibrancy(&self) -> Option<bool> {
-        self.draft.as_ref().filter(|_| self.open).map(|d| d.prefs.vibrancy)
+        self.draft
+            .as_ref()
+            .filter(|_| self.open)
+            .map(|d| d.prefs.vibrancy)
     }
 
     /// Whether a shortcut row is waiting for a key press (the global keys
@@ -930,12 +984,16 @@ impl Window {
         let id = egui::ViewportId::from_hash_of("falcon-preferences");
         // The main window waits behind it, dimmed; a click there brings
         // Preferences back to the front.
-        let behind = egui::Modal::new(egui::Id::unique("preferences-behind")).frame(egui::Frame::NONE).show(ctx, |_| {});
+        let behind = egui::Modal::new(egui::Id::unique("preferences-behind"))
+            .frame(egui::Frame::NONE)
+            .show(ctx, |_| {});
         if behind.backdrop_response.clicked() {
             ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
         }
         if self.open_at.is_none() {
-            self.open_at = ctx.input(|i| i.viewport().outer_rect).map(|r| r.center() - SIZE / 2.0);
+            self.open_at = ctx
+                .input(|i| i.viewport().outer_rect)
+                .map(|r| r.center() - SIZE / 2.0);
         }
         let title = tr("Preferences");
         let mut builder = egui::ViewportBuilder::default()
@@ -962,64 +1020,144 @@ impl Window {
             // and ⌘↩ can be recorded instead of closing the window.
             self.recorder.capture(&ctx, &mut draft.keys);
             let (save_key, esc, cmd_w, close_requested) = ctx.input_mut(|i| {
-                (i.consume_key(Modifiers::COMMAND, Key::Enter), i.consume_key(Modifiers::NONE, Key::Escape), i.consume_key(Modifiers::COMMAND, Key::W), i.viewport().close_requested())
+                (
+                    i.consume_key(Modifiers::COMMAND, Key::Enter),
+                    i.consume_key(Modifiers::NONE, Key::Escape),
+                    i.consume_key(Modifiers::COMMAND, Key::W),
+                    i.viewport().close_requested(),
+                )
             });
             close |= esc || cmd_w || close_requested;
             let full = ui.max_rect();
-            ui.painter().rect_filled(full, 0.0, crate::vibrancy::Surface::BoxWindow.fill(t::p().panel, draft.prefs.vibrancy));
+            ui.painter().rect_filled(
+                full,
+                0.0,
+                crate::vibrancy::Surface::BoxWindow.fill(t::p().panel, draft.prefs.vibrancy),
+            );
             let nav = egui::Rect::from_min_size(full.min, vec2(NAV_WIDTH, full.height()));
             let body = egui::Rect::from_min_max(egui::pos2(nav.right(), full.top()), full.max);
-            let mut nav_ui = ui.new_child(egui::UiBuilder::new().max_rect(nav.shrink2(vec2(12.0, 0.0))));
+            let mut nav_ui =
+                ui.new_child(egui::UiBuilder::new().max_rect(nav.shrink2(vec2(12.0, 0.0))));
             self.nav(&mut nav_ui);
 
             let searching = !self.query.trim().is_empty();
             let inner = body.shrink2(vec2(0.0, 8.0)).with_max_x(body.right() - 8.0);
-            ui.painter().rect(inner, CornerRadius::same(8), t::p().main, Stroke::new(1.0, t::p().divider), egui::StrokeKind::Inside);
+            ui.painter().rect(
+                inner,
+                CornerRadius::same(8),
+                t::p().main,
+                Stroke::new(1.0, t::p().divider),
+                egui::StrokeKind::Inside,
+            );
             let header = egui::Rect::from_min_size(inner.min, vec2(inner.width(), t::BAR_HEIGHT));
-            let heading = if searching { tr("Search") } else { tr(self.section.label()) };
-            ui.painter().text(header.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, heading, font(14.0), t::p().text);
-            let x = egui::Rect::from_center_size(header.right_center() - vec2(24.0, 0.0), vec2(24.0, 24.0));
+            let heading = if searching {
+                tr("Search")
+            } else {
+                tr(self.section.label())
+            };
+            ui.painter().text(
+                header.left_center() + vec2(16.0, 0.0),
+                Align2::LEFT_CENTER,
+                heading,
+                font(14.0),
+                t::p().text,
+            );
+            let x = egui::Rect::from_center_size(
+                header.right_center() - vec2(24.0, 0.0),
+                vec2(24.0, 24.0),
+            );
             crate::ui::widgets::window_drag(ui, header.with_max_x(x.left()), "prefs-header");
             let xr = ui.interact(x, ui.scope_id().with("close"), Sense::click());
             if xr.hovered() {
-                ui.painter().rect_filled(x, CornerRadius::same(6), t::p().button_hover);
+                ui.painter()
+                    .rect_filled(x, CornerRadius::same(6), t::p().button_hover);
             }
-            ui.painter().text(x.center(), Align2::CENTER_CENTER, crate::icons::X, font(14.0), t::p().text_muted);
+            ui.painter().text(
+                x.center(),
+                Align2::CENTER_CENTER,
+                crate::icons::X,
+                font(14.0),
+                t::p().text_muted,
+            );
             close |= xr.clicked();
 
-            let footer = egui::Rect::from_min_max(egui::pos2(inner.left(), inner.bottom() - 52.0), inner.max);
-            let content = egui::Rect::from_min_max(egui::pos2(inner.left(), header.bottom()), egui::pos2(inner.right(), footer.top()));
-            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(content.shrink2(vec2(16.0, 0.0))));
+            let footer = egui::Rect::from_min_max(
+                egui::pos2(inner.left(), inner.bottom() - 52.0),
+                inner.max,
+            );
+            let content = egui::Rect::from_min_max(
+                egui::pos2(inner.left(), header.bottom()),
+                egui::pos2(inner.right(), footer.top()),
+            );
+            let mut c =
+                ui.new_child(egui::UiBuilder::new().max_rect(content.shrink2(vec2(16.0, 0.0))));
             let port_error = port.as_ref().err().cloned();
-            let goto = egui::ScrollArea::vertical().id_salt(("prefs", searching, self.section)).auto_shrink(false).show(&mut c, |ui| {
-                let panes: Vec<Section> = if searching { Section::ALL.to_vec() } else { vec![self.section] };
-                let mut hits = 0;
-                let mut goto = None;
-                for s in panes {
-                    let mut page = Page { ui, pane: s, query: self.query.clone(), hits, headed: false, goto: None };
-                    self.pane_ui(&mut page, &mut draft, port_error.as_ref());
-                    hits = page.hits;
-                    goto = goto.or(page.goto);
-                }
-                if searching && hits == 0 {
-                    ui.add_space(40.0);
-                    ui.vertical_centered(|ui| {
-                        ui.label(RichText::new(tr("No settings match")).size(14.0).color(t::p().text));
-                        note(ui, tr("Try another word, or clear the search to browse the panes."));
-                    });
-                }
-                goto
-            });
+            let goto = egui::ScrollArea::vertical()
+                .id_salt(("prefs", searching, self.section))
+                .auto_shrink(false)
+                .show(&mut c, |ui| {
+                    let panes: Vec<Section> = if searching {
+                        Section::ALL.to_vec()
+                    } else {
+                        vec![self.section]
+                    };
+                    let mut hits = 0;
+                    let mut goto = None;
+                    for s in panes {
+                        let mut page = Page {
+                            ui,
+                            pane: s,
+                            query: self.query.clone(),
+                            hits,
+                            headed: false,
+                            goto: None,
+                        };
+                        self.pane_ui(&mut page, &mut draft, port_error.as_ref());
+                        hits = page.hits;
+                        goto = goto.or(page.goto);
+                    }
+                    if searching && hits == 0 {
+                        ui.add_space(40.0);
+                        ui.vertical_centered(|ui| {
+                            ui.label(
+                                RichText::new(tr("No settings match"))
+                                    .size(14.0)
+                                    .color(t::p().text),
+                            );
+                            note(
+                                ui,
+                                tr("Try another word, or clear the search to browse the panes."),
+                            );
+                        });
+                    }
+                    goto
+                });
             if let Some(s) = goto.inner {
                 self.section = s;
                 self.query.clear();
             }
 
-            ui.painter().hline(footer.x_range(), footer.top(), Stroke::new(1.0, t::p().divider));
-            let mut f = ui.new_child(egui::UiBuilder::new().max_rect(footer.shrink2(vec2(16.0, 10.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            ui.painter().hline(
+                footer.x_range(),
+                footer.top(),
+                Stroke::new(1.0, t::p().divider),
+            );
+            let mut f = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(footer.shrink2(vec2(16.0, 10.0)))
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            );
             let valid = port.is_ok() && mcp_port.is_ok();
-            let save = f.add_enabled(valid, egui::Button::new(RichText::new(tr("Save")).color(Color32::WHITE)).fill(t::p().primary)).clicked();
-            let apply = f.add_enabled(valid, egui::Button::new(tr("Apply"))).clicked();
+            let save = f
+                .add_enabled(
+                    valid,
+                    egui::Button::new(RichText::new(tr("Save")).color(Color32::WHITE))
+                        .fill(t::p().primary),
+                )
+                .clicked();
+            let apply = f
+                .add_enabled(valid, egui::Button::new(tr("Apply")))
+                .clicked();
             close |= f.button(tr("Cancel")).clicked();
             if (save || apply || (save_key && valid))
                 && let Ok(p) = port
@@ -1059,7 +1197,9 @@ impl Window {
             Section::Shortcuts => self.shortcuts(p, d),
             Section::Notification => notification(p, d),
             Section::Password => password(p, d, &mut self.password),
-            Section::AutoImport => auto_import(p, d, self.library.as_deref(), &mut self.auto_import_note),
+            Section::AutoImport => {
+                auto_import(p, d, self.library.as_deref(), &mut self.auto_import_note)
+            }
             Section::AiSearch => crate::ai_search::pane(p, d, self.ai_search.as_deref()),
             Section::AiModels => self.ai.ui(p, &mut d.prefs.ai_models),
             Section::Mcp => mcp::pane(p, d, &mut self.mcp_port_text, self.mcp_status),
@@ -1071,7 +1211,9 @@ impl Window {
     fn screenshot(&mut self, p: &mut Page, d: &mut Draft) {
         use crate::capture::{self, Format};
         use crate::shortcuts::Command;
-        let keywords = ["format", "png", "jpg", "jpeg", "webp", "quality", "high", "medium", "low", "size"];
+        let keywords = [
+            "format", "png", "jpg", "jpeg", "webp", "quality", "high", "medium", "low", "size",
+        ];
         p.block(tr_key("Format and quality"), &keywords, |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr("Format"));
@@ -1087,17 +1229,49 @@ impl Window {
                     }
                 });
             }
-            note(ui, tr("PNG keeps every pixel; JPG and WebP files are smaller."));
+            note(
+                ui,
+                tr("PNG keeps every pixel; JPG and WebP files are smaller."),
+            );
         });
         let recorder = &mut self.recorder;
-        p.block(tr_key("Keys"), &["keyboard", "shortcut", "keys", "global", "hotkey", "area", "window", "screen", "capture"], |ui| {
-            ui.checkbox(&mut d.prefs.screenshot_shortcuts, tr("Use the screenshot keys"));
-            if d.prefs.screenshot_shortcuts {
-                recorder.rows(ui, &mut d.keys, |s| matches!(s.cmd, Command::Capture(_)));
-            }
-            note(ui, tr("These keys work from any app, also while falcon is hidden."));
-        });
-        let keywords = ["ask", "where", "save", "collect", "folder", "notify", "notification", "tag", "screenshot", "clipboard", "copy", "retina", "2x", "@2x", "resolution"];
+        p.block(
+            tr_key("Keys"),
+            &[
+                "keyboard", "shortcut", "keys", "global", "hotkey", "area", "window", "screen",
+                "capture",
+            ],
+            |ui| {
+                ui.checkbox(
+                    &mut d.prefs.screenshot_shortcuts,
+                    tr("Use the screenshot keys"),
+                );
+                if d.prefs.screenshot_shortcuts {
+                    recorder.rows(ui, &mut d.keys, |s| matches!(s.cmd, Command::Capture(_)));
+                }
+                note(
+                    ui,
+                    tr("These keys work from any app, also while falcon is hidden."),
+                );
+            },
+        );
+        let keywords = [
+            "ask",
+            "where",
+            "save",
+            "collect",
+            "folder",
+            "notify",
+            "notification",
+            "tag",
+            "screenshot",
+            "clipboard",
+            "copy",
+            "retina",
+            "2x",
+            "@2x",
+            "resolution",
+        ];
         p.block(tr_key("Options"), &keywords, |ui| {
             ui.checkbox(&mut d.prefs.screenshot_ask, tr("Choose where each screenshot is saved"));
             note(ui, tr("Area and window screenshots wait in the collect window; full-screen ones go straight into the library."));
@@ -1115,9 +1289,13 @@ impl Window {
         if p.searching() {
             // The shortcut list has its own search, in its pane.
             let mut go = false;
-            p.block(tr_key("Keyboard shortcuts"), &["keys", "hotkey", "chord", "key bindings"], |ui| {
-                go = ui.button(tr("Show the Shortcuts pane")).clicked();
-            });
+            p.block(
+                tr_key("Keyboard shortcuts"),
+                &["keys", "hotkey", "chord", "key bindings"],
+                |ui| {
+                    go = ui.button(tr("Show the Shortcuts pane")).clicked();
+                },
+            );
             if go {
                 p.goto = Some(Section::Shortcuts);
             }
@@ -1128,11 +1306,19 @@ impl Window {
 
     fn nav(&mut self, ui: &mut Ui) {
         // The window's buttons sit in this row, and it moves the window.
-        let (title, _) = ui.allocate_exact_size(vec2(ui.available_width(), t::BAR_HEIGHT), Sense::hover());
+        let (title, _) =
+            ui.allocate_exact_size(vec2(ui.available_width(), t::BAR_HEIGHT), Sense::hover());
         crate::ui::widgets::window_drag(ui, title, "prefs-nav");
         let search = ui.add(
             egui::TextEdit::singleline(&mut self.query)
-                .hint_text(RichText::new(format!("{}  {}", crate::icons::MAGNIFYING_GLASS, tr("Search"))).color(t::p().text_muted))
+                .hint_text(
+                    RichText::new(format!(
+                        "{}  {}",
+                        crate::icons::MAGNIFYING_GLASS,
+                        tr("Search")
+                    ))
+                    .color(t::p().text_muted),
+                )
                 .desired_width(f32::INFINITY),
         );
         if search.changed() {
@@ -1144,10 +1330,16 @@ impl Window {
         for s in Section::ALL {
             if s.group() != group {
                 group = s.group();
-                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
-                ui.painter().hline(r.x_range().shrink(6.0), r.center().y, Stroke::new(1.0, t::p().divider));
+                let (r, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+                ui.painter().hline(
+                    r.x_range().shrink(6.0),
+                    r.center().y,
+                    Stroke::new(1.0, t::p().divider),
+                );
             }
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+            let (rect, resp) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
             let fill = if s == self.section && !searching {
                 t::p().row_selected
             } else if resp.hovered() {
@@ -1156,8 +1348,20 @@ impl Window {
                 Color32::TRANSPARENT
             };
             ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
-            ui.painter().text(rect.left_center() + vec2(14.0, 0.0), Align2::CENTER_CENTER, s.icon(), font(15.0), t::p().text);
-            ui.painter().text(rect.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, tr(s.label()), font(13.0), t::p().text);
+            ui.painter().text(
+                rect.left_center() + vec2(14.0, 0.0),
+                Align2::CENTER_CENTER,
+                s.icon(),
+                font(15.0),
+                t::p().text,
+            );
+            ui.painter().text(
+                rect.left_center() + vec2(30.0, 0.0),
+                Align2::LEFT_CENTER,
+                tr(s.label()),
+                font(13.0),
+                t::p().text,
+            );
             if resp.clicked() {
                 self.section = s;
                 self.query.clear();
@@ -1173,11 +1377,32 @@ pub(crate) fn note(ui: &mut Ui, text: &str) {
 
 /// General: appearance, the window, and how imports behave.
 fn general(p: &mut Page, d: &mut Draft, login: &crate::login_item::Status) {
-    let keywords = ["theme", "colour", "color", "dark", "light", "gray", "blue", "purple", "auto", "zoom", "size", "scale", "interface", "counts", "badge", "sidebar", "numbers"];
+    let keywords = [
+        "theme",
+        "colour",
+        "color",
+        "dark",
+        "light",
+        "gray",
+        "blue",
+        "purple",
+        "auto",
+        "zoom",
+        "size",
+        "scale",
+        "interface",
+        "counts",
+        "badge",
+        "sidebar",
+        "numbers",
+    ];
     p.block(tr_key("Appearance"), &keywords, |ui| {
         ui.horizontal(|ui| {
             for theme in Theme::all() {
-                if ui.selectable_value(&mut d.prefs.theme, theme, theme.to_string()).changed() {
+                if ui
+                    .selectable_value(&mut d.prefs.theme, theme, theme.to_string())
+                    .changed()
+                {
                     // Previewed at once; Cancel switches back.
                     t::set_theme(ui.ctx(), theme);
                 }
@@ -1187,42 +1412,88 @@ fn general(p: &mut Page, d: &mut Draft, login: &crate::login_item::Status) {
         ui.horizontal(|ui| {
             ui.label(tr("Interface zoom"));
             let before = d.prefs.ui_zoom;
-            egui::ComboBox::from_id_salt("ui-zoom").selected_text(format!("{}%", d.prefs.ui_zoom)).show_ui(ui, |ui| {
-                for z in ZOOM_STEPS {
-                    ui.selectable_value(&mut d.prefs.ui_zoom, z, format!("{z}%"));
-                }
-            });
+            egui::ComboBox::from_id_salt("ui-zoom")
+                .selected_text(format!("{}%", d.prefs.ui_zoom))
+                .show_ui(ui, |ui| {
+                    for z in ZOOM_STEPS {
+                        ui.selectable_value(&mut d.prefs.ui_zoom, z, format!("{z}%"));
+                    }
+                });
             if d.prefs.ui_zoom != before {
                 // Previewed at once, like the theme; Cancel switches back.
                 ui.ctx().set_zoom_factor(zoom_factor(d.prefs.ui_zoom));
             }
         });
-        ui.checkbox(&mut d.prefs.sidebar_counts, tr("Show item counts in the sidebar"));
+        ui.checkbox(
+            &mut d.prefs.sidebar_counts,
+            tr("Show item counts in the sidebar"),
+        );
     });
-    p.block(tr_key("Language"), &["language", "locale", "translation", "english", "chinese", "japanese", "korean", "german", "spanish", "russian"], |ui| {
-        let before = d.prefs.language;
-        egui::ComboBox::from_id_salt("language").selected_text(d.prefs.language.label()).show_ui(ui, |ui| {
-            for l in crate::locale::Language::all() {
-                ui.selectable_value(&mut d.prefs.language, l, l.label());
+    p.block(
+        tr_key("Language"),
+        &[
+            "language",
+            "locale",
+            "translation",
+            "english",
+            "chinese",
+            "japanese",
+            "korean",
+            "german",
+            "spanish",
+            "russian",
+        ],
+        |ui| {
+            let before = d.prefs.language;
+            egui::ComboBox::from_id_salt("language")
+                .selected_text(d.prefs.language.label())
+                .show_ui(ui, |ui| {
+                    for l in crate::locale::Language::all() {
+                        ui.selectable_value(&mut d.prefs.language, l, l.label());
+                    }
+                });
+            if d.prefs.language != before {
+                // Previewed at once, like the theme; Cancel switches back.
+                let lang = d.prefs.language.resolve();
+                crate::locale::load_fonts(ui.ctx(), lang);
+                crate::locale::set(lang);
             }
-        });
-        if d.prefs.language != before {
-            // Previewed at once, like the theme; Cancel switches back.
-            let lang = d.prefs.language.resolve();
-            crate::locale::load_fonts(ui.ctx(), lang);
-            crate::locale::set(lang);
-        }
-    });
-    p.block(tr_key("Window"), &["sidebar", "inspector", "panel", "show", "menu bar", "icon", "tray", "status", "transparency", "transparent", "vibrancy", "blur", "translucent"], |ui| {
-        ui.checkbox(&mut d.panels.sidebar, tr("Show the sidebar"));
-        ui.checkbox(&mut d.panels.inspector, tr("Show the inspector"));
-        if crate::vibrancy::SUPPORTED {
-            ui.checkbox(&mut d.prefs.vibrancy, tr("Make menus, dialogs and the Preferences window translucent"));
-        }
-        if cfg!(target_os = "macos") {
-            ui.checkbox(&mut d.prefs.menu_icon, tr("Show the falcon icon in the menu bar"));
-        }
-    });
+        },
+    );
+    p.block(
+        tr_key("Window"),
+        &[
+            "sidebar",
+            "inspector",
+            "panel",
+            "show",
+            "menu bar",
+            "icon",
+            "tray",
+            "status",
+            "transparency",
+            "transparent",
+            "vibrancy",
+            "blur",
+            "translucent",
+        ],
+        |ui| {
+            ui.checkbox(&mut d.panels.sidebar, tr("Show the sidebar"));
+            ui.checkbox(&mut d.panels.inspector, tr("Show the inspector"));
+            if crate::vibrancy::SUPPORTED {
+                ui.checkbox(
+                    &mut d.prefs.vibrancy,
+                    tr("Make menus, dialogs and the Preferences window translucent"),
+                );
+            }
+            if cfg!(target_os = "macos") {
+                ui.checkbox(
+                    &mut d.prefs.menu_icon,
+                    tr("Show the falcon icon in the menu bar"),
+                );
+            }
+        },
+    );
     p.block(tr_key("Startup"), &["startup", "login", "log in", "open at login", "launch", "start", "dock", "close", "quit"], |ui| {
         use crate::login_item::Status;
         let usable = !matches!(login, Status::Unavailable(_));
@@ -1235,13 +1506,44 @@ fn general(p: &mut Page, d: &mut Draft, login: &crate::login_item::Status) {
             _ => {}
         }
     });
-    p.block(tr_key("Importing"), &["import", "collect", "keywords", "iptc", "xmp", "tags", "duplicate", "already", "select", "new items", "retina", "2x", "@2x", "screenshot"], |ui| {
-        ui.checkbox(&mut d.prefs.auto_select, tr("Select the new items after importing"));
-        ui.checkbox(&mut d.prefs.notify_duplicates, tr("Ask what to do when an imported file is already in the library"));
-        note(ui, tr("When off, such files are imported as new items."));
-        ui.checkbox(&mut d.prefs.keywords_as_tags, tr("Add IPTC and XMP keywords as tags when importing images"));
-        ui.checkbox(&mut d.prefs.screenshot_retina, tr("Keep full Retina resolution in screenshots (@2x)"));
-    });
+    p.block(
+        tr_key("Importing"),
+        &[
+            "import",
+            "collect",
+            "keywords",
+            "iptc",
+            "xmp",
+            "tags",
+            "duplicate",
+            "already",
+            "select",
+            "new items",
+            "retina",
+            "2x",
+            "@2x",
+            "screenshot",
+        ],
+        |ui| {
+            ui.checkbox(
+                &mut d.prefs.auto_select,
+                tr("Select the new items after importing"),
+            );
+            ui.checkbox(
+                &mut d.prefs.notify_duplicates,
+                tr("Ask what to do when an imported file is already in the library"),
+            );
+            note(ui, tr("When off, such files are imported as new items."));
+            ui.checkbox(
+                &mut d.prefs.keywords_as_tags,
+                tr("Add IPTC and XMP keywords as tags when importing images"),
+            );
+            ui.checkbox(
+                &mut d.prefs.screenshot_retina,
+                tr("Keep full Retina resolution in screenshots (@2x)"),
+            );
+        },
+    );
     p.block(tr_key("Search"), &["search", "typo", "fuzzy", "spelling", "near", "exact", "keyword"], |ui| {
         ui.checkbox(&mut d.prefs.typo_search, tr("Also find near misses when searching"));
         note(ui, tr("Words with a typo or two are listed after the exact matches. Turn it off to find exact text only, as Eagle does."));
@@ -1250,11 +1552,34 @@ fn general(p: &mut Page, d: &mut Draft, login: &crate::login_item::Status) {
 
 /// Sidebar: what double-clicking does, and which sections are shown.
 fn sidebar(p: &mut Page, d: &mut Draft) {
-    p.block(tr_key("Double-clicking a folder"), &["double click", "rename", "expand", "collapse", "folder"], |ui| {
-        ui.radio_value(&mut d.prefs.sidebar_double_click, SidebarDoubleClick::Rename, tr("Renames it"));
-        ui.radio_value(&mut d.prefs.sidebar_double_click, SidebarDoubleClick::Collapse, tr("Expands or collapses it"));
-    });
-    let keywords = ["sections", "show", "hide", "uncategorized", "untagged", "recently used", "random", "quick access", "smart folders", "folders"];
+    p.block(
+        tr_key("Double-clicking a folder"),
+        &["double click", "rename", "expand", "collapse", "folder"],
+        |ui| {
+            ui.radio_value(
+                &mut d.prefs.sidebar_double_click,
+                SidebarDoubleClick::Rename,
+                tr("Renames it"),
+            );
+            ui.radio_value(
+                &mut d.prefs.sidebar_double_click,
+                SidebarDoubleClick::Collapse,
+                tr("Expands or collapses it"),
+            );
+        },
+    );
+    let keywords = [
+        "sections",
+        "show",
+        "hide",
+        "uncategorized",
+        "untagged",
+        "recently used",
+        "random",
+        "quick access",
+        "smart folders",
+        "folders",
+    ];
     p.block(tr_key("Sections"), &keywords, |ui| {
         let s = &mut d.prefs.sidebar;
         ui.checkbox(&mut s.uncategorized, tr("Uncategorized"));
@@ -1291,57 +1616,178 @@ fn controls(p: &mut Page, d: &mut Draft) {
         ui.radio_value(&mut d.prefs.middle_button, MiddleButton::Nothing, tr("Does nothing"));
         note(ui, tr("Audio files never open in a new window. In the viewer it enters or leaves presentation mode either way."));
     });
-    p.block(tr_key("Keyboard"), &["space", "spacebar", "preview", "quick look", "scroll"], |ui| {
-        ui.label(tr("Space in the grid"));
-        ui.radio_value(&mut d.prefs.space, SpaceKey::Preview, tr("Opens the viewer"));
-        if cfg!(target_os = "macos") {
-            ui.radio_value(&mut d.prefs.space, SpaceKey::QuickLook, tr("Shows Quick Look"));
-        }
-        ui.radio_value(&mut d.prefs.space, SpaceKey::Scroll, tr("Scrolls down a page"));
-        note(ui, tr("In the viewer Space still closes it, or plays and pauses media."));
-    });
+    p.block(
+        tr_key("Keyboard"),
+        &["space", "spacebar", "preview", "quick look", "scroll"],
+        |ui| {
+            ui.label(tr("Space in the grid"));
+            ui.radio_value(
+                &mut d.prefs.space,
+                SpaceKey::Preview,
+                tr("Opens the viewer"),
+            );
+            if cfg!(target_os = "macos") {
+                ui.radio_value(
+                    &mut d.prefs.space,
+                    SpaceKey::QuickLook,
+                    tr("Shows Quick Look"),
+                );
+            }
+            ui.radio_value(
+                &mut d.prefs.space,
+                SpaceKey::Scroll,
+                tr("Scrolls down a page"),
+            );
+            note(
+                ui,
+                tr("In the viewer Space still closes it, or plays and pauses media."),
+            );
+        },
+    );
 }
 
 /// Preview: how the viewer shows each kind of file. Eagle's order is
 /// image, video, GIF, then fonts.
 fn preview(p: &mut Page, d: &mut Draft) {
-    p.block(tr_key("Image"), &["image", "zoom", "actual size", "fit", "pixel", "pixelated", "smooth", "remember", "last", "transparency", "checkerboard", "grid", "rotate", "flip", "mirror"], |ui| {
-        ui.checkbox(&mut d.prefs.open_actual_size, tr("Open images at actual size instead of fitting them to the window"));
-        ui.checkbox(&mut d.prefs.pixelated, tr("Show sharp pixels when an image is enlarged"));
-        ui.checkbox(&mut d.prefs.remember_zoom, tr("Reopen an image at the zoom and position it was left at"));
-        ui.checkbox(&mut d.prefs.transparency_grid, tr("Show a checkerboard behind transparent areas"));
-        ui.add_space(4.0);
-        ui.label(tr("The viewer opens images in"));
-        ui.radio_value(&mut d.prefs.viewer_mode, crate::logic::DefaultViewerMode::Preview, tr("Preview"));
-        ui.radio_value(&mut d.prefs.viewer_mode, crate::logic::DefaultViewerMode::Comment, tr("Comment mode"));
-        ui.add_space(4.0);
-        ui.label(tr("Rotating and flipping the image in the viewer"));
-        ui.radio_value(&mut d.prefs.rotate_mode, RotateMode::Write, tr("Writes to the file"));
-        ui.radio_value(&mut d.prefs.rotate_mode, RotateMode::Preview, tr("Changes the preview only"));
-        note(ui, tr("The card menu in the grid always writes to the file."));
-    });
-    let keywords = ["video", "movie", "wheel", "scroll", "progress", "volume", "stretch", "fill", "autoplay", "play", "position", "resume", "loop", "short", "hover", "preview", "scrub"];
+    p.block(
+        tr_key("Image"),
+        &[
+            "image",
+            "zoom",
+            "actual size",
+            "fit",
+            "pixel",
+            "pixelated",
+            "smooth",
+            "remember",
+            "last",
+            "transparency",
+            "checkerboard",
+            "grid",
+            "rotate",
+            "flip",
+            "mirror",
+        ],
+        |ui| {
+            ui.checkbox(
+                &mut d.prefs.open_actual_size,
+                tr("Open images at actual size instead of fitting them to the window"),
+            );
+            ui.checkbox(
+                &mut d.prefs.pixelated,
+                tr("Show sharp pixels when an image is enlarged"),
+            );
+            ui.checkbox(
+                &mut d.prefs.remember_zoom,
+                tr("Reopen an image at the zoom and position it was left at"),
+            );
+            ui.checkbox(
+                &mut d.prefs.transparency_grid,
+                tr("Show a checkerboard behind transparent areas"),
+            );
+            ui.add_space(4.0);
+            ui.label(tr("The viewer opens images in"));
+            ui.radio_value(
+                &mut d.prefs.viewer_mode,
+                crate::logic::DefaultViewerMode::Preview,
+                tr("Preview"),
+            );
+            ui.radio_value(
+                &mut d.prefs.viewer_mode,
+                crate::logic::DefaultViewerMode::Comment,
+                tr("Comment mode"),
+            );
+            ui.add_space(4.0);
+            ui.label(tr("Rotating and flipping the image in the viewer"));
+            ui.radio_value(
+                &mut d.prefs.rotate_mode,
+                RotateMode::Write,
+                tr("Writes to the file"),
+            );
+            ui.radio_value(
+                &mut d.prefs.rotate_mode,
+                RotateMode::Preview,
+                tr("Changes the preview only"),
+            );
+            note(
+                ui,
+                tr("The card menu in the grid always writes to the file."),
+            );
+        },
+    );
+    let keywords = [
+        "video", "movie", "wheel", "scroll", "progress", "volume", "stretch", "fill", "autoplay",
+        "play", "position", "resume", "loop", "short", "hover", "preview", "scrub",
+    ];
     p.block(tr_key("Video"), &keywords, |ui| {
         let v = &mut d.prefs;
         ui.label(tr("Scrolling over a video"));
-        ui.radio_value(&mut v.video_scroll, VideoScroll::Progress, tr("Moves through it"));
-        ui.radio_value(&mut v.video_scroll, VideoScroll::Volume, tr("Changes the volume"));
+        ui.radio_value(
+            &mut v.video_scroll,
+            VideoScroll::Progress,
+            tr("Moves through it"),
+        );
+        ui.radio_value(
+            &mut v.video_scroll,
+            VideoScroll::Volume,
+            tr("Changes the volume"),
+        );
         ui.add_space(4.0);
         ui.checkbox(&mut v.video_fill, tr("Stretch videos to fill the viewer"));
         ui.checkbox(&mut v.video_autoplay, tr("Play videos when they open"));
         ui.checkbox(&mut v.video_resume, tr("Resume where each video was left"));
-        ui.checkbox(&mut v.video_loop_short, tr("Always loop clips of 30 seconds or less"));
-        ui.checkbox(&mut v.video_hover, tr("Play a preview on hovered video cards"));
-        note(ui, tr("Moving the pointer across the card moves through the clip."));
+        ui.checkbox(
+            &mut v.video_loop_short,
+            tr("Always loop clips of 30 seconds or less"),
+        );
+        ui.checkbox(
+            &mut v.video_hover,
+            tr("Play a preview on hovered video cards"),
+        );
+        note(
+            ui,
+            tr("Moving the pointer across the card moves through the clip."),
+        );
     });
-    p.block(tr_key("GIF"), &["gif", "player", "frame", "animation", "autoplay", "hover", "webp", "avif"], |ui| {
-        ui.checkbox(&mut d.prefs.always_play_animated, tr("Always play GIFs and animated WebPs and AVIFs in the grid"));
-        ui.checkbox(&mut d.prefs.gif_player, tr("Always use the frame-by-frame player for GIFs"));
-        note(ui, tr("Cards play while hovered either way; hold ⌥ to keep one still."));
-    });
-    p.block(tr_key("Fonts"), &["font", "style", "regular", "bold", "italic", "tags", "import"], |ui| {
-        ui.checkbox(&mut d.prefs.font_style_tags, tr("Add style tags (Regular, Bold, Italic) when importing fonts"));
-    });
+    p.block(
+        tr_key("GIF"),
+        &[
+            "gif",
+            "player",
+            "frame",
+            "animation",
+            "autoplay",
+            "hover",
+            "webp",
+            "avif",
+        ],
+        |ui| {
+            ui.checkbox(
+                &mut d.prefs.always_play_animated,
+                tr("Always play GIFs and animated WebPs and AVIFs in the grid"),
+            );
+            ui.checkbox(
+                &mut d.prefs.gif_player,
+                tr("Always use the frame-by-frame player for GIFs"),
+            );
+            note(
+                ui,
+                tr("Cards play while hovered either way; hold ⌥ to keep one still."),
+            );
+        },
+    );
+    p.block(
+        tr_key("Fonts"),
+        &[
+            "font", "style", "regular", "bold", "italic", "tags", "import",
+        ],
+        |ui| {
+            ui.checkbox(
+                &mut d.prefs.font_style_tags,
+                tr("Add style tags (Regular, Bold, Italic) when importing fonts"),
+            );
+        },
+    );
 }
 
 /// Notification: which sounds falcon plays and which notices it shows.
@@ -1386,8 +1832,25 @@ pub fn auto_import_refusal(path: &std::path::Path) -> Option<String> {
 }
 
 /// Auto-Import: a folder whose new files are imported by themselves.
-fn auto_import(p: &mut Page, d: &mut Draft, library: Option<&std::path::Path>, refused: &mut Option<String>) {
-    let keywords = ["auto", "import", "watch", "monitor", "folder", "drop", "automatic", "inbox", "delete", "trash", "remove"];
+fn auto_import(
+    p: &mut Page,
+    d: &mut Draft,
+    library: Option<&std::path::Path>,
+    refused: &mut Option<String>,
+) {
+    let keywords = [
+        "auto",
+        "import",
+        "watch",
+        "monitor",
+        "folder",
+        "drop",
+        "automatic",
+        "inbox",
+        "delete",
+        "trash",
+        "remove",
+    ];
     p.block(tr_key("Auto-import"), &keywords, |ui| {
         let was = d.prefs.auto_import;
         ui.checkbox(&mut d.prefs.auto_import, tr("Import files added to a folder automatically"));
@@ -1475,10 +1938,19 @@ struct PasswordForm {
 
 /// Checks the Password pane's form against the current password and
 /// returns what it changes the stored password to.
-fn submit_password(form: &PasswordForm, current: Option<&Secret>) -> Result<Option<Secret>, &'static str> {
-    let Some(mode) = form.mode else { return Ok(current.cloned()) };
+fn submit_password(
+    form: &PasswordForm,
+    current: Option<&Secret>,
+) -> Result<Option<Secret>, &'static str> {
+    let Some(mode) = form.mode else {
+        return Ok(current.cloned());
+    };
     if mode != PasswordMode::Set && !current.is_some_and(|s| s.matches(&form.old)) {
-        return Err(if mode == PasswordMode::Remove { tr_key("The password is wrong.") } else { tr_key("The old password is wrong.") });
+        return Err(if mode == PasswordMode::Remove {
+            tr_key("The password is wrong.")
+        } else {
+            tr_key("The old password is wrong.")
+        });
     }
     if mode == PasswordMode::Remove {
         return Ok(None);
@@ -1501,10 +1973,14 @@ fn touch_id_switch(ui: &mut Ui, d: &mut Draft, form: &mut PasswordForm) {
         return;
     }
     let mut on = d.prefs.touch_id;
-    let resp = ui.add_enabled(form.touch_ticket.is_none(), egui::Checkbox::new(&mut on, tr("Unlock with Touch ID")));
+    let resp = ui.add_enabled(
+        form.touch_ticket.is_none(),
+        egui::Checkbox::new(&mut on, tr("Unlock with Touch ID")),
+    );
     if resp.changed() {
         if on {
-            form.touch_ticket = crate::touch_id::start(tr("turn on Touch ID for unlocking Falcon"), ui.ctx());
+            form.touch_ticket =
+                crate::touch_id::start(tr("turn on Touch ID for unlocking Falcon"), ui.ctx());
         } else {
             d.prefs.touch_id = false;
         }
@@ -1582,14 +2058,19 @@ fn password(p: &mut Page, d: &mut Draft, form: &mut PasswordForm) {
 /// A new API token in Eagle's format (a random UUID, version 4).
 pub fn new_token() -> String {
     let mut b = [0u8; 16];
-    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b));
+    let read = std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b));
     if read.is_err() {
         // No /dev/urandom: fall back on the standard library's random hash
         // keys, mixed with the time.
         use std::hash::{BuildHasher, Hasher};
         for (i, chunk) in b.chunks_mut(8).enumerate() {
             let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-            h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+            h.write_u128(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos()),
+            );
             h.write_usize(i);
             chunk.copy_from_slice(&h.finish().to_le_bytes());
         }
@@ -1597,33 +2078,50 @@ pub fn new_token() -> String {
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
 }
 
 fn developer(p: &mut Page, d: &mut Draft, port_text: &mut String, error: Option<&String>) {
     let pr = &mut d.prefs;
     let first = parse_port(port_text).unwrap_or(pr.api_port);
-    p.block(tr_key("API token"), &["api", "token", "key", "auth", "developer", "restful"], |ui| {
-        if pr.api_token.is_empty() {
-            note(ui, tr("No token. Only requests addressed to localhost are served."));
-            if ui.button(tr("Generate")).clicked() {
-                pr.api_token = new_token();
+    p.block(
+        tr_key("API token"),
+        &["api", "token", "key", "auth", "developer", "restful"],
+        |ui| {
+            if pr.api_token.is_empty() {
+                note(
+                    ui,
+                    tr("No token. Only requests addressed to localhost are served."),
+                );
+                if ui.button(tr("Generate")).clicked() {
+                    pr.api_token = new_token();
+                }
+                return;
             }
-            return;
-        }
-        ui.horizontal(|ui| {
-            ui.add(egui::Label::new(RichText::new(&pr.api_token).monospace()).selectable(true));
-            if ui.button(tr("Copy")).clicked() {
-                ui.ctx().copy_text(pr.api_token.clone());
-            }
-            if ui.button(tr("Regenerate")).clicked() {
-                pr.api_token = new_token();
-            }
-        });
-        let url = format!("http://localhost:{first}/?token={}", pr.api_token);
-        ui.hyperlink_to(RichText::new(&url).size(11.0), &url);
-        note(ui, tr("Programs that send this token are let in from any address the API listens on."));
-    });
+            ui.horizontal(|ui| {
+                ui.add(egui::Label::new(RichText::new(&pr.api_token).monospace()).selectable(true));
+                if ui.button(tr("Copy")).clicked() {
+                    ui.ctx().copy_text(pr.api_token.clone());
+                }
+                if ui.button(tr("Regenerate")).clicked() {
+                    pr.api_token = new_token();
+                }
+            });
+            let url = format!("http://localhost:{first}/?token={}", pr.api_token);
+            ui.hyperlink_to(RichText::new(&url).size(11.0), &url);
+            note(
+                ui,
+                tr("Programs that send this token are let in from any address the API listens on."),
+            );
+        },
+    );
     p.block(tr_key("HTTP API"), &["api", "server", "port", "local", "plugin"], |ui| {
         ui.checkbox(&mut pr.api_enabled, tr("Run the local API while a library is open"));
         ui.add_enabled_ui(pr.api_enabled, |ui| {
@@ -1657,7 +2155,10 @@ mod tests {
 
     #[test]
     fn viewer_mode_round_trips_and_old_prefs_load_as_preview() {
-        let p = Prefs { viewer_mode: crate::logic::DefaultViewerMode::Comment, ..Prefs::default() };
+        let p = Prefs {
+            viewer_mode: crate::logic::DefaultViewerMode::Comment,
+            ..Prefs::default()
+        };
         assert_eq!(p.eagle_preferences()["habits"]["defaultMode"], "annotation");
         let back: Prefs = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back.viewer_mode, crate::logic::DefaultViewerMode::Comment);
@@ -1669,32 +2170,78 @@ mod tests {
     fn defaults() {
         let p = Prefs::default();
         assert!(p.hover_zoom, "Eagle's hoverZoom defaults to on");
-        assert!(!p.gif_player && !p.always_play_animated, "Eagle's gifViewer and alwaysPlayGIF default to off");
-        assert_eq!(p.viewer_wheel, crate::logic::WheelMode::Scroll, "Eagle's scrollBehavior defaults to scroll");
+        assert!(
+            !p.gif_player && !p.always_play_animated,
+            "Eagle's gifViewer and alwaysPlayGIF default to off"
+        );
+        assert_eq!(
+            p.viewer_wheel,
+            crate::logic::WheelMode::Scroll,
+            "Eagle's scrollBehavior defaults to scroll"
+        );
         assert!(!p.open_actual_size, "Eagle's defaultRatio defaults to auto");
         assert_eq!(p.viewer_mode, crate::logic::DefaultViewerMode::Preview);
         assert_eq!(p.eagle_preferences()["habits"]["defaultMode"], "preview");
-        assert!(!p.pixelated, "Eagle's renderBehavior defaults to non-pixelated");
+        assert!(
+            !p.pixelated,
+            "Eagle's renderBehavior defaults to non-pixelated"
+        );
         assert!(p.remember_zoom, "Eagle's rememberLastZoom defaults to on");
-        assert_eq!(p.rotate_mode, RotateMode::Write, "Eagle's imageRotateMode defaults to write");
-        assert!(!p.transparency_grid, "Eagle's transparency defaults to hide");
+        assert_eq!(
+            p.rotate_mode,
+            RotateMode::Write,
+            "Eagle's imageRotateMode defaults to write"
+        );
+        assert!(
+            !p.transparency_grid,
+            "Eagle's transparency defaults to hide"
+        );
         assert!(!p.keywords_as_tags, "Eagle's IPTC defaults to off");
-        assert!(p.notify_duplicates, "Eagle's repeatImage notification defaults to on");
+        assert!(
+            p.notify_duplicates,
+            "Eagle's repeatImage notification defaults to on"
+        );
         assert!(p.auto_select, "Eagle's autoSelect defaults to on");
         assert!(p.font_style_tags, "Eagle's font autoTag defaults to on");
-        assert_eq!(p.middle_button, MiddleButton::NewWindow, "Eagle's middleBtn defaults to openNewWindow");
+        assert_eq!(
+            p.middle_button,
+            MiddleButton::NewWindow,
+            "Eagle's middleBtn defaults to openNewWindow"
+        );
         assert!(p.video_hover, "Eagle's video hoverPlay defaults to true");
         let v = p.eagle_preferences();
         assert_eq!(v["habits"]["middleBtn"], "openNewWindow");
         assert_eq!(v["video"]["hoverPlay"], "true");
         assert_eq!(p.api_ports(), Some(41596..=41600));
-        assert!(!p.auto_import && p.auto_import_path.is_none(), "Eagle's autoImport defaults to off with no folder");
-        assert!(!p.auto_import_delete, "files stay in the watched folder unless asked, unlike Eagle");
-        assert!(p.tells_auto_import(), "Eagle's autoImport notification defaults to on");
-        let chosen = Prefs { auto_import_path: Some("/d".into()), ..Default::default() };
-        assert_eq!(chosen.auto_import_dir(std::path::Path::new("/x/Books.library")), None, "off watches nothing");
-        let on = Prefs { auto_import: true, ..chosen };
-        assert_eq!(on.auto_import_dir(std::path::Path::new("/x/Books.library")), Some("/d/Books".into()));
+        assert!(
+            !p.auto_import && p.auto_import_path.is_none(),
+            "Eagle's autoImport defaults to off with no folder"
+        );
+        assert!(
+            !p.auto_import_delete,
+            "files stay in the watched folder unless asked, unlike Eagle"
+        );
+        assert!(
+            p.tells_auto_import(),
+            "Eagle's autoImport notification defaults to on"
+        );
+        let chosen = Prefs {
+            auto_import_path: Some("/d".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            chosen.auto_import_dir(std::path::Path::new("/x/Books.library")),
+            None,
+            "off watches nothing"
+        );
+        let on = Prefs {
+            auto_import: true,
+            ..chosen
+        };
+        assert_eq!(
+            on.auto_import_dir(std::path::Path::new("/x/Books.library")),
+            Some("/d/Books".into())
+        );
     }
 
     #[test]
@@ -1712,14 +2259,35 @@ mod tests {
         assert_eq!(parts, [8, 4, 4, 4, 12]);
         assert_eq!(&t[14..15], "4", "a version 4 UUID");
         assert_ne!(t, new_token());
-        assert!(Prefs::default().api_token.is_empty(), "Eagle's default is empty");
+        assert!(
+            Prefs::default().api_token.is_empty(),
+            "Eagle's default is empty"
+        );
         let mut p = Prefs::default().sanitized();
-        assert!(p.api_token.is_empty(), "Eagle's default is empty; nothing is made on launch");
-        let kept = Prefs { api_token: "abc".into(), ..Default::default() }.sanitized();
+        assert!(
+            p.api_token.is_empty(),
+            "Eagle's default is empty; nothing is made on launch"
+        );
+        let kept = Prefs {
+            api_token: "abc".into(),
+            ..Default::default()
+        }
+        .sanitized();
         assert_eq!(kept.api_token, "abc");
-        let old = Prefs { api_token: t.clone(), ..Default::default() }.sanitized();
-        assert_eq!(old.api_token, t, "a token made by an earlier version survives");
-        let blank = Prefs { api_token: "   ".into(), ..Default::default() }.sanitized();
+        let old = Prefs {
+            api_token: t.clone(),
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!(
+            old.api_token, t,
+            "a token made by an earlier version survives"
+        );
+        let blank = Prefs {
+            api_token: "   ".into(),
+            ..Default::default()
+        }
+        .sanitized();
         assert_eq!(blank.api_token, "");
         let v = p.eagle_preferences();
         assert_eq!(v["developer"]["apiToken"], "");
@@ -1735,9 +2303,19 @@ mod tests {
     #[test]
     fn a_vanished_auto_import_folder_is_forgotten() {
         let tmp = tempfile::tempdir().unwrap();
-        let kept = Prefs { auto_import: true, auto_import_path: Some(tmp.path().to_path_buf()), ..Default::default() }.sanitized();
+        let kept = Prefs {
+            auto_import: true,
+            auto_import_path: Some(tmp.path().to_path_buf()),
+            ..Default::default()
+        }
+        .sanitized();
         assert!(kept.auto_import && kept.auto_import_path.is_some());
-        let gone = Prefs { auto_import: true, auto_import_path: Some(tmp.path().join("gone")), ..Default::default() }.sanitized();
+        let gone = Prefs {
+            auto_import: true,
+            auto_import_path: Some(tmp.path().join("gone")),
+            ..Default::default()
+        }
+        .sanitized();
         assert!(!gone.auto_import && gone.auto_import_path.is_none());
         assert!(auto_import_refusal(&tmp.path().join("gone")).is_some());
         assert!(auto_import_refusal(tmp.path()).is_none());
@@ -1747,8 +2325,14 @@ mod tests {
     fn imports_follow_the_keyword_setting() {
         let mut p = Prefs::default();
         let o = p.import_options(vec!["F1".into()]);
-        assert_eq!((o.folders.as_slice(), o.keywords_as_tags, o.palette), (["F1".to_string()].as_slice(), false, true));
-        assert!(o.folder_auto_tags, "items imported in the window take folder auto-tags");
+        assert_eq!(
+            (o.folders.as_slice(), o.keywords_as_tags, o.palette),
+            (["F1".to_string()].as_slice(), false, true)
+        );
+        assert!(
+            o.folder_auto_tags,
+            "items imported in the window take folder auto-tags"
+        );
         p.keywords_as_tags = true;
         assert!(p.import_options(Vec::new()).keywords_as_tags);
     }
@@ -1764,7 +2348,10 @@ mod tests {
     #[test]
     fn ports_never_reach_eagles() {
         assert!(port_error(41596).is_none());
-        assert!(port_error(41590).is_none(), "41590–41594 stops short of 41595");
+        assert!(
+            port_error(41590).is_none(),
+            "41590–41594 stops short of 41595"
+        );
         for p in 41591..=41595 {
             assert!(port_error(p).is_some(), "{p}");
         }
@@ -1775,20 +2362,43 @@ mod tests {
         assert!(parse_port("abc").is_err());
         assert!(parse_port("41595").is_err());
         for p in [1024, 41590, 41596, 50000, 65531] {
-            let prefs = Prefs { api_port: p, ..Default::default() };
+            let prefs = Prefs {
+                api_port: p,
+                ..Default::default()
+            };
             assert!(!prefs.api_ports().unwrap().contains(&EAGLE_PORT));
         }
     }
 
     #[test]
     fn sanitize_and_api_changes() {
-        let bad = Prefs { api_port: 41594, ..Default::default() }.sanitized();
+        let bad = Prefs {
+            api_port: 41594,
+            ..Default::default()
+        }
+        .sanitized();
         assert_eq!(bad.api_port, 41596);
         let p = Prefs::default();
-        assert!(!p.api_changed(&Prefs { hover_zoom: false, ..p.clone() }));
-        assert!(p.api_changed(&Prefs { api_enabled: false, ..p.clone() }));
-        assert!(p.api_changed(&Prefs { api_port: 42000, ..p.clone() }));
-        assert_eq!(Prefs { api_enabled: false, ..p }.api_ports(), None);
+        assert!(!p.api_changed(&Prefs {
+            hover_zoom: false,
+            ..p.clone()
+        }));
+        assert!(p.api_changed(&Prefs {
+            api_enabled: false,
+            ..p.clone()
+        }));
+        assert!(p.api_changed(&Prefs {
+            api_port: 42000,
+            ..p.clone()
+        }));
+        assert_eq!(
+            Prefs {
+                api_enabled: false,
+                ..p
+            }
+            .api_ports(),
+            None
+        );
     }
 
     #[test]
@@ -1796,7 +2406,10 @@ mod tests {
         assert_eq!(Prefs::default().theme, Theme::Dark);
         let p: Prefs = serde_json::from_str(r#"{"theme":"purple"}"#).unwrap();
         assert_eq!(p.theme, Theme::Purple);
-        assert_eq!(theme_to_restore(Theme::Dark, Theme::Light), Some(Theme::Dark));
+        assert_eq!(
+            theme_to_restore(Theme::Dark, Theme::Light),
+            Some(Theme::Dark)
+        );
         assert_eq!(theme_to_restore(Theme::Blue, Theme::Blue), None);
     }
 
@@ -1834,7 +2447,15 @@ mod tests {
             recent: Vec<String>,
         }
         let mut mem = Mem(None);
-        let state = State { library: Some("/x.library".into()), tile: 200.0, prefs: Prefs { theme: Theme::Gray, ..Default::default() }, recent: vec!["/y".into()] };
+        let state = State {
+            library: Some("/x.library".into()),
+            tile: 200.0,
+            prefs: Prefs {
+                theme: Theme::Gray,
+                ..Default::default()
+            },
+            recent: vec!["/y".into()],
+        };
         eframe::set_value(&mut mem, eframe::APP_KEY, &state);
         assert_eq!(saved_theme(Some(&mem)), Theme::Gray);
         assert_eq!(saved_theme(Some(&Mem(None))), Theme::Dark);
@@ -1844,27 +2465,73 @@ mod tests {
 
     #[test]
     fn zoom_stays_in_range() {
-        assert_eq!(Prefs::default().ui_zoom, 100, "Eagle's zoom defaults to 100%");
-        assert!(Prefs::default().sidebar_counts, "Eagle's showSidebarBadge defaults to on");
+        assert_eq!(
+            Prefs::default().ui_zoom,
+            100,
+            "Eagle's zoom defaults to 100%"
+        );
+        assert!(
+            Prefs::default().sidebar_counts,
+            "Eagle's showSidebarBadge defaults to on"
+        );
         assert_eq!(zoom_factor(100), 1.0);
         assert_eq!(zoom_factor(125), 1.25);
         assert_eq!(zoom_factor(10), 0.5);
         assert_eq!(zoom_factor(400), 1.5);
-        assert_eq!(Prefs { ui_zoom: 300, ..Default::default() }.sanitized().ui_zoom, 150);
-        assert_eq!(Prefs { ui_zoom: 0, ..Default::default() }.sanitized().ui_zoom, 50);
+        assert_eq!(
+            Prefs {
+                ui_zoom: 300,
+                ..Default::default()
+            }
+            .sanitized()
+            .ui_zoom,
+            150
+        );
+        assert_eq!(
+            Prefs {
+                ui_zoom: 0,
+                ..Default::default()
+            }
+            .sanitized()
+            .ui_zoom,
+            50
+        );
         assert!(ZOOM_STEPS.windows(2).all(|w| w[0] < w[1]) && ZOOM_STEPS.contains(&100));
     }
 
     #[test]
     fn sidebar_sections() {
         let p = Prefs::default();
-        assert_eq!(p.sidebar_double_click, SidebarDoubleClick::Collapse, "Eagle's dblclickSidebarItem defaults to collapse");
-        let all = [Scope::All, Scope::Uncategorized, Scope::Untagged, Scope::Recent, Scope::Random(3), Scope::AllTags, Scope::Duplicates, Scope::Trash];
-        assert!(all.iter().all(|s| p.sidebar.shows(s)), "every section is shown by default");
-        let s = SidebarSections { uncategorized: false, random: false, ..Default::default() };
+        assert_eq!(
+            p.sidebar_double_click,
+            SidebarDoubleClick::Collapse,
+            "Eagle's dblclickSidebarItem defaults to collapse"
+        );
+        let all = [
+            Scope::All,
+            Scope::Uncategorized,
+            Scope::Untagged,
+            Scope::Recent,
+            Scope::Random(3),
+            Scope::AllTags,
+            Scope::Duplicates,
+            Scope::Trash,
+        ];
+        assert!(
+            all.iter().all(|s| p.sidebar.shows(s)),
+            "every section is shown by default"
+        );
+        let s = SidebarSections {
+            uncategorized: false,
+            random: false,
+            ..Default::default()
+        };
         assert!(!s.shows(&Scope::Uncategorized) && !s.shows(&Scope::Random(9)));
         assert!(s.shows(&Scope::Untagged) && s.shows(&Scope::All) && s.shows(&Scope::Trash));
-        let p: Prefs = serde_json::from_str(r#"{"sidebar":{"folders":false},"sidebar_double_click":"rename"}"#).unwrap();
+        let p: Prefs = serde_json::from_str(
+            r#"{"sidebar":{"folders":false},"sidebar_double_click":"rename"}"#,
+        )
+        .unwrap();
         assert!(!p.sidebar.folders && p.sidebar.quick_access);
         assert_eq!(p.sidebar_double_click, SidebarDoubleClick::Rename);
     }
@@ -1872,52 +2539,110 @@ mod tests {
     #[test]
     fn control_defaults() {
         let p = Prefs::default();
-        assert_eq!(p.double_click, DoubleClick::Viewer, "Eagle's doubleclick defaults to internal");
-        assert_eq!(p.space, SpaceKey::Preview, "Eagle's keyspace defaults to preview");
-        let p: Prefs = serde_json::from_str(r#"{"double_click":"external","space":"quicklook"}"#).unwrap();
-        assert_eq!((p.double_click, p.space), (DoubleClick::External, SpaceKey::QuickLook));
+        assert_eq!(
+            p.double_click,
+            DoubleClick::Viewer,
+            "Eagle's doubleclick defaults to internal"
+        );
+        assert_eq!(
+            p.space,
+            SpaceKey::Preview,
+            "Eagle's keyspace defaults to preview"
+        );
+        let p: Prefs =
+            serde_json::from_str(r#"{"double_click":"external","space":"quicklook"}"#).unwrap();
+        assert_eq!(
+            (p.double_click, p.space),
+            (DoubleClick::External, SpaceKey::QuickLook)
+        );
     }
 
     #[test]
     fn video_defaults() {
         let p = Prefs::default();
-        assert_eq!(p.video_scroll, VideoScroll::Progress, "Eagle's videoScrollBehavior defaults to progress");
+        assert_eq!(
+            p.video_scroll,
+            VideoScroll::Progress,
+            "Eagle's videoScrollBehavior defaults to progress"
+        );
         assert!(!p.video_fill, "Eagle's zoomFill defaults to off");
-        assert!(p.video_autoplay && p.video_resume && p.video_loop_short, "Eagle's autoPlay, rememberPosition and loopShortVideo default to on");
+        assert!(
+            p.video_autoplay && p.video_resume && p.video_loop_short,
+            "Eagle's autoPlay, rememberPosition and loopShortVideo default to on"
+        );
     }
 
     #[test]
     fn notices_follow_the_master_switch() {
         let p = Prefs::default();
-        assert!(p.notifications && p.asks_duplicates() && p.tells_import_done(), "Eagle's notifications default to on");
-        let off = Prefs { notifications: false, ..Default::default() };
+        assert!(
+            p.notifications && p.asks_duplicates() && p.tells_import_done(),
+            "Eagle's notifications default to on"
+        );
+        let off = Prefs {
+            notifications: false,
+            ..Default::default()
+        };
         assert!(!off.asks_duplicates() && !off.tells_import_done());
-        let some = Prefs { notify_import_done: false, ..Default::default() };
+        let some = Prefs {
+            notify_import_done: false,
+            ..Default::default()
+        };
         assert!(some.asks_duplicates() && !some.tells_import_done());
     }
 
     #[test]
     fn password_form() {
-        let form = |mode, old: &str, new: &str, again: &str| PasswordForm { mode: Some(mode), old: old.into(), new: new.into(), again: again.into(), hint: "tip".into(), error: None, touch_ticket: None };
-        assert_eq!(Prefs::default().app_lock, None, "Eagle's privacy lock defaults to off");
+        let form = |mode, old: &str, new: &str, again: &str| PasswordForm {
+            mode: Some(mode),
+            old: old.into(),
+            new: new.into(),
+            again: again.into(),
+            hint: "tip".into(),
+            error: None,
+            touch_ticket: None,
+        };
+        assert_eq!(
+            Prefs::default().app_lock,
+            None,
+            "Eagle's privacy lock defaults to off"
+        );
         assert_eq!(submit_password(&PasswordForm::default(), None), Ok(None));
-        let set = submit_password(&form(PasswordMode::Set, "", "pw", "pw"), None).unwrap().unwrap();
+        let set = submit_password(&form(PasswordMode::Set, "", "pw", "pw"), None)
+            .unwrap()
+            .unwrap();
         assert!(set.matches("pw") && set.hint == "tip");
         assert!(submit_password(&form(PasswordMode::Set, "", "pw", "px"), None).is_err());
-        assert!(submit_password(&form(PasswordMode::Change, "bad", "new", "new"), Some(&set)).is_err());
-        let changed = submit_password(&form(PasswordMode::Change, "pw", "new", "new"), Some(&set)).unwrap().unwrap();
+        assert!(
+            submit_password(&form(PasswordMode::Change, "bad", "new", "new"), Some(&set)).is_err()
+        );
+        let changed = submit_password(&form(PasswordMode::Change, "pw", "new", "new"), Some(&set))
+            .unwrap()
+            .unwrap();
         assert!(changed.matches("new") && !changed.matches("pw"));
         assert!(submit_password(&form(PasswordMode::Remove, "bad", "", ""), Some(&set)).is_err());
-        assert_eq!(submit_password(&form(PasswordMode::Remove, "pw", "", ""), Some(&set)), Ok(None));
+        assert_eq!(
+            submit_password(&form(PasswordMode::Remove, "pw", "", ""), Some(&set)),
+            Ok(None)
+        );
     }
 
     #[test]
     fn search_matches_every_word() {
         assert!(matches("", &["General", "Appearance"]));
         assert!(matches("  ", &["General"]));
-        assert!(matches("theme", &["General", "Appearance", "theme", "dark"]));
-        assert!(matches("THE dark", &["General", "Appearance", "theme", "dark"]));
-        assert!(matches("gener", &["General", "Window"]), "a pane's name finds its blocks");
+        assert!(matches(
+            "theme",
+            &["General", "Appearance", "theme", "dark"]
+        ));
+        assert!(matches(
+            "THE dark",
+            &["General", "Appearance", "theme", "dark"]
+        ));
+        assert!(
+            matches("gener", &["General", "Window"]),
+            "a pane's name finds its blocks"
+        );
         assert!(!matches("theme port", &["General", "Appearance", "theme"]));
         assert!(!matches("zzz", &["General"]));
     }
@@ -1925,12 +2650,35 @@ mod tests {
     #[test]
     fn panes_follow_eagles_order() {
         let labels: Vec<_> = Section::ALL.iter().map(|s| s.label()).collect();
-        assert_eq!(labels, ["General", "Sidebar", "Controls", "Preview", "Screenshot", "Shortcuts", "Notification", "Password", "Auto-Import", "AI Search", "AI Models", "Eagle MCP", "Developer"]);
+        assert_eq!(
+            labels,
+            [
+                "General",
+                "Sidebar",
+                "Controls",
+                "Preview",
+                "Screenshot",
+                "Shortcuts",
+                "Notification",
+                "Password",
+                "Auto-Import",
+                "AI Search",
+                "AI Models",
+                "Eagle MCP",
+                "Developer"
+            ]
+        );
         let groups: Vec<_> = Section::ALL.iter().map(|s| s.group()).collect();
-        assert!(groups.windows(2).all(|w| w[0] <= w[1]), "groups are contiguous");
+        assert!(
+            groups.windows(2).all(|w| w[0] <= w[1]),
+            "groups are contiguous"
+        );
         let s: Section = serde_json::from_str(r#""preview""#).unwrap();
         assert_eq!(s, Section::Preview);
-        assert_eq!(serde_json::to_string(&Section::Developer).unwrap(), r#""developer""#);
+        assert_eq!(
+            serde_json::to_string(&Section::Developer).unwrap(),
+            r#""developer""#
+        );
     }
 
     /// Prefs saved before the panes were reorganised load unchanged.
@@ -1939,22 +2687,45 @@ mod tests {
         let old = r#"{"hover_zoom":false,"keywords_as_tags":true,"notify_duplicates":false,"auto_select":false,
             "font_style_tags":false,"api_enabled":false,"api_port":42000,"collect_folder":"F1","theme":"blue"}"#;
         let p: Prefs = serde_json::from_str(old).unwrap();
-        assert!(!p.hover_zoom && p.keywords_as_tags && !p.notify_duplicates && !p.auto_select && !p.font_style_tags && !p.api_enabled);
-        assert_eq!((p.api_port, p.collect_folder.as_deref(), p.theme), (42000, Some("F1"), Theme::Blue));
+        assert!(
+            !p.hover_zoom
+                && p.keywords_as_tags
+                && !p.notify_duplicates
+                && !p.auto_select
+                && !p.font_style_tags
+                && !p.api_enabled
+        );
+        assert_eq!(
+            (p.api_port, p.collect_folder.as_deref(), p.theme),
+            (42000, Some("F1"), Theme::Blue)
+        );
         assert!(p.collect_folders.is_empty() && p.collect_recent.is_empty());
         let mut p = p;
         crate::collect::migrate(&mut p.collect_folders, &mut p.collect_folder);
-        assert_eq!((p.collect_folders.as_slice(), p.collect_folder.as_deref()), (&["F1".to_string()][..], None));
-        let new: Prefs = serde_json::from_str(r#"{"collect_folders":["A","B"],"collect_recent":["B"]}"#).unwrap();
-        assert_eq!((new.collect_folders.len(), new.collect_recent.len()), (2, 1));
+        assert_eq!(
+            (p.collect_folders.as_slice(), p.collect_folder.as_deref()),
+            (&["F1".to_string()][..], None)
+        );
+        let new: Prefs =
+            serde_json::from_str(r#"{"collect_folders":["A","B"],"collect_recent":["B"]}"#)
+                .unwrap();
+        assert_eq!(
+            (new.collect_folders.len(), new.collect_recent.len()),
+            (2, 1)
+        );
         // And the same through eframe's RON storage, as the app saves it.
         #[derive(serde::Deserialize)]
         struct Saved {
             prefs: Prefs,
         }
         let mem = Mem(Some(r#"(tile: Some(150.0), prefs: (hover_zoom: false, api_port: 42000, theme: gray, backup_on_change: true))"#.into()));
-        let p = eframe::get_value::<Saved>(&mem, eframe::APP_KEY).unwrap().prefs;
-        assert_eq!((p.hover_zoom, p.api_port, p.theme), (false, 42000, Theme::Gray));
+        let p = eframe::get_value::<Saved>(&mem, eframe::APP_KEY)
+            .unwrap()
+            .prefs;
+        assert_eq!(
+            (p.hover_zoom, p.api_port, p.theme),
+            (false, 42000, Theme::Gray)
+        );
     }
 
     #[test]
@@ -1969,18 +2740,28 @@ mod tests {
     fn screenshot_defaults_are_eagles() {
         use crate::capture::{Format, Mode};
         let p = Prefs::default();
-        assert_eq!((p.screenshot_format, p.screenshot_quality), (Format::Png, 90));
+        assert_eq!(
+            (p.screenshot_format, p.screenshot_quality),
+            (Format::Png, 90)
+        );
         // Eagle's but one: the global capture keys start off, so a running
         // Eagle keeps ⌥⌘E.
-        assert!(!p.screenshot_shortcuts && !p.screenshot_ask && p.notify_capture && p.screenshot_tag);
-        assert!(!p.screenshot_clipboard && p.screenshot_retina && p.menu_icon && p.notify_export_done);
+        assert!(
+            !p.screenshot_shortcuts && !p.screenshot_ask && p.notify_capture && p.screenshot_tag
+        );
+        assert!(
+            !p.screenshot_clipboard && p.screenshot_retina && p.menu_icon && p.notify_export_done
+        );
         assert!(p.tells_capture(Mode::Area));
     }
 
     #[test]
     fn capture_switches_ignore_the_full_screen() {
         use crate::capture::Mode;
-        let mut p = Prefs { screenshot_ask: true, ..Prefs::default() };
+        let mut p = Prefs {
+            screenshot_ask: true,
+            ..Prefs::default()
+        };
         assert!(p.tells_capture(Mode::Window) && p.asks_capture(Mode::Area));
         assert!(!p.tells_capture(Mode::Full) && !p.asks_capture(Mode::Full));
         p.screenshot_ask = false;
@@ -1996,11 +2777,18 @@ mod tests {
     fn capture_sound_follows_eagle() {
         use crate::capture::Mode;
         let mut p = Prefs::default();
-        assert!(p.sounds_capture(Mode::Area) && p.sounds_capture(Mode::Window) && p.sounds_capture(Mode::Full));
+        assert!(
+            p.sounds_capture(Mode::Area)
+                && p.sounds_capture(Mode::Window)
+                && p.sounds_capture(Mode::Full)
+        );
         // An area or window shot sounds with its notification only.
         p.notifications = false;
         assert!(!p.sounds_capture(Mode::Area) && !p.sounds_capture(Mode::Window));
-        assert!(p.sounds_capture(Mode::Full), "a full-screen shot sounds without a notification");
+        assert!(
+            p.sounds_capture(Mode::Full),
+            "a full-screen shot sounds without a notification"
+        );
         // A shot that opens the collect window is silent.
         p.notifications = true;
         p.screenshot_ask = true;
@@ -2028,7 +2816,11 @@ mod tests {
 
     #[test]
     fn export_notice_needs_both_switches() {
-        let mut p = Prefs { notifications: true, notify_export_done: true, ..Prefs::default() };
+        let mut p = Prefs {
+            notifications: true,
+            notify_export_done: true,
+            ..Prefs::default()
+        };
         assert!(p.tells_export_done());
         p.notify_export_done = false;
         assert!(!p.tells_export_done());
@@ -2039,24 +2831,61 @@ mod tests {
 
     #[test]
     fn sanitizing_keeps_only_eagles_qualities() {
-        assert_eq!(Prefs { screenshot_quality: 55, ..Prefs::default() }.sanitized().screenshot_quality, 90);
-        assert_eq!(Prefs { screenshot_quality: 70, ..Prefs::default() }.sanitized().screenshot_quality, 70);
+        assert_eq!(
+            Prefs {
+                screenshot_quality: 55,
+                ..Prefs::default()
+            }
+            .sanitized()
+            .screenshot_quality,
+            90
+        );
+        assert_eq!(
+            Prefs {
+                screenshot_quality: 70,
+                ..Prefs::default()
+            }
+            .sanitized()
+            .screenshot_quality,
+            70
+        );
     }
 
     #[test]
     fn prefs_without_screenshot_fields_take_defaults() {
         let p: Prefs = serde_json::from_str(r#"{"hover_zoom":false,"api_port":42000}"#).unwrap();
         let d = Prefs::default();
-        assert_eq!((p.screenshot_format, p.screenshot_quality), (d.screenshot_format, 90));
-        assert!(!p.screenshot_shortcuts && !p.screenshot_ask && p.notify_capture && p.screenshot_tag);
-        assert!(!p.screenshot_clipboard && p.screenshot_retina && p.menu_icon && p.notify_export_done);
+        assert_eq!(
+            (p.screenshot_format, p.screenshot_quality),
+            (d.screenshot_format, 90)
+        );
+        assert!(
+            !p.screenshot_shortcuts && !p.screenshot_ask && p.notify_capture && p.screenshot_tag
+        );
+        assert!(
+            !p.screenshot_clipboard && p.screenshot_retina && p.menu_icon && p.notify_export_done
+        );
     }
 
     #[test]
     fn capture_options_copy_the_screenshot_prefs() {
         use crate::capture::{Format, Options};
-        let p = Prefs { screenshot_format: Format::Webp, screenshot_quality: 80, screenshot_retina: false, screenshot_clipboard: true, ..Prefs::default() };
-        assert_eq!(p.capture_options(), Options { format: Format::Webp, quality: 80, retina: false, clipboard: true });
+        let p = Prefs {
+            screenshot_format: Format::Webp,
+            screenshot_quality: 80,
+            screenshot_retina: false,
+            screenshot_clipboard: true,
+            ..Prefs::default()
+        };
+        assert_eq!(
+            p.capture_options(),
+            Options {
+                format: Format::Webp,
+                quality: 80,
+                retina: false,
+                clipboard: true
+            }
+        );
     }
 
     #[test]
@@ -2065,9 +2894,20 @@ mod tests {
         use crate::shortcuts::Command;
         let mut w = Window::default();
         assert!(w.live_keys().is_none(), "closed");
-        let prefs = Prefs { screenshot_shortcuts: true, ..Prefs::default() };
+        let prefs = Prefs {
+            screenshot_shortcuts: true,
+            ..Prefs::default()
+        };
         let keys = Shortcuts::default();
-        w.show_with(Draft { prefs, panels: Panels { sidebar: true, inspector: true }, keys: keys.clone(), launch_at_login: false });
+        w.show_with(Draft {
+            prefs,
+            panels: Panels {
+                sidebar: true,
+                inspector: true,
+            },
+            keys: keys.clone(),
+            launch_at_login: false,
+        });
         let (live, on) = w.live_keys().unwrap();
         assert!(on && *live == keys);
         assert!(!w.recording());

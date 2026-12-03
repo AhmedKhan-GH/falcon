@@ -22,12 +22,16 @@ const MAX_STRING: usize = 10000;
 const MAX_ARRAY: usize = 1000;
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Whether a string value is over [`MAX_STRING`] (JavaScript's `length`).
 fn too_long(args: &Map<String, Value>, key: &str) -> bool {
-    args.get(key).and_then(Value::as_str).is_some_and(|v| v.encode_utf16().count() > MAX_STRING)
+    args.get(key)
+        .and_then(Value::as_str)
+        .is_some_and(|v| v.encode_utf16().count() > MAX_STRING)
 }
 
 fn fail(msg: impl Into<String>) -> Reply {
@@ -50,7 +54,11 @@ fn owned(v: Vec<&str>) -> Vec<String> {
 fn round(v: &Value) -> Value {
     let f = v.as_f64().unwrap_or(0.0);
     let r = (f + 0.5).floor();
-    if r.abs() < 9.0e15 { json!(r as i64) } else { Number::from_f64(r).map_or(Value::Null, Value::Number) }
+    if r.abs() < 9.0e15 {
+        json!(r as i64)
+    } else {
+        Number::from_f64(r).map_or(Value::Null, Value::Number)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -58,13 +66,23 @@ fn round(v: &Value) -> Value {
 
 /// The item behind `id`, or Eagle's error text.
 fn comment_item(lib: &Library, args: &Map<String, Value>) -> Result<Item, Reply> {
-    let Some(id) = s(args, "id") else { return Err(fail("id is required")) };
-    lib.item(id).cloned().ok_or_else(|| fail(format!("item not found: {id}")))
+    let Some(id) = s(args, "id") else {
+        return Err(fail("id is required"));
+    };
+    lib.item(id)
+        .cloned()
+        .ok_or_else(|| fail(format!("item not found: {id}")))
 }
 
 pub(crate) fn get_comments(lib: &Library, args: &Map<String, Value>) -> Reply {
     match comment_item(lib, args) {
-        Ok(item) => Reply::Data(item.extra.get("comments").filter(|c| !c.is_null()).cloned().unwrap_or(json!([]))),
+        Ok(item) => Reply::Data(
+            item.extra
+                .get("comments")
+                .filter(|c| !c.is_null())
+                .cloned()
+                .unwrap_or(json!([])),
+        ),
         Err(r) => r,
     }
 }
@@ -77,7 +95,11 @@ fn has_number(args: &Map<String, Value>, key: &str) -> bool {
 fn sort_timed(list: &mut [Comment]) {
     let time = |c: &Comment| c.duration.as_ref().and_then(Number::as_f64);
     if list.iter().all(|c| time(c).is_some()) {
-        list.sort_by(|a, b| time(a).partial_cmp(&time(b)).unwrap_or(std::cmp::Ordering::Equal));
+        list.sort_by(|a, b| {
+            time(a)
+                .partial_cmp(&time(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
     }
 }
 
@@ -87,14 +109,20 @@ pub(crate) fn add_comment(lib: &mut Library, args: &Map<String, Value>) -> Reply
         Err(r) => return r,
     };
     let timed = has_number(args, "duration");
-    let rect = ["x", "y", "width", "height"].iter().any(|k| has_number(args, k));
+    let rect = ["x", "y", "width", "height"]
+        .iter()
+        .any(|k| has_number(args, k));
     if timed && rect {
         return fail("cannot have both duration and x/y/width/height");
     }
     if !timed && !rect {
         return fail("must provide either duration (video) or x/y/width/height (image)");
     }
-    let mut comment = Comment { id: ids::new_id(), last_modified: Some(now_ms()), ..Default::default() };
+    let mut comment = Comment {
+        id: ids::new_id(),
+        last_modified: Some(now_ms()),
+        ..Default::default()
+    };
     let mut reply = Map::new();
     reply.insert("id".into(), json!(comment.id));
     reply.insert("annotation".into(), json!(""));
@@ -107,15 +135,24 @@ pub(crate) fn add_comment(lib: &mut Library, args: &Map<String, Value>) -> Reply
         comment.duration = d.as_number().cloned();
         reply.insert("duration".into(), d.clone());
     } else {
-        if !["x", "y", "width", "height"].iter().all(|k| has_number(args, k)) {
+        if !["x", "y", "width", "height"]
+            .iter()
+            .all(|k| has_number(args, k))
+        {
             return fail("x, y, width, height must all be numbers");
         }
-        if args["width"].as_f64().is_some_and(|w| w <= 0.0) || args["height"].as_f64().is_some_and(|h| h <= 0.0) {
+        if args["width"].as_f64().is_some_and(|w| w <= 0.0)
+            || args["height"].as_f64().is_some_and(|h| h <= 0.0)
+        {
             return fail("width and height must be > 0");
         }
         let [x, y, w, h] = ["x", "y", "width", "height"].map(|k| round(&args[k]));
-        (comment.x, comment.y, comment.width, comment.height) =
-            (x.as_number().cloned(), y.as_number().cloned(), w.as_number().cloned(), h.as_number().cloned());
+        (comment.x, comment.y, comment.width, comment.height) = (
+            x.as_number().cloned(),
+            y.as_number().cloned(),
+            w.as_number().cloned(),
+            h.as_number().cloned(),
+        );
         for (k, v) in [("x", x), ("y", y), ("width", w), ("height", h)] {
             reply.insert(k.into(), v);
         }
@@ -140,17 +177,25 @@ pub(crate) fn add_comment(lib: &mut Library, args: &Map<String, Value>) -> Reply
 }
 
 /// The item and the index of `commentId` in its comments.
-fn find_comment(lib: &Library, args: &Map<String, Value>) -> Result<(Item, Vec<Comment>, usize), Reply> {
+fn find_comment(
+    lib: &Library,
+    args: &Map<String, Value>,
+) -> Result<(Item, Vec<Comment>, usize), Reply> {
     if s(args, "id").is_none() {
         return Err(fail("id is required"));
     }
-    let Some(cid) = s(args, "commentId") else { return Err(fail("commentId is required")) };
+    let Some(cid) = s(args, "commentId") else {
+        return Err(fail("commentId is required"));
+    };
     let item = comment_item(lib, args)?;
     let list = item.comments();
     if list.is_empty() {
         return Err(fail("no comments found"));
     }
-    let at = list.iter().position(|c| c.id == cid).ok_or_else(|| fail(format!("comment not found: {cid}")))?;
+    let at = list
+        .iter()
+        .position(|c| c.id == cid)
+        .ok_or_else(|| fail(format!("comment not found: {cid}")))?;
     Ok((item, list, at))
 }
 
@@ -167,7 +212,9 @@ pub(crate) fn update_comment(lib: &mut Library, args: &Map<String, Value>) -> Re
         c.annotation = text.to_string();
     }
     let timed = c.duration.as_ref().is_some_and(|d| d.as_f64().is_some());
-    let rect = ["x", "y", "width", "height"].iter().any(|k| has_number(args, k));
+    let rect = ["x", "y", "width", "height"]
+        .iter()
+        .any(|k| has_number(args, k));
     if timed {
         if let Some(d) = args.get("duration").filter(|d| d.is_number()) {
             if d.as_f64().is_some_and(|d| d < 0.0) {
@@ -232,7 +279,9 @@ pub(crate) fn update_item(lib: &mut Library, args: &Map<String, Value>) -> Reply
     if too_long(args, "annotation") {
         return fail("annotation too long (max 10000)");
     }
-    let Some(mut item) = s(args, "id").and_then(|id| lib.item(id)).cloned() else { return Reply::Data(json!(false)) };
+    let Some(mut item) = s(args, "id").and_then(|id| lib.item(id)).cloned() else {
+        return Reply::Data(json!(false));
+    };
     if let Some(name) = s(args, "name") {
         item.name = name.to_string();
     }
@@ -257,10 +306,17 @@ pub(crate) fn update_item(lib: &mut Library, args: &Map<String, Value>) -> Reply
     if let Some(folders) = array(args, "folders") {
         item.folders = owned(folders);
     }
-    if let Some(star) = args.get("star").filter(|v| v.as_f64().is_some_and(|f| (0.0..=5.0).contains(&f))) {
+    if let Some(star) = args
+        .get("star")
+        .filter(|v| v.as_f64().is_some_and(|f| (0.0..=5.0).contains(&f)))
+    {
         item.extra.insert("star".into(), star.clone());
     }
-    if let Some(t) = args.get("modificationTime").and_then(Value::as_u64).filter(|t| *t > 0) {
+    if let Some(t) = args
+        .get("modificationTime")
+        .and_then(Value::as_u64)
+        .filter(|t| *t > 0)
+    {
         item.modification_time = t;
     }
     if let Some(b) = args.get("noThumbnail").and_then(Value::as_bool) {
@@ -302,7 +358,11 @@ fn add_one(lib: &Shared, e: &Map<String, Value>, batch: bool) -> Result<String, 
         Err("bookmarks are not supported".into())
     } else if let Some(b) = e.get("base64") {
         let b = b.as_str().unwrap_or_default();
-        let url = if b.starts_with("data:") { b.to_string() } else { format!("data:image/png;base64,{b}") };
+        let url = if b.starts_with("data:") {
+            b.to_string()
+        } else {
+            format!("data:image/png;base64,{b}")
+        };
         super::add_url(lib, &url, &m, &none)
     } else if let Some(u) = e.get("url") {
         super::add_url(lib, u.as_str().unwrap_or_default(), &m, &none)
@@ -321,9 +381,16 @@ fn add_one(lib: &Shared, e: &Map<String, Value>, batch: bool) -> Result<String, 
 pub(crate) fn add_item(lib: &Shared, args: &Map<String, Value>) -> Reply {
     if let Some(Value::Array(items)) = args.get("items") {
         if items.len() > MAX_ARRAY {
-            return fail(format!("Batch limit exceeded: max {MAX_ARRAY} items per request, got {}", items.len()));
+            return fail(format!(
+                "Batch limit exceeded: max {MAX_ARRAY} items per request, got {}",
+                items.len()
+            ));
         }
-        let ids: Vec<String> = items.iter().filter_map(Value::as_object).filter_map(|e| add_one(lib, e, true).ok()).collect();
+        let ids: Vec<String> = items
+            .iter()
+            .filter_map(Value::as_object)
+            .filter_map(|e| add_one(lib, e, true).ok())
+            .collect();
         return Reply::Data(json!({"ids": ids}));
     }
     match add_one(lib, args, false) {
@@ -334,12 +401,21 @@ pub(crate) fn add_item(lib: &Shared, args: &Map<String, Value>) -> Reply {
 
 /// The `smartFolders` filter of `item/get`: ids of the items in any of
 /// them, or Eagle's error for an unknown one. `None` when not asked.
-pub(crate) fn smart_filter(lib: &Library, args: &Map<String, Value>) -> Result<Option<std::collections::HashSet<String>>, String> {
+pub(crate) fn smart_filter(
+    lib: &Library,
+    args: &Map<String, Value>,
+) -> Result<Option<std::collections::HashSet<String>>, String> {
     let ids: Vec<String> = match args.get("smartFolders") {
         None | Some(Value::Null) => return Ok(None),
-        Some(Value::Array(a)) => a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), String::from)).collect(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|v| v.as_str().map_or_else(|| v.to_string(), String::from))
+            .collect(),
         Some(Value::String(v)) => match serde_json::from_str::<Value>(v) {
-            Ok(Value::Array(a)) => a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), String::from)).collect(),
+            Ok(Value::Array(a)) => a
+                .iter()
+                .map(|v| v.as_str().map_or_else(|| v.to_string(), String::from))
+                .collect(),
             _ => vec![v.clone()],
         },
         Some(other) => vec![other.to_string()],
@@ -349,7 +425,11 @@ pub(crate) fn smart_filter(lib: &Library, args: &Map<String, Value>) -> Result<O
         if find_smart(&lib.metadata.smart_folders, &id).is_none() {
             return Err(format!("smart folder not found: {id}"));
         }
-        out.extend(lib.smart_folder_items(&id).into_iter().map(|i| i.id.clone()));
+        out.extend(
+            lib.smart_folder_items(&id)
+                .into_iter()
+                .map(|i| i.id.clone()),
+        );
     }
     Ok(Some(out))
 }
@@ -401,7 +481,9 @@ fn colour(v: Option<&Value>) -> Option<&str> {
 /// `/api/v2/folder/create`. No name gives `false`; an unknown parent puts
 /// the folder at the root, as Eagle does.
 pub(crate) fn create_folder(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(name) = s(args, "name") else { return Reply::Data(json!(false)) };
+    let Some(name) = s(args, "name") else {
+        return Reply::Data(json!(false));
+    };
     if too_long(args, "name") {
         return fail("name too long (max 10000)");
     }
@@ -413,9 +495,11 @@ pub(crate) fn create_folder(lib: &mut Library, args: &Map<String, Value>) -> Rep
     };
     // The API's folder takes no icon from its parent, unlike the app's
     // new-subfolder command.
-    let result = lib.set_folder_icon(&id, None, color).and_then(|()| match args.get("description").and_then(Value::as_str) {
-        Some(d) if !d.is_empty() => lib.set_folder_description(&id, d),
-        _ => Ok(()),
+    let result = lib.set_folder_icon(&id, None, color).and_then(|()| {
+        match args.get("description").and_then(Value::as_str) {
+            Some(d) if !d.is_empty() => lib.set_folder_description(&id, d),
+            _ => Ok(()),
+        }
     });
     match result {
         Ok(()) => folder_reply(lib, &id),
@@ -434,7 +518,12 @@ pub(crate) fn update_folder(lib: &mut Library, args: &Map<String, Value>) -> Rep
     if too_long(args, "description") {
         return fail("description too long (max 10000)");
     }
-    let Some(id) = s(args, "id").filter(|id| lib.folder_ids().contains(id)).map(String::from) else { return Reply::Empty };
+    let Some(id) = s(args, "id")
+        .filter(|id| lib.folder_ids().contains(id))
+        .map(String::from)
+    else {
+        return Reply::Empty;
+    };
     let mut steps: Vec<falcon_library::Result<()>> = Vec::new();
     if let Some(name) = s(args, "name") {
         steps.push(lib.rename_folder(&id, name));
@@ -448,12 +537,18 @@ pub(crate) fn update_folder(lib: &mut Library, args: &Map<String, Value>) -> Rep
         f.tags = owned(tags);
         steps.push(lib.save_metadata());
     }
-    let icon = lib.all_folders().into_iter().find(|f| f.id == id).and_then(|f| f.icon.clone());
+    let icon = lib
+        .all_folders()
+        .into_iter()
+        .find(|f| f.id == id)
+        .and_then(|f| f.icon.clone());
     steps.push(lib.set_folder_icon(&id, icon.as_deref(), colour(args.get("iconColor"))));
     let new_parent = s(args, "parent").map(String::from);
     let old_parent = parent_of(&lib.metadata.folders, &id);
     if new_parent != old_parent && new_parent.as_deref() != Some(id.as_str()) {
-        let ok = new_parent.as_deref().is_none_or(|p| lib.folder_ids().contains(p));
+        let ok = new_parent
+            .as_deref()
+            .is_none_or(|p| lib.folder_ids().contains(p));
         // A move into the folder's own subtree is refused by the library and
         // skipped silently here, as Eagle skips it.
         if ok {
@@ -471,18 +566,32 @@ pub(crate) fn update_folder(lib: &mut Library, args: &Map<String, Value>) -> Rep
 
 /// Whether Eagle's tag manager knows a tag: on a live item or in a group.
 fn tag_known(lib: &Library, tag: &str) -> bool {
-    lib.items().iter().any(|i| !i.is_deleted && i.tags.iter().any(|t| t == tag)) || lib.metadata.tags_groups.iter().any(|g| g.tags.iter().any(|t| t == tag))
+    lib.items()
+        .iter()
+        .any(|i| !i.is_deleted && i.tags.iter().any(|t| t == tag))
+        || lib
+            .metadata
+            .tags_groups
+            .iter()
+            .any(|g| g.tags.iter().any(|t| t == tag))
 }
 
 fn tag_object(lib: &Library, tag: &str) -> Value {
-    tag_objects(lib).into_iter().find(|o| o["name"] == tag).unwrap_or_else(|| json!({"name": tag, "imageCount": 0}))
+    tag_objects(lib)
+        .into_iter()
+        .find(|o| o["name"] == tag)
+        .unwrap_or_else(|| json!({"name": tag, "imageCount": 0}))
 }
 
 /// `tag/get`, with the optional case-insensitive `name` filter.
 pub(crate) fn get_tags(lib: &Library, args: &Map<String, Value>) -> Reply {
     let mut tags = tag_objects(lib);
     if let Some(name) = s(args, "name").map(str::to_lowercase) {
-        tags.retain(|t| t["name"].as_str().is_some_and(|n| n.to_lowercase().contains(&name)));
+        tags.retain(|t| {
+            t["name"]
+                .as_str()
+                .is_some_and(|n| n.to_lowercase().contains(&name))
+        });
     }
     Reply::Data(paginate(tags, args))
 }
@@ -491,14 +600,19 @@ pub(crate) fn get_tags(lib: &Library, args: &Map<String, Value>) -> Reply {
 /// live items, in list order.
 pub(crate) fn listed_tags(lib: &Library, list: &[String], args: &Map<String, Value>) -> Reply {
     let all = tag_objects(lib);
-    let tags: Vec<Value> = list.iter().filter_map(|t| all.iter().find(|o| o["name"] == *t).cloned()).collect();
+    let tags: Vec<Value> = list
+        .iter()
+        .filter_map(|t| all.iter().find(|o| o["name"] == *t).cloned())
+        .collect();
     Reply::Data(paginate(tags, args))
 }
 
 /// `/api/v2/tag/update`: renames a tag. Missing or unknown tags give no
 /// `data`.
 pub(crate) fn update_tag(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(from) = s(args, "originalName").map(String::from) else { return Reply::Empty };
+    let Some(from) = s(args, "originalName").map(String::from) else {
+        return Reply::Empty;
+    };
     if too_long(args, "name") {
         return fail("name too long (max 10000)");
     }
@@ -517,7 +631,10 @@ pub(crate) fn update_tag(lib: &mut Library, args: &Map<String, Value>) -> Reply 
 
 /// `/api/v2/tag/merge`: `source` becomes `target` everywhere.
 pub(crate) fn merge_tags(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let (Some(source), Some(target)) = (s(args, "source").map(String::from), s(args, "target").map(String::from)) else {
+    let (Some(source), Some(target)) = (
+        s(args, "source").map(String::from),
+        s(args, "target").map(String::from),
+    ) else {
         return fail("tag.merge requires \"source\" and \"target\"");
     };
     if source == target {
@@ -536,7 +653,13 @@ pub(crate) fn merge_tags(lib: &mut Library, args: &Map<String, Value>) -> Reply 
 // Tag groups
 
 fn group_json(lib: &Library, id: &str) -> Value {
-    lib.metadata.tags_groups.iter().find(|g| g.id == id).map_or(Value::Null, |g| serde_json::to_value(g).unwrap_or(Value::Null))
+    lib.metadata
+        .tags_groups
+        .iter()
+        .find(|g| g.id == id)
+        .map_or(Value::Null, |g| {
+            serde_json::to_value(g).unwrap_or(Value::Null)
+        })
 }
 
 fn has_group(lib: &Library, id: &str) -> bool {
@@ -544,12 +667,19 @@ fn has_group(lib: &Library, id: &str) -> bool {
 }
 
 pub(crate) fn get_tag_groups(lib: &Library, args: &Map<String, Value>) -> Reply {
-    let groups: Vec<Value> = lib.metadata.tags_groups.iter().filter_map(|g| serde_json::to_value(g).ok()).collect();
+    let groups: Vec<Value> = lib
+        .metadata
+        .tags_groups
+        .iter()
+        .filter_map(|g| serde_json::to_value(g).ok())
+        .collect();
     Reply::Data(paginate(groups, args))
 }
 
 pub(crate) fn create_tag_group(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(name) = s(args, "name") else { return Reply::Data(json!(false)) };
+    let Some(name) = s(args, "name") else {
+        return Reply::Data(json!(false));
+    };
     if too_long(args, "name") {
         return fail("name too long (max 10000)");
     }
@@ -575,7 +705,9 @@ fn set_group_description(lib: &mut Library, id: &str, d: &Value) {
 
 /// `/api/v2/tagGroup/update`: each given key replaces the group's value.
 pub(crate) fn update_tag_group(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(id) = s(args, "id").map(String::from) else { return Reply::Empty };
+    let Some(id) = s(args, "id").map(String::from) else {
+        return Reply::Empty;
+    };
     if too_long(args, "name") {
         return fail("name too long (max 10000)");
     }
@@ -606,7 +738,12 @@ pub(crate) fn update_tag_group(lib: &mut Library, args: &Map<String, Value>) -> 
 }
 
 pub(crate) fn remove_tag_group(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(id) = s(args, "id").filter(|id| has_group(lib, id)).map(String::from) else { return Reply::Data(json!(false)) };
+    let Some(id) = s(args, "id")
+        .filter(|id| has_group(lib, id))
+        .map(String::from)
+    else {
+        return Reply::Data(json!(false));
+    };
     match lib.delete_tag_group(&id, false) {
         Ok(()) => Reply::Data(json!(true)),
         Err(e) => fail(e.to_string()),
@@ -616,17 +753,30 @@ pub(crate) fn remove_tag_group(lib: &mut Library, args: &Map<String, Value>) -> 
 /// `tagGroup/addTags`: tags are added; with `removeFromSource` they also
 /// leave the other groups they were in.
 pub(crate) fn add_group_tags(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(tags) = array(args, "tags").map(owned) else { return fail("tagGroup.addTags requires \"tags\" array") };
+    let Some(tags) = array(args, "tags").map(owned) else {
+        return fail("tagGroup.addTags requires \"tags\" array");
+    };
     if tags.len() > MAX_ARRAY {
         return fail("tags array too large (max 1000)");
     }
-    let Some(id) = s(args, "groupId").filter(|id| has_group(lib, id)).map(String::from) else { return Reply::Empty };
+    let Some(id) = s(args, "groupId")
+        .filter(|id| has_group(lib, id))
+        .map(String::from)
+    else {
+        return Reply::Empty;
+    };
     let result = if tags.is_empty() {
         Ok(())
     } else if truthy(args.get("removeFromSource")) {
         lib.add_tags_to_group(&id, &tags)
     } else {
-        let mut all = lib.metadata.tags_groups.iter().find(|g| g.id == id).map(|g| g.tags.clone()).unwrap_or_default();
+        let mut all = lib
+            .metadata
+            .tags_groups
+            .iter()
+            .find(|g| g.id == id)
+            .map(|g| g.tags.clone())
+            .unwrap_or_default();
         all.extend(tags);
         lib.set_tag_group_tags(&id, &all)
     };
@@ -637,11 +787,18 @@ pub(crate) fn add_group_tags(lib: &mut Library, args: &Map<String, Value>) -> Re
 }
 
 pub(crate) fn remove_group_tags(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(tags) = array(args, "tags").map(owned) else { return fail("tagGroup.removeTags requires \"tags\" array") };
+    let Some(tags) = array(args, "tags").map(owned) else {
+        return fail("tagGroup.removeTags requires \"tags\" array");
+    };
     if tags.len() > MAX_ARRAY {
         return fail("tags array too large (max 1000)");
     }
-    let Some(id) = s(args, "groupId").filter(|id| has_group(lib, id)).map(String::from) else { return Reply::Empty };
+    let Some(id) = s(args, "groupId")
+        .filter(|id| has_group(lib, id))
+        .map(String::from)
+    else {
+        return Reply::Empty;
+    };
     match lib.remove_tags_from_group(&id, &tags) {
         Ok(()) => Reply::Data(group_json(lib, &id)),
         Err(e) => fail(e.to_string()),
@@ -656,7 +813,9 @@ fn find_smart<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
         if v.get("id").and_then(Value::as_str) == Some(id) {
             return Some(v);
         }
-        v.get("children").and_then(Value::as_array).and_then(|c| find_smart(c, id))
+        v.get("children")
+            .and_then(Value::as_array)
+            .and_then(|c| find_smart(c, id))
     })
 }
 
@@ -665,7 +824,11 @@ fn find_smart_mut<'a>(list: &'a mut [Value], id: &str) -> Option<&'a mut Value> 
         if v.get("id").and_then(Value::as_str) == Some(id) {
             return Some(v);
         }
-        if let Some(found) = v.get_mut("children").and_then(Value::as_array_mut).and_then(|c| find_smart_mut(c, id)) {
+        if let Some(found) = v
+            .get_mut("children")
+            .and_then(Value::as_array_mut)
+            .and_then(|c| find_smart_mut(c, id))
+        {
             return Some(found);
         }
     }
@@ -680,7 +843,10 @@ fn with_counts(lib: &Library, v: &Value) -> Value {
             let children: Vec<Value> = children.iter().map(|c| with_counts(lib, c)).collect();
             m.insert("children".into(), Value::Array(children));
         }
-        let n = m.get("id").and_then(Value::as_str).map_or(0, |id| lib.smart_folder_items(id).len());
+        let n = m
+            .get("id")
+            .and_then(Value::as_str)
+            .map_or(0, |id| lib.smart_folder_items(id).len());
         m.insert("imageCount".into(), json!(n));
     }
     v
@@ -699,7 +865,11 @@ pub(crate) fn get_smart_folders(lib: &Library, args: &Map<String, Value>) -> Rep
     let id = s(args, "id");
     let ids = array(args, "ids");
     let list: Vec<Value> = if id.is_none() && ids.is_none() {
-        lib.metadata.smart_folders.iter().map(|v| with_counts(lib, v)).collect()
+        lib.metadata
+            .smart_folders
+            .iter()
+            .map(|v| with_counts(lib, v))
+            .collect()
     } else {
         let mut flat = Vec::new();
         fn walk<'a>(list: &'a [Value], out: &mut Vec<&'a Value>) {
@@ -730,7 +900,11 @@ fn check_name(args: &Map<String, Value>, required: bool) -> Result<(), Reply> {
     match args.get("name") {
         Some(Value::String(n)) if n.is_empty() && !required => Err(fail("name cannot be empty")),
         Some(Value::String(n)) if !n.is_empty() => {
-            if too_long(args, "name") { Err(fail("name too long (max 10000)")) } else { Ok(()) }
+            if too_long(args, "name") {
+                Err(fail("name too long (max 10000)"))
+            } else {
+                Ok(())
+            }
         }
         _ if required => Err(fail("name is required")),
         _ => Ok(()),
@@ -798,7 +972,9 @@ pub(crate) fn create_smart_folder(lib: &mut Library, args: &Map<String, Value>) 
     match created {
         Ok(id) => {
             // Eagle's reply is its in-memory object, in this key order.
-            let stored = find_smart(&lib.metadata.smart_folders, &id).cloned().unwrap_or(Value::Null);
+            let stored = find_smart(&lib.metadata.smart_folders, &id)
+                .cloned()
+                .unwrap_or(Value::Null);
             let count = lib.smart_folder_items(&id).len();
             Reply::Data(json!({
                 "id": id, "name": stored["name"], "conditions": stored["conditions"], "description": description,
@@ -811,8 +987,12 @@ pub(crate) fn create_smart_folder(lib: &mut Library, args: &Map<String, Value>) 
 }
 
 pub(crate) fn update_smart_folder(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(id) = s(args, "id").map(String::from) else { return fail("id is required") };
-    let Some(current) = find_smart(&lib.metadata.smart_folders, &id).cloned() else { return fail(format!("smart folder not found: {id}")) };
+    let Some(id) = s(args, "id").map(String::from) else {
+        return fail("id is required");
+    };
+    let Some(current) = find_smart(&lib.metadata.smart_folders, &id).cloned() else {
+        return fail(format!("smart folder not found: {id}"));
+    };
     if let Err(r) = check_name(args, false) {
         return r;
     }
@@ -824,17 +1004,39 @@ pub(crate) fn update_smart_folder(lib: &mut Library, args: &Map<String, Value>) 
     if too_long(args, "description") {
         return fail("description too long (max 10000)");
     }
-    let name = args.get("name").and_then(Value::as_str).map_or_else(|| current["name"].as_str().unwrap_or_default().to_string(), String::from);
-    let conditions = args.get("conditions").or(current.get("conditions")).and_then(Value::as_array).cloned().unwrap_or_default();
+    let name = args.get("name").and_then(Value::as_str).map_or_else(
+        || current["name"].as_str().unwrap_or_default().to_string(),
+        String::from,
+    );
+    let conditions = args
+        .get("conditions")
+        .or(current.get("conditions"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let result = (|| {
         lib.update_smart_folder(&id, &name, conditions)?;
         if let Some(d) = args.get("description").and_then(Value::as_str) {
             set_key(lib, &id, "description", json!(d));
         }
         if args.contains_key("icon") || args.contains_key("iconColor") {
-            let keep = |k: &str| current.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(String::from);
-            let icon = if args.contains_key("icon") { s(args, "icon").map(String::from) } else { keep("icon") };
-            let color = if args.contains_key("iconColor") { colour(args.get("iconColor")).map(String::from) } else { keep("iconColor") };
+            let keep = |k: &str| {
+                current
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .filter(|v| !v.is_empty())
+                    .map(String::from)
+            };
+            let icon = if args.contains_key("icon") {
+                s(args, "icon").map(String::from)
+            } else {
+                keep("icon")
+            };
+            let color = if args.contains_key("iconColor") {
+                colour(args.get("iconColor")).map(String::from)
+            } else {
+                keep("iconColor")
+            };
             lib.set_smart_folder_icon(&id, icon.as_deref(), color.as_deref())?;
         } else {
             lib.save_metadata()?;
@@ -848,20 +1050,33 @@ pub(crate) fn update_smart_folder(lib: &mut Library, args: &Map<String, Value>) 
 }
 
 pub(crate) fn remove_smart_folder(lib: &mut Library, args: &Map<String, Value>) -> Reply {
-    let Some(id) = s(args, "id").map(String::from) else { return fail("id is required") };
-    let Some(entry) = find_smart(&lib.metadata.smart_folders, &id).cloned() else { return fail(format!("smart folder not found: {id}")) };
+    let Some(id) = s(args, "id").map(String::from) else {
+        return fail("id is required");
+    };
+    let Some(entry) = find_smart(&lib.metadata.smart_folders, &id).cloned() else {
+        return fail(format!("smart folder not found: {id}"));
+    };
     let mut gone = Vec::new();
     fn walk(v: &Value, out: &mut Vec<String>) {
         if let Some(id) = v.get("id").and_then(Value::as_str) {
             out.push(id.to_string());
         }
-        for c in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+        for c in v
+            .get("children")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             walk(c, out);
         }
     }
     walk(&entry, &mut gone);
     // Quick Access entries go with it, as in Eagle.
-    lib.metadata.quick_access.retain(|q| q.get("id").and_then(Value::as_str).is_none_or(|q| !gone.iter().any(|g| g == q)));
+    lib.metadata.quick_access.retain(|q| {
+        q.get("id")
+            .and_then(Value::as_str)
+            .is_none_or(|q| !gone.iter().any(|g| g == q))
+    });
     match lib.delete_smart_folder(&id) {
         Ok(()) => Reply::Data(json!(true)),
         Err(e) => fail(e.to_string()),
@@ -871,11 +1086,17 @@ pub(crate) fn remove_smart_folder(lib: &mut Library, args: &Map<String, Value>) 
 /// `smartFolder/getItems`: live items in the folder, optionally sorted and
 /// projected (fields in the order asked, missing ones left out).
 pub(crate) fn smart_folder_items(lib: &Library, args: &Map<String, Value>) -> Reply {
-    let Some(id) = s(args, "smartFolderId") else { return fail("smartFolderId is required") };
+    let Some(id) = s(args, "smartFolderId") else {
+        return fail("smartFolderId is required");
+    };
     if find_smart(&lib.metadata.smart_folders, id).is_none() {
         return fail(format!("smart folder not found: {id}"));
     }
-    let mut items: Vec<&Item> = lib.smart_folder_items(id).into_iter().filter(|i| !i.is_deleted).collect();
+    let mut items: Vec<&Item> = lib
+        .smart_folder_items(id)
+        .into_iter()
+        .filter(|i| !i.is_deleted)
+        .collect();
     if let Some(order) = s(args, "orderBy") {
         super::sort_v1(&mut items, order);
     }
@@ -908,7 +1129,9 @@ pub(crate) fn open_library(path: &str) -> Result<Library, String> {
     if path.is_empty() || !p.exists() {
         return Err("Library does not exist.".into());
     }
-    let is_library = p.is_dir() && p.extension().is_some_and(|e| e == "library") && p.join("metadata.json").is_file();
+    let is_library = p.is_dir()
+        && p.extension().is_some_and(|e| e == "library")
+        && p.join("metadata.json").is_file();
     if !is_library {
         return Err("Not an Eagle library.".into());
     }
@@ -918,7 +1141,9 @@ pub(crate) fn open_library(path: &str) -> Result<Library, String> {
 /// `library/icon`: `icon.png` in a library folder, as Node serialises a
 /// `Buffer` (`{"type":"Buffer","data":[bytes]}`).
 pub(crate) fn library_icon(path: Option<&str>) -> Result<Value, String> {
-    let Some(p) = path.map(Path::new).filter(|p| p.exists()) else { return Err("Library does not exist.".into()) };
+    let Some(p) = path.map(Path::new).filter(|p| p.exists()) else {
+        return Err("Library does not exist.".into());
+    };
     let icon = p.join("icon.png");
     let bytes = std::fs::read(&icon).map_err(|_| "Library icon does not exist.".to_string())?;
     Ok(json!({"type": "Buffer", "data": bytes}))

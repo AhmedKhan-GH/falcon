@@ -143,7 +143,10 @@ impl Query {
             pending_or = false;
         }
 
-        let mut query = Query { raw: q.trim().to_lowercase(), ..Default::default() };
+        let mut query = Query {
+            raw: q.trim().to_lowercase(),
+            ..Default::default()
+        };
         let mut k = 0;
         while k < terms.len() {
             // Collect a run joined by ORs.
@@ -179,7 +182,10 @@ impl Query {
             return false;
         }
         let terms = self.all.iter().all(|t| text.contains(t.as_str()))
-            && self.any.iter().all(|g| g.iter().any(|t| text.contains(t.as_str())));
+            && self
+                .any
+                .iter()
+                .all(|g| g.iter().any(|t| text.contains(t.as_str())));
         terms || (!self.raw.is_empty() && text.contains(&self.raw))
     }
 
@@ -195,7 +201,10 @@ impl Query {
         if self.none.iter().any(|n| text.contains(n.as_str())) {
             return None;
         }
-        let words = || text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+        let words = || {
+            text.split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+        };
         let mut buf: Vec<char> = Vec::new();
         let mut cost = |t: &String| -> Option<usize> {
             if text.contains(t.as_str()) {
@@ -216,7 +225,11 @@ impl Query {
                 }
                 buf.clear();
                 buf.extend(w.chars().map(fold));
-                if let Some(d) = prefix_distance(&t, &buf, best.map_or(budget, |b| b.saturating_sub(1)).min(budget)) {
+                if let Some(d) = prefix_distance(
+                    &t,
+                    &buf,
+                    best.map_or(budget, |b| b.saturating_sub(1)).min(budget),
+                ) {
                     best = Some(best.map_or(d, |b| b.min(d)));
                     if d == 0 {
                         break;
@@ -240,7 +253,10 @@ impl Query {
 /// characters, phrases and terms with digits (a typo in a number usually
 /// means a different number), 1 for 4–7 characters, 2 from 8.
 fn typo_budget(term: &str) -> usize {
-    if term.chars().any(|c| c.is_whitespace() || c.is_ascii_digit()) {
+    if term
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_ascii_digit())
+    {
         return 0;
     }
     match term.chars().count() {
@@ -301,7 +317,10 @@ fn prefix_distance(term: &[char], word: &[char], max: usize) -> Option<usize> {
         }
         prev2 = std::mem::replace(&mut prev, cur);
     }
-    let best = (m.min(n)..=n).filter(|&j| j >= m || j == n).map(|j| prev[j]).min()?;
+    let best = (m.min(n)..=n)
+        .filter(|&j| j >= m || j == n)
+        .map(|j| prev[j])
+        .min()?;
     (best <= max).then_some(best)
 }
 
@@ -325,7 +344,16 @@ pub struct SearchScope {
 
 impl Default for SearchScope {
     fn default() -> Self {
-        SearchScope { name: true, folder_name: true, folder_desc: true, ext: true, tags: true, url: true, comments: true, note: true }
+        SearchScope {
+            name: true,
+            folder_name: true,
+            folder_desc: true,
+            ext: true,
+            tags: true,
+            url: true,
+            comments: true,
+            note: true,
+        }
     }
 }
 
@@ -341,7 +369,12 @@ pub fn search_text(item: &Item, folders: &FolderIndex, query_len: usize) -> Stri
 /// first, else `en`) and, for queries of three or more characters, its
 /// whole `fontMetas` as JSON; then tags and the name and description of
 /// each folder the item is in.
-pub fn search_text_in(item: &Item, folders: &FolderIndex, query_len: usize, scope: &SearchScope) -> String {
+pub fn search_text_in(
+    item: &Item,
+    folders: &FolderIndex,
+    query_len: usize,
+    scope: &SearchScope,
+) -> String {
     let mut s = String::with_capacity(128);
     let mut push = |x: &str| {
         s.push(' ');
@@ -373,7 +406,13 @@ pub fn search_text_in(item: &Item, folders: &FolderIndex, query_len: usize, scop
     if type_group(&item.ext) == Some("font")
         && let Some(metas) = item.extra.get("fontMetas")
     {
-        let full = |lang: &str| metas.get("fullName").and_then(|m| m.get(lang)).and_then(|v| v.as_str()).filter(|n| !n.is_empty());
+        let full = |lang: &str| {
+            metas
+                .get("fullName")
+                .and_then(|m| m.get(lang))
+                .and_then(|v| v.as_str())
+                .filter(|n| !n.is_empty())
+        };
         push(full("zh").or_else(|| full("en")).unwrap_or(""));
         if query_len > 2 && metas.get("postScriptName").is_some_and(|v| !v.is_null()) {
             push(&metas.to_string());
@@ -401,7 +440,12 @@ pub fn search_text_in(item: &Item, folders: &FolderIndex, query_len: usize, scop
 
 /// The text of each of an item's comments (`comments[].annotation`).
 pub fn comment_texts(item: &Item) -> impl Iterator<Item = &str> {
-    item.extra.get("comments").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|c| c.get("annotation").and_then(|a| a.as_str()))
+    item.extra
+        .get("comments")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.get("annotation").and_then(|a| a.as_str()))
 }
 
 /// Folder id to (name, description).
@@ -440,7 +484,11 @@ pub fn string_score(text: &str, word: &str) -> f64 {
     let mut running = 0.0;
     let mut start = 0usize;
     for (i, &c) in lw.iter().enumerate() {
-        let Some(found) = ls.get(start..).and_then(|rest| rest.iter().position(|&x| x == c)).map(|p| p + start) else {
+        let Some(found) = ls
+            .get(start..)
+            .and_then(|rest| rest.iter().position(|&x| x == c))
+            .map(|p| p + start)
+        else {
             return 0.0;
         };
         let mut score = if found == start {
@@ -466,7 +514,10 @@ pub fn string_score(text: &str, word: &str) -> f64 {
 /// combining accents, lower-cased.
 pub fn rank_key(name: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
-    name.nfkd().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).collect::<String>().to_lowercase()
+    name.nfkd()
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .collect::<String>()
+        .to_lowercase()
 }
 
 /// Ranks `names` against a typed keyword as Eagle's tag and folder filter
@@ -477,8 +528,12 @@ pub fn rank_key(name: &str) -> String {
 /// not.)
 pub fn rank_names<'a>(names: impl IntoIterator<Item = &'a str>, keyword: &str) -> Vec<usize> {
     let key = rank_key(keyword).replace(' ', "");
-    let mut scored: Vec<(usize, f64)> =
-        names.into_iter().enumerate().map(|(n, name)| (n, string_score(&rank_key(name), &key))).filter(|(_, sc)| *sc > 0.0).collect();
+    let mut scored: Vec<(usize, f64)> = names
+        .into_iter()
+        .enumerate()
+        .map(|(n, name)| (n, string_score(&rank_key(name), &key)))
+        .filter(|(_, sc)| *sc > 0.0)
+        .collect();
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     scored.into_iter().map(|(n, _)| n).collect()
 }
@@ -648,14 +703,30 @@ pub fn shape_counts<'a>(items: impl IntoIterator<Item = &'a Item>) -> HashMap<Sh
         }
         let (w, h) = (i.width as f64, i.height as f64);
         let orientation = if w > h {
-            if w / h >= 2.5 { Shape::PanoramicLandscape } else { Shape::Landscape }
+            if w / h >= 2.5 {
+                Shape::PanoramicLandscape
+            } else {
+                Shape::Landscape
+            }
         } else if w < h {
-            if h / w >= 2.5 { Shape::PanoramicPortrait } else { Shape::Portrait }
+            if h / w >= 2.5 {
+                Shape::PanoramicPortrait
+            } else {
+                Shape::Portrait
+            }
         } else {
             Shape::Square
         };
         *out.entry(orientation).or_default() += 1;
-        if let Some(r) = [Shape::Ratio4x3, Shape::Ratio3x4, Shape::Ratio16x9, Shape::Ratio9x16].into_iter().find(|r| r.matches(i.width, i.height)) {
+        if let Some(r) = [
+            Shape::Ratio4x3,
+            Shape::Ratio3x4,
+            Shape::Ratio16x9,
+            Shape::Ratio9x16,
+        ]
+        .into_iter()
+        .find(|r| r.matches(i.width, i.height))
+        {
             *out.entry(r).or_default() += 1;
         }
     }
@@ -665,8 +736,8 @@ pub fn shape_counts<'a>(items: impl IntoIterator<Item = &'a Item>) -> HashMap<Sh
 /// Eagle's file-type groups for the type filter.
 pub fn type_group(ext: &str) -> Option<&'static str> {
     Some(match ext {
-        "ts" | "3gp" | "360" | "afx" | "vap" | "eva" | "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" | "wmv"
-        | "mpg" | "mts" | "flv" | "m2ts" | "f4v" => "video",
+        "ts" | "3gp" | "360" | "afx" | "vap" | "eva" | "mp4" | "mov" | "m4v" | "webm" | "mkv"
+        | "avi" | "wmv" | "mpg" | "mts" | "flv" | "m2ts" | "f4v" => "video",
         e if crate::media::is_audio(e) => "audio",
         "ttf" | "otf" | "ttc" | "woff" | "woff2" => "font",
         "ppt" | "pptx" | "potx" => "powerpoint",
@@ -678,7 +749,10 @@ pub fn type_group(ext: &str) -> Option<&'static str> {
 
 /// The web-video site of a bookmark (`medium`: youtube, vimeo, bilibili).
 pub fn medium(item: &Item) -> Option<&str> {
-    item.extra.get("medium").and_then(|v| v.as_str()).filter(|m| !m.is_empty())
+    item.extra
+        .get("medium")
+        .and_then(|v| v.as_str())
+        .filter(|m| !m.is_empty())
 }
 
 /// The type filter's built-in groups, after the extensions in its list.
@@ -738,7 +812,8 @@ pub fn type_excluded(excludes: &[String], item: &Item) -> bool {
 pub fn type_counts<'a>(items: impl IntoIterator<Item = &'a Item>) -> HashMap<String, usize> {
     let mut out: HashMap<String, usize> = HashMap::new();
     for i in items {
-        *out.entry(medium(i).unwrap_or(&i.ext).to_string()).or_default() += 1;
+        *out.entry(medium(i).unwrap_or(&i.ext).to_string())
+            .or_default() += 1;
         if let Some(g @ ("font" | "video" | "audio")) = type_group(&i.ext) {
             *out.entry(g.to_string()).or_default() += 1;
         }
@@ -818,8 +893,13 @@ impl Filter {
         if type_excluded(&self.exclude_types, item) {
             return None;
         }
-        let within = |r: (Option<u64>, Option<u64>), v: u64| r.0.is_none_or(|a| v >= a) && r.1.is_none_or(|b| v <= b);
-        if !within(self.size, item.size) || !within(self.width, item.width) || !within(self.height, item.height) {
+        let within = |r: (Option<u64>, Option<u64>), v: u64| {
+            r.0.is_none_or(|a| v >= a) && r.1.is_none_or(|b| v <= b)
+        };
+        if !within(self.size, item.size)
+            || !within(self.width, item.width)
+            || !within(self.height, item.height)
+        {
             return None;
         }
         if !self.ratings.is_empty() {
@@ -829,12 +909,20 @@ impl Filter {
             }
         }
         if (!self.shapes.is_empty() || self.custom_shape.is_some())
-            && !self.shapes.iter().any(|s| s.matches(item.width, item.height))
-            && !self.custom_shape.is_some_and(|r| custom_shape_matches(r, item.width, item.height))
+            && !self
+                .shapes
+                .iter()
+                .any(|s| s.matches(item.width, item.height))
+            && !self
+                .custom_shape
+                .is_some_and(|r| custom_shape_matches(r, item.width, item.height))
         {
             return None;
         }
-        if !self.url.matches(&item.url) || !self.note.matches(&item.annotation) || !self.comments.matches_any(comment_texts(item)) {
+        if !self.url.matches(&item.url)
+            || !self.note.matches(&item.annotation)
+            || !self.comments.matches_any(comment_texts(item))
+        {
             return None;
         }
         if self.grayscale && !is_grayscale(item) {
@@ -851,13 +939,17 @@ impl Filter {
         }
         if self.duration != (None, None) {
             let d = duration(item)?;
-            if self.duration.0.is_some_and(|a| d < a.trunc()) || self.duration.1.is_some_and(|b| d > b.trunc()) {
+            if self.duration.0.is_some_and(|a| d < a.trunc())
+                || self.duration.1.is_some_and(|b| d > b.trunc())
+            {
                 return None;
             }
         }
         if self.bpm != (None, None) {
             let b = bpm(item)?;
-            if self.bpm.0.is_some_and(|a| b < a.trunc()) || self.bpm.1.is_some_and(|z| b > z.trunc()) {
+            if self.bpm.0.is_some_and(|a| b < a.trunc())
+                || self.bpm.1.is_some_and(|z| b > z.trunc())
+            {
                 return None;
             }
         }
@@ -955,7 +1047,10 @@ impl Clock {
             .and_hms_opt(0, 0, 0)
             .and_then(|m| Local.from_local_datetime(&m).earliest())
             .map_or(now.timestamp_millis(), |d| d.timestamp_millis());
-        Clock { now: now.timestamp_millis(), today_start }
+        Clock {
+            now: now.timestamp_millis(),
+            today_start,
+        }
     }
 }
 
@@ -963,12 +1058,17 @@ impl Clock {
 /// [`DateFilter::range`] from a date picker.
 pub fn local_day_start(year: i32, month: u32, day: u32) -> Option<u64> {
     let d = chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(0, 0, 0)?;
-    Local.from_local_datetime(&d).earliest().and_then(|d| u64::try_from(d.timestamp_millis()).ok())
+    Local
+        .from_local_datetime(&d)
+        .earliest()
+        .and_then(|d| u64::try_from(d.timestamp_millis()).ok())
 }
 
 /// The local `(year, month)` of a timestamp in ms.
 pub fn local_month(t: u64) -> Option<(i32, u32)> {
-    let d = Local.timestamp_millis_opt(i64::try_from(t).ok()?).single()?;
+    let d = Local
+        .timestamp_millis_opt(i64::try_from(t).ok()?)
+        .single()?;
     Some((d.year(), d.month()))
 }
 
@@ -1003,7 +1103,9 @@ impl DateFilter {
         }
         let t = t as i64;
         // Eagle ignores a range unless both ends are set (non-zero).
-        let in_range = self.range.is_some_and(|(a, b)| a > 0 && b > 0 && a as i64 <= t && t <= b as i64 + DAY_MS);
+        let in_range = self
+            .range
+            .is_some_and(|(a, b)| a > 0 && b > 0 && a as i64 <= t && t <= b as i64 + DAY_MS);
         if in_range {
             return true;
         }
@@ -1017,7 +1119,10 @@ impl DateFilter {
 
 /// How many items fall in each local month, newest month first; the options
 /// of a date rule's month list.
-pub fn month_counts<'a>(items: impl IntoIterator<Item = &'a Item>, field: DateField) -> Vec<((i32, u32), usize)> {
+pub fn month_counts<'a>(
+    items: impl IntoIterator<Item = &'a Item>,
+    field: DateField,
+) -> Vec<((i32, u32), usize)> {
     let mut counts: HashMap<(i32, u32), usize> = HashMap::new();
     for i in items {
         if let Some(m) = local_month(field.value(i)) {
@@ -1058,16 +1163,22 @@ pub fn duration(item: &Item) -> Option<f64> {
 
 /// An item's `bpm` (audio tempo), when it has a non-zero one.
 pub fn bpm(item: &Item) -> Option<f64> {
-    item.extra.get("bpm").and_then(|v| v.as_f64()).filter(|b| *b != 0.0)
+    item.extra
+        .get("bpm")
+        .and_then(|v| v.as_f64())
+        .filter(|b| *b != 0.0)
 }
 
 /// The shortest and longest duration among `items`, for the duration
 /// fields' placeholders.
 pub fn duration_range<'a>(items: impl IntoIterator<Item = &'a Item>) -> Option<(f64, f64)> {
-    items.into_iter().filter_map(duration).fold(None, |acc, d| match acc {
-        None => Some((d, d)),
-        Some((a, b)) => Some((a.min(d), b.max(d))),
-    })
+    items
+        .into_iter()
+        .filter_map(duration)
+        .fold(None, |acc, d| match acc {
+            None => Some((d, d)),
+            Some((a, b)) => Some((a.min(d), b.max(d))),
+        })
 }
 
 // ---------------------------------------------------------------------------
@@ -1075,7 +1186,11 @@ pub fn duration_range<'a>(items: impl IntoIterator<Item = &'a Item>) -> Option<(
 
 /// The camera Eagle stored for a RAW photo (`rawMetas.camera`).
 pub fn camera(item: &Item) -> Option<&str> {
-    item.extra.get("rawMetas")?.get("camera")?.as_str().filter(|c| !c.is_empty())
+    item.extra
+        .get("rawMetas")?
+        .get("camera")?
+        .as_str()
+        .filter(|c| !c.is_empty())
 }
 
 /// JavaScript's default string order (UTF-16 code units).
@@ -1115,7 +1230,11 @@ pub fn distinct_font_families<'a>(items: impl IntoIterator<Item = &'a Item>) -> 
 /// The key Eagle looks up to tell whether a font is activated:
 /// `<postScriptName>_.<ext>`.
 pub fn font_key(item: &Item) -> Option<String> {
-    Some(format!("{}_.{}", font_name(item, "postScriptName")?, item.ext))
+    Some(format!(
+        "{}_.{}",
+        font_name(item, "postScriptName")?,
+        item.ext
+    ))
 }
 
 /// The folder Eagle copies activated fonts into (macOS:
@@ -1140,14 +1259,19 @@ pub fn falcon_font_dir() -> Option<PathBuf> {
     return Some(crate::paths::local_data_dir()?.join("Falcon").join("Fonts"));
     #[cfg(not(windows))]
     {
-        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(crate::paths::home_dir()?.join(".local/share")))?;
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| Some(crate::paths::home_dir()?.join(".local/share")))?;
         Some(data.join("fonts/Falcon"))
     }
 }
 
 /// The folders whose fonts count as activated: Eagle's and falcon's.
 pub fn font_dirs() -> Vec<PathBuf> {
-    eagle_font_dir().into_iter().chain(falcon_font_dir()).collect()
+    eagle_font_dir()
+        .into_iter()
+        .chain(falcon_font_dir())
+        .collect()
 }
 
 /// Keys of the activated fonts across `dirs` (see [`installed_font_keys`]):
@@ -1160,13 +1284,24 @@ pub fn installed_font_keys_in(dirs: &[PathBuf]) -> HashSet<String> {
 /// does: `<base>_<.ext lower-cased>`. The base only loses the extension when
 /// the file name ends with the lower-cased form, as with Node's `basename`.
 pub fn installed_font_keys(dir: &Path) -> HashSet<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return HashSet::new() };
-    entries.flatten().map(|e| font_file_key(&e.file_name().to_string_lossy())).collect()
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return HashSet::new();
+    };
+    entries
+        .flatten()
+        .map(|e| font_file_key(&e.file_name().to_string_lossy()))
+        .collect()
 }
 
 fn font_file_key(file: &str) -> String {
-    let ext = Path::new(file).extension().map(|x| format!(".{}", x.to_string_lossy().to_lowercase())).unwrap_or_default();
-    let base = file.strip_suffix(ext.as_str()).filter(|b| !b.is_empty()).unwrap_or(file);
+    let ext = Path::new(file)
+        .extension()
+        .map(|x| format!(".{}", x.to_string_lossy().to_lowercase()))
+        .unwrap_or_default();
+    let base = file
+        .strip_suffix(ext.as_str())
+        .filter(|b| !b.is_empty())
+        .unwrap_or(file);
     format!("{base}_{ext}")
 }
 
@@ -1204,7 +1339,10 @@ pub struct ColorQuery {
 
 impl ColorQuery {
     pub fn new(rgb: [u8; 3]) -> ColorQuery {
-        ColorQuery { rgb, accuracy: 20.0 }
+        ColorQuery {
+            rgb,
+            accuracy: 20.0,
+        }
     }
 
     /// Eagle's match on the two dominant palette colours, then on any
@@ -1248,19 +1386,30 @@ impl ColorQuery {
         // A colour marked as the item's primary one (`marked`, set from the
         // inspector's palette) matches within a fixed ΔE2000 of 30, whatever
         // its share or the accuracy, as in Eagle.
-        p.iter().filter(|c| c.extra.get(crate::item_ops::MARKED_KEY).and_then(serde_json::Value::as_bool) == Some(true)).find_map(|c| {
-            let l = lab(c.color);
-            (delta_e00(q, l) < 30.0).then(|| delta_e76(q, l))
-        })
+        p.iter()
+            .filter(|c| {
+                c.extra
+                    .get(crate::item_ops::MARKED_KEY)
+                    .and_then(serde_json::Value::as_bool)
+                    == Some(true)
+            })
+            .find_map(|c| {
+                let l = lab(c.color);
+                (delta_e00(q, l) < 30.0).then(|| delta_e76(q, l))
+            })
     }
 }
 
 fn is_grayscale(item: &Item) -> bool {
     !item.palettes.is_empty()
-        && item.palettes.iter().filter(|c| c.ratio.as_f64().unwrap_or(0.0) >= 0.02).all(|c| {
-            let [r, g, b] = c.color.map(i32::from);
-            (r - g).abs() < 8 && (r - b).abs() < 8 && (g - b).abs() < 8
-        })
+        && item
+            .palettes
+            .iter()
+            .filter(|c| c.ratio.as_f64().unwrap_or(0.0) >= 0.02)
+            .all(|c| {
+                let [r, g, b] = c.color.map(i32::from);
+                (r - g).abs() < 8 && (r - b).abs() < 8 && (g - b).abs() < 8
+            })
 }
 
 /// sRGB to CIELAB (D65), rounded to integers like the `color-convert`
@@ -1268,15 +1417,29 @@ fn is_grayscale(item: &Item) -> bool {
 pub fn lab(rgb: [u8; 3]) -> [f64; 3] {
     let lin = |c: u8| {
         let c = c as f64 / 255.0;
-        if c > 0.04045 { ((c + 0.055) / 1.055).powf(2.4) } else { c / 12.92 }
+        if c > 0.04045 {
+            ((c + 0.055) / 1.055).powf(2.4)
+        } else {
+            c / 12.92
+        }
     };
     let (r, g, b) = (lin(rgb[0]), lin(rgb[1]), lin(rgb[2]));
     let x = (r * 0.4124 + g * 0.3576 + b * 0.1805) * 100.0 / 95.047;
     let y = (r * 0.2126 + g * 0.7152 + b * 0.0722) * 100.0 / 100.0;
     let z = (r * 0.0193 + g * 0.1192 + b * 0.9505) * 100.0 / 108.883;
-    let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+    let f = |t: f64| {
+        if t > 0.008856 {
+            t.cbrt()
+        } else {
+            7.787 * t + 16.0 / 116.0
+        }
+    };
     let (fx, fy, fz) = (f(x), f(y), f(z));
-    [(116.0 * fy - 16.0).round(), (500.0 * (fx - fy)).round(), (200.0 * (fy - fz)).round()]
+    [
+        (116.0 * fy - 16.0).round(),
+        (500.0 * (fx - fy)).round(),
+        (200.0 * (fy - fz)).round(),
+    ]
 }
 
 /// CIE76 colour difference.
@@ -1329,7 +1492,9 @@ pub fn delta_e00(x: [f64; 3], y: [f64; 3]) -> f64 {
     } else {
         (h1p + h2p - 360.0) / 2.0
     };
-    let t = 1.0 - 0.17 * rad(hbarp - 30.0).cos() + 0.24 * rad(2.0 * hbarp).cos() + 0.32 * rad(3.0 * hbarp + 6.0).cos()
+    let t = 1.0 - 0.17 * rad(hbarp - 30.0).cos()
+        + 0.24 * rad(2.0 * hbarp).cos()
+        + 0.32 * rad(3.0 * hbarp + 6.0).cos()
         - 0.20 * rad(4.0 * hbarp - 63.0).cos();
     let dtheta = 30.0 * (-((hbarp - 275.0) / 25.0).powi(2)).exp();
     let rc = 2.0 * (cbarp.powi(7) / (cbarp.powi(7) + 25f64.powi(7))).sqrt();
@@ -1337,7 +1502,8 @@ pub fn delta_e00(x: [f64; 3], y: [f64; 3]) -> f64 {
     let sc = 1.0 + 0.045 * cbarp;
     let sh = 1.0 + 0.015 * cbarp * t;
     let rt = -rad(2.0 * dtheta).sin() * rc;
-    ((dl / sl).powi(2) + (dc / sc).powi(2) + (dhh / sh).powi(2) + rt * (dc / sc) * (dhh / sh)).sqrt()
+    ((dl / sl).powi(2) + (dc / sc).powi(2) + (dhh / sh).powi(2) + rt * (dc / sc) * (dhh / sh))
+        .sqrt()
 }
 
 // ---------------------------------------------------------------------------
@@ -1454,10 +1620,17 @@ pub fn sort(items: &mut [&Item], order: OrderBy, increase: bool) {
         OrderBy::Resolution => (a.width * a.height).cmp(&(b.width * b.height)),
         OrderBy::FileSize => a.size.cmp(&b.size),
         OrderBy::Rating => star(a).cmp(&star(b)),
-        OrderBy::Tags => natural_cmp(a.tags.first().map_or("", |s| s), b.tags.first().map_or("", |s| s)),
+        OrderBy::Tags => natural_cmp(
+            a.tags.first().map_or("", |s| s),
+            b.tags.first().map_or("", |s| s),
+        ),
         // Eagle: `parseInt(duration) || 0`, shortest first.
         OrderBy::Duration => {
-            let secs = |i: &Item| duration(i).filter(|d| d.is_finite()).map_or(0, |d| d.trunc() as i64);
+            let secs = |i: &Item| {
+                duration(i)
+                    .filter(|d| d.is_finite())
+                    .map_or(0, |d| d.trunc() as i64)
+            };
             secs(a).cmp(&secs(b))
         }
         OrderBy::Random => Ordering::Equal,
@@ -1472,7 +1645,10 @@ pub fn sort(items: &mut [&Item], order: OrderBy, increase: bool) {
 /// `modificationTime` standing in for items that have no entry, as Eagle
 /// does. Reversed when `increase` is false. Stable.
 pub fn sort_manual(items: &mut [&Item], folder: &str, increase: bool) {
-    let mut keyed: Vec<(String, &Item)> = items.iter().map(|i| (i.manual_sort_key(folder), *i)).collect();
+    let mut keyed: Vec<(String, &Item)> = items
+        .iter()
+        .map(|i| (i.manual_sort_key(folder), *i))
+        .collect();
     keyed.sort_by(|a, b| b.0.cmp(&a.0));
     for (slot, (_, item)) in items.iter_mut().zip(keyed) {
         *slot = item;
@@ -1548,16 +1724,31 @@ mod tests {
     #[test]
     fn set_filter_or_quirk() {
         let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let f = SetFilter { includes: v(&["a"]), excludes: v(&["b"]), ..Default::default() };
+        let f = SetFilter {
+            includes: v(&["a"]),
+            excludes: v(&["b"]),
+            ..Default::default()
+        };
         assert!(f.matches(&v(&["a", "b"]))); // included wins under OR
         assert!(f.matches(&v(&["c"]))); // lacks the excluded one
         assert!(!f.matches(&v(&["b"])));
-        let f = SetFilter { logic: Logic::And, includes: v(&["a", "b"]), ..Default::default() };
+        let f = SetFilter {
+            logic: Logic::And,
+            includes: v(&["a", "b"]),
+            ..Default::default()
+        };
         assert!(f.matches(&v(&["a", "b", "c"])));
         assert!(!f.matches(&v(&["a"])));
-        let f = SetFilter { logic: Logic::Equal, includes: v(&["a", "b"]), ..Default::default() };
+        let f = SetFilter {
+            logic: Logic::Equal,
+            includes: v(&["a", "b"]),
+            ..Default::default()
+        };
         assert!(!f.matches(&v(&["a", "b", "c"])));
-        let f = SetFilter { empty: true, ..Default::default() };
+        let f = SetFilter {
+            empty: true,
+            ..Default::default()
+        };
         assert!(f.matches(&[]));
         assert!(!f.matches(&v(&["a"])));
     }
@@ -1565,13 +1756,25 @@ mod tests {
     #[test]
     fn excluding_the_empty_list() {
         let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let f = SetFilter { exclude_empty: true, ..Default::default() };
+        let f = SetFilter {
+            exclude_empty: true,
+            ..Default::default()
+        };
         assert!(f.is_active());
         assert!(f.matches(&v(&["F1"])) && !f.matches(&[]));
         // Under OR, lacking every excluded value is enough, as in Eagle.
-        let f = SetFilter { includes: v(&["F1"]), exclude_empty: true, ..Default::default() };
+        let f = SetFilter {
+            includes: v(&["F1"]),
+            exclude_empty: true,
+            ..Default::default()
+        };
         assert!(f.matches(&v(&["F1"])) && !f.matches(&[]) && f.matches(&v(&["F2"])));
-        let f = SetFilter { logic: Logic::And, excludes: v(&["F2"]), exclude_empty: true, ..Default::default() };
+        let f = SetFilter {
+            logic: Logic::And,
+            excludes: v(&["F2"]),
+            exclude_empty: true,
+            ..Default::default()
+        };
         assert!(f.matches(&v(&["F1"])) && !f.matches(&[]) && !f.matches(&v(&["F2"])));
     }
 
@@ -1607,12 +1810,24 @@ mod tests {
         };
         let red = ColorQuery::new([210, 40, 40]);
         assert_eq!(red.distance(&palettes(false)), None);
-        let d = red.distance(&palettes(true)).expect("the marked red matches");
+        let d = red
+            .distance(&palettes(true))
+            .expect("the marked red matches");
         assert!(d > 0.0 && d < 30.0, "{d}");
         // Far colours stay out even when marked; the strict accuracy
         // doesn't apply to the marked colour.
-        assert_eq!(ColorQuery::new([30, 30, 220]).distance(&palettes(true)), None);
-        assert!(ColorQuery { rgb: [210, 40, 40], accuracy: 5.0 }.distance(&palettes(true)).is_some());
+        assert_eq!(
+            ColorQuery::new([30, 30, 220]).distance(&palettes(true)),
+            None
+        );
+        assert!(
+            ColorQuery {
+                rgb: [210, 40, 40],
+                accuracy: 5.0
+            }
+            .distance(&palettes(true))
+            .is_some()
+        );
     }
 
     const NOW: i64 = 1_760_000_000_000;
@@ -1621,7 +1836,10 @@ mod tests {
     fn dates(presets: &[DatePreset]) -> DateFilter {
         DateFilter {
             presets: presets.iter().copied().collect(),
-            clock: Some(Clock { now: NOW, today_start: MIDNIGHT }),
+            clock: Some(Clock {
+                now: NOW,
+                today_start: MIDNIGHT,
+            }),
             ..Default::default()
         }
     }
@@ -1639,9 +1857,16 @@ mod tests {
         let week = dates(&[DatePreset::Last7Days]);
         assert!(week.matches(at(NOW - 7 * DAY_MS + 1)));
         assert!(!week.matches(at(NOW - 7 * DAY_MS)));
-        for (p, n) in [(DatePreset::Last30Days, 30), (DatePreset::Last90Days, 90), (DatePreset::Last365Days, 365)] {
+        for (p, n) in [
+            (DatePreset::Last30Days, 30),
+            (DatePreset::Last90Days, 90),
+            (DatePreset::Last365Days, 365),
+        ] {
             let f = dates(&[p]);
-            assert!(f.matches(at(NOW - n * DAY_MS + 1)) && !f.matches(at(NOW - n * DAY_MS)), "{p:?}");
+            assert!(
+                f.matches(at(NOW - n * DAY_MS + 1)) && !f.matches(at(NOW - n * DAY_MS)),
+                "{p:?}"
+            );
         }
         // Presets are OR-ed.
         let either = dates(&[DatePreset::Today, DatePreset::Yesterday]);
@@ -1653,20 +1878,35 @@ mod tests {
     fn date_range_and_months() {
         let a = local_day_start(2024, 3, 1).unwrap();
         let b = local_day_start(2024, 3, 10).unwrap();
-        let f = DateFilter { range: Some((a, b)), ..Default::default() };
+        let f = DateFilter {
+            range: Some((a, b)),
+            ..Default::default()
+        };
         assert!(f.matches(a));
         assert!(!f.matches(a - 1));
         assert!(f.matches(b + DAY_MS as u64)); // the last day is whole, end inclusive
         assert!(!f.matches(b + DAY_MS as u64 + 1));
         // An unset end makes Eagle ignore the range.
-        assert!(!DateFilter { range: Some((a, 0)), ..Default::default() }.matches(a));
+        assert!(
+            !DateFilter {
+                range: Some((a, 0)),
+                ..Default::default()
+            }
+            .matches(a)
+        );
 
         let mid_march = local_day_start(2024, 3, 15).unwrap() + 12 * 3_600_000;
-        let f = DateFilter { months: [(2024, 3)].into(), ..Default::default() };
+        let f = DateFilter {
+            months: [(2024, 3)].into(),
+            ..Default::default()
+        };
         assert!(f.matches(mid_march));
         assert!(!f.matches(local_day_start(2024, 4, 15).unwrap()));
         // Months and presets must both pass.
-        let f = DateFilter { months: [(2024, 3)].into(), ..dates(&[DatePreset::Today]) };
+        let f = DateFilter {
+            months: [(2024, 3)].into(),
+            ..dates(&[DatePreset::Today])
+        };
         assert!(!f.matches(mid_march));
     }
 
@@ -1675,12 +1915,24 @@ mod tests {
         let i = item(serde_json::json!({"modificationTime": NOW - 1000, "mtime": 0, "btime": 5}));
         assert_eq!(DateField::Modified.value(&i), (NOW - 1000) as u64);
         assert_eq!(DateField::Created.value(&i), 5);
-        let f = Filter { imported: dates(&[DatePreset::Today]), ..Default::default() };
+        let f = Filter {
+            imported: dates(&[DatePreset::Today]),
+            ..Default::default()
+        };
         assert!(f.check(&i).is_some());
-        let f = Filter { created: dates(&[DatePreset::Today]), ..Default::default() };
+        let f = Filter {
+            created: dates(&[DatePreset::Today]),
+            ..Default::default()
+        };
         assert!(f.check(&i).is_none());
-        let f = Filter { modified: dates(&[DatePreset::Today]), ..Default::default() };
-        assert!(f.check(&i).is_some(), "mtime 0 falls back to the import time");
+        let f = Filter {
+            modified: dates(&[DatePreset::Today]),
+            ..Default::default()
+        };
+        assert!(
+            f.check(&i).is_some(),
+            "mtime 0 falls back to the import time"
+        );
         let counts = month_counts([&i, &i], DateField::Imported);
         assert_eq!(counts.len(), 1);
         assert_eq!(counts[0].1, 2);
@@ -1690,11 +1942,25 @@ mod tests {
     fn duration_rule() {
         let clip = item(serde_json::json!({"ext": "mp3", "duration": 90.7}));
         let still = item(serde_json::json!({}));
-        let f = |min: Option<f64>, max: Option<f64>| Filter { duration: (min, max), ..Default::default() };
+        let f = |min: Option<f64>, max: Option<f64>| Filter {
+            duration: (min, max),
+            ..Default::default()
+        };
         assert!(f(Some(90.0), None).check(&clip).is_some());
-        assert!(f(Some(90.9), None).check(&clip).is_some(), "bounds are truncated");
-        assert!(f(None, Some(DurationUnit::Minutes.to_seconds(1.5))).check(&clip).is_none());
-        assert!(f(None, Some(DurationUnit::Minutes.to_seconds(2.0))).check(&clip).is_some());
+        assert!(
+            f(Some(90.9), None).check(&clip).is_some(),
+            "bounds are truncated"
+        );
+        assert!(
+            f(None, Some(DurationUnit::Minutes.to_seconds(1.5)))
+                .check(&clip)
+                .is_none()
+        );
+        assert!(
+            f(None, Some(DurationUnit::Minutes.to_seconds(2.0)))
+                .check(&clip)
+                .is_some()
+        );
         assert!(f(Some(0.0), None).check(&still).is_none());
         assert_eq!(DurationUnit::Hours.to_seconds(1.0), 3600.0);
         assert_eq!(duration_range([&clip, &still]), Some((90.7, 90.7)));
@@ -1704,13 +1970,29 @@ mod tests {
     fn bpm_rule() {
         let song = item(serde_json::json!({"ext": "mp3", "bpm": 119.985}));
         let still = item(serde_json::json!({}));
-        let f = |min: Option<f64>, max: Option<f64>| Filter { bpm: (min, max), ..Default::default() };
+        let f = |min: Option<f64>, max: Option<f64>| Filter {
+            bpm: (min, max),
+            ..Default::default()
+        };
         assert!(f(Some(100.0), Some(120.0)).check(&song).is_some());
-        assert!(f(None, Some(119.9)).check(&song).is_none(), "119.9 truncates to 119");
-        assert!(f(Some(120.7), None).check(&song).is_none(), "120.7 truncates to 120");
-        assert!(f(Some(0.0), None).check(&still).is_none(), "no bpm fails an active range");
+        assert!(
+            f(None, Some(119.9)).check(&song).is_none(),
+            "119.9 truncates to 119"
+        );
+        assert!(
+            f(Some(120.7), None).check(&song).is_none(),
+            "120.7 truncates to 120"
+        );
+        assert!(
+            f(Some(0.0), None).check(&still).is_none(),
+            "no bpm fails an active range"
+        );
         assert!(Filter::default().check(&still).is_some());
-        assert!(f(Some(1.0), None).check(&item(serde_json::json!({"bpm": 0}))).is_none());
+        assert!(
+            f(Some(1.0), None)
+                .check(&item(serde_json::json!({"bpm": 0})))
+                .is_none()
+        );
     }
 
     #[test]
@@ -1719,29 +2001,53 @@ mod tests {
         let canon = item(serde_json::json!({"ext": "cr2", "rawMetas": {"camera": "Canon EOS R5"}}));
         let lower = item(serde_json::json!({"ext": "cr2", "rawMetas": {"camera": "canon eos r5"}}));
         let none = item(serde_json::json!({}));
-        let f = Filter { cameras: ["Canon EOS R5".to_string()].into(), ..Default::default() };
+        let f = Filter {
+            cameras: ["Canon EOS R5".to_string()].into(),
+            ..Default::default()
+        };
         assert!(f.check(&canon).is_some());
         assert!(f.check(&lower).is_none(), "exact, case-sensitive");
         assert!(f.check(&nikon).is_none() && f.check(&none).is_none());
-        assert_eq!(distinct_cameras([&nikon, &canon, &lower, &none, &canon]), ["Canon EOS R5", "Nikon D850", "canon eos r5"]);
+        assert_eq!(
+            distinct_cameras([&nikon, &canon, &lower, &none, &canon]),
+            ["Canon EOS R5", "Nikon D850", "canon eos r5"]
+        );
     }
 
     #[test]
     fn font_rule_and_options() {
         let font = item(serde_json::json!({"ext": "ttf", "fontMetas": {
             "fontFamily": {"en": "Inter"}, "postScriptName": {"en": "Inter-Regular", "zh": "x"}}}));
-        let other = item(serde_json::json!({"ext": "otf", "fontMetas": {"fontFamily": {"en": "Arial"}, "postScriptName": {"en": "ArialMT"}}}));
+        let other = item(
+            serde_json::json!({"ext": "otf", "fontMetas": {"fontFamily": {"en": "Arial"}, "postScriptName": {"en": "ArialMT"}}}),
+        );
         let photo = item(serde_json::json!({}));
         assert_eq!(font_key(&font).as_deref(), Some("Inter-Regular_.ttf"));
-        let installed: HashSet<String> = [font_file_key("Inter-Regular.TTF"), font_file_key("Inter-Regular.ttf")].into();
+        let installed: HashSet<String> = [
+            font_file_key("Inter-Regular.TTF"),
+            font_file_key("Inter-Regular.ttf"),
+        ]
+        .into();
         assert!(installed.contains("Inter-Regular_.ttf"));
-        assert!(installed.contains("Inter-Regular.TTF_.ttf"), "Node's basename keeps a differently cased extension");
-        let on = Filter { font: FontFilter::Activated(installed.clone()), ..Default::default() };
-        let off = Filter { font: FontFilter::Deactivated(installed), ..Default::default() };
+        assert!(
+            installed.contains("Inter-Regular.TTF_.ttf"),
+            "Node's basename keeps a differently cased extension"
+        );
+        let on = Filter {
+            font: FontFilter::Activated(installed.clone()),
+            ..Default::default()
+        };
+        let off = Filter {
+            font: FontFilter::Deactivated(installed),
+            ..Default::default()
+        };
         assert!(on.check(&font).is_some() && off.check(&font).is_none());
         assert!(on.check(&other).is_none() && off.check(&other).is_some());
         assert!(on.check(&photo).is_none() && off.check(&photo).is_none());
-        assert_eq!(distinct_font_families([&other, &font, &photo, &font]), ["Arial", "Inter"]);
+        assert_eq!(
+            distinct_font_families([&other, &font, &photo, &font]),
+            ["Arial", "Inter"]
+        );
     }
 
     #[test]
@@ -1759,7 +2065,10 @@ mod tests {
         assert!(installed_font_keys_in(&[]).is_empty());
         if cfg!(target_os = "macos") {
             let dirs = font_dirs();
-            assert!(dirs[0].ends_with("Library/Fonts/EagleApp") && dirs[1].ends_with("Library/Fonts/Falcon"));
+            assert!(
+                dirs[0].ends_with("Library/Fonts/EagleApp")
+                    && dirs[1].ends_with("Library/Fonts/Falcon")
+            );
         }
     }
 
@@ -1773,40 +2082,103 @@ mod tests {
             "rawMetas": {"camera": "Nikon Z6"}
         }));
         let text = search_text(&photo, &folders, 5);
-        for part in ["beach", ".jpg", "example.org", "sunset note", "look at the boat", "nikon z6", "sand", "trips", "summer holidays"] {
+        for part in [
+            "beach",
+            ".jpg",
+            "example.org",
+            "sunset note",
+            "look at the boat",
+            "nikon z6",
+            "sand",
+            "trips",
+            "summer holidays",
+        ] {
             assert!(text.contains(part), "{part} in {text}");
         }
-        assert!(!search_text(&photo, &folders, 1).contains("example.org"), "urls need two characters");
-        let off = SearchScope { comments: false, tags: false, folder_desc: false, name: false, ..Default::default() };
+        assert!(
+            !search_text(&photo, &folders, 1).contains("example.org"),
+            "urls need two characters"
+        );
+        let off = SearchScope {
+            comments: false,
+            tags: false,
+            folder_desc: false,
+            name: false,
+            ..Default::default()
+        };
         let text = search_text_in(&photo, &folders, 5, &off);
-        assert!(!text.contains("boat") && !text.contains("sand") && !text.contains("summer") && !text.contains("beach"));
-        assert!(text.contains("trips") && text.contains("nikon z6"), "folder names stay, and the camera is always searched");
+        assert!(
+            !text.contains("boat")
+                && !text.contains("sand")
+                && !text.contains("summer")
+                && !text.contains("beach")
+        );
+        assert!(
+            text.contains("trips") && text.contains("nikon z6"),
+            "folder names stay, and the camera is always searched"
+        );
 
         let doc = item(serde_json::json!({"ext": "txt", "text": "Chapter One"}));
-        let none = SearchScope { name: false, folder_name: false, folder_desc: false, ext: false, tags: false, url: false, comments: false, note: false };
-        assert!(search_text_in(&doc, &folders, 3, &none).contains("chapter one"), "text content is always searched");
+        let none = SearchScope {
+            name: false,
+            folder_name: false,
+            folder_desc: false,
+            ext: false,
+            tags: false,
+            url: false,
+            comments: false,
+            note: false,
+        };
+        assert!(
+            search_text_in(&doc, &folders, 3, &none).contains("chapter one"),
+            "text content is always searched"
+        );
 
         let font = item(serde_json::json!({"ext": "ttf", "fontMetas": {
             "fullName": {"en": "Inter Bold"}, "postScriptName": {"en": "Inter-Bold"}}}));
         assert!(search_text(&font, &folders, 2).contains("inter bold"));
-        assert!(!search_text(&font, &folders, 2).contains("inter-bold"), "the metadata needs three characters");
+        assert!(
+            !search_text(&font, &folders, 2).contains("inter-bold"),
+            "the metadata needs three characters"
+        );
         assert!(search_text(&font, &folders, 3).contains("inter-bold"));
-        let zh = item(serde_json::json!({"ext": "otf", "fontMetas": {"fullName": {"en": "Song", "zh": "宋体"}}}));
+        let zh = item(
+            serde_json::json!({"ext": "otf", "fontMetas": {"fullName": {"en": "Song", "zh": "宋体"}}}),
+        );
         let t = search_text(&zh, &folders, 3);
-        assert!(t.contains("宋体") && !t.contains("song"), "the zh name wins; no postScriptName, no JSON");
+        assert!(
+            t.contains("宋体") && !t.contains("song"),
+            "the zh name wins; no postScriptName, no JSON"
+        );
     }
 
     #[test]
     fn comment_rule() {
-        let noted = item(serde_json::json!({"comments": [{"annotation": "Red Car"}, {"annotation": "blue sky"}]}));
+        let noted = item(
+            serde_json::json!({"comments": [{"annotation": "Red Car"}, {"annotation": "blue sky"}]}),
+        );
         let bare = item(serde_json::json!({}));
         let empty = item(serde_json::json!({"comments": []}));
-        let f = |t: TextFilter| Filter { comments: t, ..Default::default() };
-        assert!(f(TextFilter::Has).check(&noted).is_some() && f(TextFilter::Has).check(&bare).is_none());
-        assert!(f(TextFilter::No).check(&bare).is_some() && f(TextFilter::No).check(&empty).is_some());
+        let f = |t: TextFilter| Filter {
+            comments: t,
+            ..Default::default()
+        };
+        assert!(
+            f(TextFilter::Has).check(&noted).is_some() && f(TextFilter::Has).check(&bare).is_none()
+        );
+        assert!(
+            f(TextFilter::No).check(&bare).is_some() && f(TextFilter::No).check(&empty).is_some()
+        );
         assert!(f(TextFilter::No).check(&noted).is_none());
-        let kw = |w: &[&str]| f(TextFilter::Keywords(w.iter().map(|s| s.to_string()).collect()));
-        assert!(kw(&["car", "SKY"]).check(&noted).is_some(), "each keyword may sit in a different comment");
+        let kw = |w: &[&str]| {
+            f(TextFilter::Keywords(
+                w.iter().map(|s| s.to_string()).collect(),
+            ))
+        };
+        assert!(
+            kw(&["car", "SKY"]).check(&noted).is_some(),
+            "each keyword may sit in a different comment"
+        );
         assert!(kw(&["car", "boat"]).check(&noted).is_none());
         assert!(kw(&["car"]).check(&bare).is_none());
     }
@@ -1814,22 +2186,61 @@ mod tests {
     #[test]
     fn ratio_and_custom_shapes() {
         let sized = |w: u64, h: u64| item(serde_json::json!({"width": w, "height": h}));
-        let f = |shapes: &[Shape], custom: Option<(f64, f64)>| Filter { shapes: shapes.iter().copied().collect(), custom_shape: custom, ..Default::default() };
-        assert!(f(&[Shape::Ratio16x9], None).check(&sized(1920, 1080)).is_some());
-        assert!(f(&[Shape::Ratio16x9], None).check(&sized(1366, 768)).is_none(), "exact ratios only");
-        assert!(f(&[Shape::Ratio9x16], None).check(&sized(1080, 1920)).is_some());
-        assert!(f(&[Shape::Ratio4x3, Shape::Ratio3x4], None).check(&sized(600, 800)).is_some());
+        let f = |shapes: &[Shape], custom: Option<(f64, f64)>| Filter {
+            shapes: shapes.iter().copied().collect(),
+            custom_shape: custom,
+            ..Default::default()
+        };
+        assert!(
+            f(&[Shape::Ratio16x9], None)
+                .check(&sized(1920, 1080))
+                .is_some()
+        );
+        assert!(
+            f(&[Shape::Ratio16x9], None)
+                .check(&sized(1366, 768))
+                .is_none(),
+            "exact ratios only"
+        );
+        assert!(
+            f(&[Shape::Ratio9x16], None)
+                .check(&sized(1080, 1920))
+                .is_some()
+        );
+        assert!(
+            f(&[Shape::Ratio4x3, Shape::Ratio3x4], None)
+                .check(&sized(600, 800))
+                .is_some()
+        );
         assert!(f(&[], Some((2.0, 1.0))).check(&sized(400, 200)).is_some());
         assert!(f(&[], Some((2.0, 1.0))).check(&sized(400, 201)).is_none());
-        assert!(f(&[], Some((0.0, 3.0))).check(&sized(1, 7)).is_some(), "an unset side lets everything through");
-        assert!(f(&[Shape::Square], Some((2.0, 1.0))).check(&sized(5, 5)).is_some(), "OR-ed with the other shapes");
+        assert!(
+            f(&[], Some((0.0, 3.0))).check(&sized(1, 7)).is_some(),
+            "an unset side lets everything through"
+        );
+        assert!(
+            f(&[Shape::Square], Some((2.0, 1.0)))
+                .check(&sized(5, 5))
+                .is_some(),
+            "OR-ed with the other shapes"
+        );
 
-        let items = [sized(1920, 1080), sized(3000, 1000), sized(800, 600), sized(10, 10), item(serde_json::json!({"ext": "mp3", "width": 9, "height": 3})), sized(0, 0)];
+        let items = [
+            sized(1920, 1080),
+            sized(3000, 1000),
+            sized(800, 600),
+            sized(10, 10),
+            item(serde_json::json!({"ext": "mp3", "width": 9, "height": 3})),
+            sized(0, 0),
+        ];
         let c = shape_counts(items.iter());
         assert_eq!(c.get(&Shape::Landscape), Some(&2));
         assert_eq!(c.get(&Shape::PanoramicLandscape), Some(&1));
         assert_eq!(c.get(&Shape::Square), Some(&1));
-        assert_eq!((c.get(&Shape::Ratio16x9), c.get(&Shape::Ratio4x3)), (Some(&1), Some(&1)));
+        assert_eq!(
+            (c.get(&Shape::Ratio16x9), c.get(&Shape::Ratio4x3)),
+            (Some(&1), Some(&1))
+        );
         assert_eq!(c.get(&Shape::Portrait), None);
     }
 
@@ -1839,23 +2250,64 @@ mod tests {
         let site = |m: &str| item(serde_json::json!({"ext": "url", "medium": m}));
         let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert!(type_included(&v(&["png"]), &of("png")));
-        assert!(type_included(&v(&["video"]), &of("mp4")) && !type_included(&v(&["video"]), &of("png")));
-        assert!(!type_included(&v(&["video", "audio"]), &of("mp3")), "video decides alone, as in Eagle");
-        assert!(type_included(&v(&["video", "mp3"]), &of("mp3")), "an extension still wins");
-        assert!(type_included(&v(&["audio", "font"]), &of("wav")) && !type_included(&v(&["audio", "font"]), &of("ttf")));
+        assert!(
+            type_included(&v(&["video"]), &of("mp4")) && !type_included(&v(&["video"]), &of("png"))
+        );
+        assert!(
+            !type_included(&v(&["video", "audio"]), &of("mp3")),
+            "video decides alone, as in Eagle"
+        );
+        assert!(
+            type_included(&v(&["video", "mp3"]), &of("mp3")),
+            "an extension still wins"
+        );
+        assert!(
+            type_included(&v(&["audio", "font"]), &of("wav"))
+                && !type_included(&v(&["audio", "font"]), &of("ttf"))
+        );
         assert!(type_included(&v(&["font"]), &of("woff2")));
-        assert!(type_included(&v(&["youtube"]), &site("youtube")) && !type_included(&v(&["youtube"]), &site("vimeo")));
-        assert!(type_included(&v(&["url"]), &site("vimeo")), "the url extension itself matches");
+        assert!(
+            type_included(&v(&["youtube"]), &site("youtube"))
+                && !type_included(&v(&["youtube"]), &site("vimeo"))
+        );
+        assert!(
+            type_included(&v(&["url"]), &site("vimeo")),
+            "the url extension itself matches"
+        );
         assert!(type_included(&v(&["word"]), &of("docx")));
-        assert!(type_excluded(&v(&["video"]), &of("mov")) && !type_excluded(&v(&["video"]), &of("png")));
-        assert!(type_excluded(&v(&["bilibili"]), &site("bilibili")) && !type_excluded(&v(&["bilibili"]), &of("url")));
-        assert!(type_excluded(&v(&["url"]), &of("url")) && type_excluded(&v(&["url"]), &site("youtube")));
+        assert!(
+            type_excluded(&v(&["video"]), &of("mov")) && !type_excluded(&v(&["video"]), &of("png"))
+        );
+        assert!(
+            type_excluded(&v(&["bilibili"]), &site("bilibili"))
+                && !type_excluded(&v(&["bilibili"]), &of("url"))
+        );
+        assert!(
+            type_excluded(&v(&["url"]), &of("url"))
+                && type_excluded(&v(&["url"]), &site("youtube"))
+        );
 
-        let items = [of("png"), of("png"), of("mp4"), site("youtube"), of("url"), of("TTF")];
+        let items = [
+            of("png"),
+            of("png"),
+            of("mp4"),
+            site("youtube"),
+            of("url"),
+            of("TTF"),
+        ];
         let c = type_counts(items.iter());
-        assert_eq!((c["png"], c["mp4"], c["video"], c["youtube"], c["url"]), (2, 1, 1, 1, 1));
+        assert_eq!(
+            (c["png"], c["mp4"], c["video"], c["youtube"], c["url"]),
+            (2, 1, 1, 1, 1)
+        );
         assert!(!c.contains_key("audio"));
-        assert_eq!(type_options(items.iter()), ["TTF", "mp4", "png", "url", "font", "video", "audio", "youtube", "vimeo", "bilibili"]);
+        assert_eq!(
+            type_options(items.iter()),
+            [
+                "TTF", "mp4", "png", "url", "font", "video", "audio", "youtube", "vimeo",
+                "bilibili"
+            ]
+        );
     }
 
     #[test]
@@ -1867,7 +2319,10 @@ mod tests {
         assert!((string_score("hello", "he") - 0.71).abs() < 1e-9);
         // An acronym letter after a space scores like two consecutive ones.
         assert!(string_score("hello world", "hw") > string_score("hello xworld", "hw"));
-        assert!(string_score("Hello", "h") < string_score("hello", "h"), "same case scores more");
+        assert!(
+            string_score("Hello", "h") < string_score("hello", "h"),
+            "same case scores more"
+        );
     }
 
     #[test]
@@ -1877,7 +2332,11 @@ mod tests {
         assert_eq!(r[0], 1, "the exact name first");
         assert!(r.contains(&0) && !r.contains(&2) && !r.contains(&4));
         assert_eq!(rank_names(names, "cafe"), [3], "accents fold");
-        assert_eq!(rank_names(names, "travel ph")[0], 0, "spaces in the keyword are dropped");
+        assert_eq!(
+            rank_names(names, "travel ph")[0],
+            0,
+            "spaces in the keyword are dropped"
+        );
         assert!(rank_names(names, "").is_empty());
     }
 
@@ -1890,12 +2349,24 @@ mod tests {
             }
             item(v)
         };
-        let items = [clip("a", Some(30.9)), clip("b", None), clip("c", Some(5.5)), clip("d", Some(30.1))];
+        let items = [
+            clip("a", Some(30.9)),
+            clip("b", None),
+            clip("c", Some(5.5)),
+            clip("d", Some(30.1)),
+        ];
         let mut refs: Vec<&Item> = items.iter().collect();
         sort(&mut refs, OrderBy::Duration, true);
-        assert_eq!(refs.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["b", "c", "a", "d"], "whole seconds, stable");
+        assert_eq!(
+            refs.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+            ["b", "c", "a", "d"],
+            "whole seconds, stable"
+        );
         sort(&mut refs, OrderBy::Duration, false);
-        assert_eq!(refs.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["d", "a", "c", "b"]);
+        assert_eq!(
+            refs.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+            ["d", "a", "c", "b"]
+        );
         let mut refs: Vec<&Item> = items.iter().collect();
         sort(&mut refs, OrderBy::Random, true);
         assert_eq!(refs[0].name, "a", "random leaves the order to the caller");

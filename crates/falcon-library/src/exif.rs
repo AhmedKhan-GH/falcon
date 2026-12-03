@@ -6,16 +6,20 @@
 
 use std::path::Path;
 
-use chrono::{Local, NaiveDateTime, TimeZone};
 use ::exif::{In, Tag, Value};
+use chrono::{Local, NaiveDateTime, TimeZone};
 use serde_json::{Map, Value as Json, json};
 
 /// Extensions Eagle treats as RAW photos and analyses with dcraw.
-pub const RAW_EXTENSIONS: [&str; 18] =
-    ["3fr", "arw", "orf", "mrw", "nef", "nrw", "raw", "cr2", "crw", "dng", "erf", "pef", "raf", "rw2", "sr2", "srw", "x3f", "cr3"];
+pub const RAW_EXTENSIONS: [&str; 18] = [
+    "3fr", "arw", "orf", "mrw", "nef", "nrw", "raw", "cr2", "crw", "dng", "erf", "pef", "raf",
+    "rw2", "sr2", "srw", "x3f", "cr3",
+];
 
 /// Other photo formats whose EXIF falcon can read.
-pub const EXIF_EXTENSIONS: [&str; 12] = ["jpg", "jpeg", "jfif", "jpe", "insp", "tif", "tiff", "heic", "heif", "hif", "png", "webp"];
+pub const EXIF_EXTENSIONS: [&str; 12] = [
+    "jpg", "jpeg", "jfif", "jpe", "insp", "tif", "tiff", "heic", "heif", "hif", "png", "webp",
+];
 
 pub fn is_raw(ext: &str) -> bool {
     RAW_EXTENSIONS.contains(&ext)
@@ -70,13 +74,39 @@ impl CameraMeta {
 
 /// dcraw's exposure text: `1/320.0 sec` under a second, else `2.0 sec`.
 pub fn shutter_text(s: f64) -> String {
-    if s > 0.0 && s < 1.0 { format!("1/{:.1} sec", 1.0 / s) } else { format!("{s:.1} sec") }
+    if s > 0.0 && s < 1.0 {
+        format!("1/{:.1} sec", 1.0 / s)
+    } else {
+        format!("{s:.1} sec")
+    }
 }
 
 /// Maker names dcraw shortens a Make tag to when the tag contains them.
 const MAKERS: [&str; 24] = [
-    "AgfaPhoto", "Canon", "Casio", "Epson", "Fujifilm", "Hasselblad", "Kodak", "Konica", "Leaf", "Leica", "Mamiya", "Minolta",
-    "Motorola", "Nikon", "Nokia", "Olympus", "Panasonic", "Pentax", "Phase One", "Ricoh", "Samsung", "Sigma", "Sinar", "Sony",
+    "AgfaPhoto",
+    "Canon",
+    "Casio",
+    "Epson",
+    "Fujifilm",
+    "Hasselblad",
+    "Kodak",
+    "Konica",
+    "Leaf",
+    "Leica",
+    "Mamiya",
+    "Minolta",
+    "Motorola",
+    "Nikon",
+    "Nokia",
+    "Olympus",
+    "Panasonic",
+    "Pentax",
+    "Phase One",
+    "Ricoh",
+    "Samsung",
+    "Sigma",
+    "Sinar",
+    "Sony",
 ];
 
 /// `Make Model` the way dcraw prints it: the maker shortened to its usual
@@ -84,9 +114,14 @@ const MAKERS: [&str; 24] = [
 pub fn camera_name(make: &str, model: &str) -> String {
     let make = make.trim();
     let lower = make.to_lowercase();
-    let make = MAKERS.iter().find(|m| lower.contains(&m.to_lowercase())).map_or(make.to_string(), |m| m.to_string());
+    let make = MAKERS
+        .iter()
+        .find(|m| lower.contains(&m.to_lowercase()))
+        .map_or(make.to_string(), |m| m.to_string());
     let mut model = model.trim();
-    if let Some(rest) = model.get(make.len()..).filter(|_| model.to_lowercase().starts_with(&make.to_lowercase()))
+    if let Some(rest) = model
+        .get(make.len()..)
+        .filter(|_| model.to_lowercase().starts_with(&make.to_lowercase()))
         && rest.starts_with(' ')
     {
         model = rest.trim_start();
@@ -102,13 +137,19 @@ pub fn camera_name(make: &str, model: &str) -> String {
 /// blocks. Matching on the number alone lets a block that holds EXIF tags in
 /// its first IFD (CR3's `CMT2`) count like a proper EXIF sub-IFD.
 fn field(blocks: &[::exif::Exif], number: u16) -> Option<&::exif::Field> {
-    blocks.iter().flat_map(|e| e.fields()).find(|f| f.ifd_num == In::PRIMARY && f.tag.number() == number)
+    blocks
+        .iter()
+        .flat_map(|e| e.fields())
+        .find(|f| f.ifd_num == In::PRIMARY && f.tag.number() == number)
 }
 
 fn text(blocks: &[::exif::Exif], tag: Tag) -> Option<String> {
     match &field(blocks, tag.number())?.value {
         Value::Ascii(v) => {
-            let s = String::from_utf8_lossy(v.first()?).trim_matches(char::from(0)).trim().to_string();
+            let s = String::from_utf8_lossy(v.first()?)
+                .trim_matches(char::from(0))
+                .trim()
+                .to_string();
             (!s.is_empty()).then_some(s)
         }
         _ => None,
@@ -142,14 +183,42 @@ fn exif_blocks(data: &[u8]) -> Vec<::exif::Exif> {
             tiff(bytes).into_iter().collect()
         }
         _ if data.starts_with(b"FUJIFILMCCD-RAW") => {
-            let be32 = |o: usize| data.get(o..o + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize);
-            let jpeg = be32(84).zip(be32(88)).and_then(|(at, len)| data.get(at..at.checked_add(len)?));
-            jpeg.and_then(|j| reader.read_from_container(&mut std::io::Cursor::new(j)).ok()).into_iter().collect()
+            let be32 = |o: usize| {
+                data.get(o..o + 4)
+                    .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+            };
+            let jpeg = be32(84)
+                .zip(be32(88))
+                .and_then(|(at, len)| data.get(at..at.checked_add(len)?));
+            jpeg.and_then(|j| {
+                reader
+                    .read_from_container(&mut std::io::Cursor::new(j))
+                    .ok()
+            })
+            .into_iter()
+            .collect()
         }
-        b"\0MRM" => mrw_ttw(data).and_then(|t| tiff(t.to_vec())).into_iter().collect(),
-        b"FOVb" => x3f_preview(data).and_then(|j| reader.read_from_container(&mut std::io::Cursor::new(j)).ok()).into_iter().collect(),
-        _ if data.get(4..12) == Some(b"ftypcrx ") => cr3_tiff_blocks(data).into_iter().filter_map(|b| tiff(b.to_vec())).collect(),
-        _ => reader.read_from_container(&mut std::io::Cursor::new(data)).ok().into_iter().collect(),
+        b"\0MRM" => mrw_ttw(data)
+            .and_then(|t| tiff(t.to_vec()))
+            .into_iter()
+            .collect(),
+        b"FOVb" => x3f_preview(data)
+            .and_then(|j| {
+                reader
+                    .read_from_container(&mut std::io::Cursor::new(j))
+                    .ok()
+            })
+            .into_iter()
+            .collect(),
+        _ if data.get(4..12) == Some(b"ftypcrx ") => cr3_tiff_blocks(data)
+            .into_iter()
+            .filter_map(|b| tiff(b.to_vec()))
+            .collect(),
+        _ => reader
+            .read_from_container(&mut std::io::Cursor::new(data))
+            .ok()
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -168,7 +237,13 @@ fn boxes(data: &[u8]) -> Vec<(&[u8], &[u8])> {
             },
             n => (8, n),
         };
-        let Some(end) = usize::try_from(size).ok().and_then(|s| at.checked_add(s)).filter(|&e| e <= data.len() && size >= header) else { break };
+        let Some(end) = usize::try_from(size)
+            .ok()
+            .and_then(|s| at.checked_add(s))
+            .filter(|&e| e <= data.len() && size >= header)
+        else {
+            break;
+        };
         out.push((kind, &data[at + header as usize..end]));
         at = end;
     }
@@ -176,11 +251,13 @@ fn boxes(data: &[u8]) -> Vec<(&[u8], &[u8])> {
 }
 
 fn le32(data: &[u8], at: usize) -> Option<usize> {
-    data.get(at..at.checked_add(4)?).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    data.get(at..at.checked_add(4)?)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
 }
 
 fn be32(data: &[u8], at: usize) -> Option<usize> {
-    data.get(at..at.checked_add(4)?).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    data.get(at..at.checked_add(4)?)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
 }
 
 /// The TIFF block (`\0TTW`) of a Minolta MRW file. The file starts with
@@ -278,14 +355,18 @@ fn ciff_image_info<'a>(heap: &'a [u8], depth: u32, seen: &mut u32) -> Option<&'a
         return None;
     }
     let table = le32(heap, heap.len().checked_sub(4)?)?;
-    let count = heap.get(table..table.checked_add(2)?).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)?;
+    let count = heap
+        .get(table..table.checked_add(2)?)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)?;
     for i in 0..count {
         *seen += 1;
         if *seen > 512 {
             return None;
         }
         let e = table.checked_add(2)?.checked_add(i * 10)?;
-        let tag = heap.get(e..e + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))?;
+        let tag = heap
+            .get(e..e + 2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))?;
         if tag & 0xC000 != 0 {
             continue;
         }
@@ -305,13 +386,26 @@ fn ciff_image_info<'a>(heap: &'a [u8], depth: u32, seen: &mut u32) -> Option<&'a
 }
 
 /// Canon's metadata box inside CR3's `moov`.
-const CANON_UUID: [u8; 16] = [0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A, 0x48];
+const CANON_UUID: [u8; 16] = [
+    0x85, 0xC0, 0xB6, 0x87, 0x82, 0x0F, 0x11, 0xE0, 0x81, 0x11, 0xF4, 0xCE, 0x46, 0x2B, 0x6A, 0x48,
+];
 
 /// The `CMT1` and `CMT2` TIFF blocks of a CR3 file.
 fn cr3_tiff_blocks(data: &[u8]) -> Vec<&[u8]> {
-    let Some((_, moov)) = boxes(data).into_iter().find(|(k, _)| *k == b"moov") else { return Vec::new() };
-    let Some((_, canon)) = boxes(moov).into_iter().find(|(k, p)| *k == b"uuid" && p.starts_with(&CANON_UUID)) else { return Vec::new() };
-    boxes(&canon[16..]).into_iter().filter(|(k, _)| *k == b"CMT1" || *k == b"CMT2").map(|(_, p)| p).collect()
+    let Some((_, moov)) = boxes(data).into_iter().find(|(k, _)| *k == b"moov") else {
+        return Vec::new();
+    };
+    let Some((_, canon)) = boxes(moov)
+        .into_iter()
+        .find(|(k, p)| *k == b"uuid" && p.starts_with(&CANON_UUID))
+    else {
+        return Vec::new();
+    };
+    boxes(&canon[16..])
+        .into_iter()
+        .filter(|(k, _)| *k == b"CMT1" || *k == b"CMT2")
+        .map(|(_, p)| p)
+        .collect()
 }
 
 /// Reads camera facts from a photo's EXIF; `None` when it has none.
@@ -325,7 +419,9 @@ pub fn read(path: &Path) -> Option<CameraMeta> {
 /// of the JPEG preview inside RAF, the `CMT1` block of CR3, the `\0TTW` TIFF
 /// of MRW, the JPEG preview of X3F and the CIFF `ImageInfo` rotation of CRW.
 pub fn orientation(data: &[u8]) -> Option<u32> {
-    let from_exif = field(&exif_blocks(data), Tag::Orientation.number()).and_then(|f| f.value.get_uint(0)).filter(|v| (1..=8).contains(v));
+    let from_exif = field(&exif_blocks(data), Tag::Orientation.number())
+        .and_then(|f| f.value.get_uint(0))
+        .filter(|v| (1..=8).contains(v));
     from_exif.or_else(|| crw_orientation(data))
 }
 
@@ -339,7 +435,10 @@ pub fn stated_sizes(data: &[u8]) -> Vec<(u32, u32)> {
         out.push((w, h));
     }
     for block in exif_blocks(data) {
-        for (w, h) in [(Tag::PixelXDimension, Tag::PixelYDimension), (Tag::ImageWidth, Tag::ImageLength)] {
+        for (w, h) in [
+            (Tag::PixelXDimension, Tag::PixelYDimension),
+            (Tag::ImageWidth, Tag::ImageLength),
+        ] {
             for ifd in [In::PRIMARY, In(1)] {
                 let get = |t: Tag| block.get_field(t, ifd).and_then(|f| f.value.get_uint(0));
                 if let (Some(w), Some(h)) = (get(w), get(h))
@@ -360,7 +459,10 @@ fn from_blocks(exif: &[::exif::Exif]) -> Option<CameraMeta> {
     }
     let camera = match (text(exif, Tag::Make), text(exif, Tag::Model)) {
         (None, None) => None,
-        (make, model) => Some(camera_name(make.as_deref().unwrap_or(""), model.as_deref().unwrap_or(""))),
+        (make, model) => Some(camera_name(
+            make.as_deref().unwrap_or(""),
+            model.as_deref().unwrap_or(""),
+        )),
     };
     let timestamp = text(exif, Tag::DateTimeOriginal)
         .or_else(|| text(exif, Tag::DateTime))
@@ -370,7 +472,9 @@ fn from_blocks(exif: &[::exif::Exif]) -> Option<CameraMeta> {
     let meta = CameraMeta {
         timestamp,
         camera,
-        iso: number(exif, Tag::PhotographicSensitivity).map(|v| v as u32).filter(|&v| v > 0),
+        iso: number(exif, Tag::PhotographicSensitivity)
+            .map(|v| v as u32)
+            .filter(|&v| v > 0),
         focal_length: number(exif, Tag::FocalLength).filter(|&v| v > 0.0),
         shutter: number(exif, Tag::ExposureTime).filter(|&v| v > 0.0),
         aperture: number(exif, Tag::FNumber).filter(|&v| v > 0.0),
@@ -419,7 +523,11 @@ pub(crate) mod tests {
         let (make_at, model_at) = (50u32, 50 + make.len() as u32);
         let exif_at = model_at + model.len() as u32;
         push16(&mut t, 3);
-        for (tag, typ, count, val) in [(0x010F, 2, make.len() as u32, make_at), (0x0110, 2, model.len() as u32, model_at), (0x8769, 4, 1, exif_at)] {
+        for (tag, typ, count, val) in [
+            (0x010F, 2, make.len() as u32, make_at),
+            (0x0110, 2, model.len() as u32, model_at),
+            (0x8769, 4, 1, exif_at),
+        ] {
             push16(&mut t, tag);
             push16(&mut t, typ);
             push32(&mut t, count);
@@ -432,11 +540,20 @@ pub(crate) mod tests {
         // EXIF IFD: 5 entries -> 2 + 60 + 4 = 66 bytes, data after.
         let date = b"2024:03:15 12:00:00\0";
         let data_at = exif_at + 66;
-        let (exp_at, fnum_at, date_at, focal_at) = (data_at, data_at + 8, data_at + 16, data_at + 16 + date.len() as u32);
+        let (exp_at, fnum_at, date_at, focal_at) = (
+            data_at,
+            data_at + 8,
+            data_at + 16,
+            data_at + 16 + date.len() as u32,
+        );
         push16(&mut t, 5);
-        for (tag, typ, count, val) in
-            [(0x829A, 5, 1, exp_at), (0x829D, 5, 1, fnum_at), (0x8827, 3, 1, 400), (0x9003, 2, date.len() as u32, date_at), (0x920A, 5, 1, focal_at)]
-        {
+        for (tag, typ, count, val) in [
+            (0x829A, 5, 1, exp_at),
+            (0x829D, 5, 1, fnum_at),
+            (0x8827, 3, 1, 400),
+            (0x9003, 2, date.len() as u32, date_at),
+            (0x920A, 5, 1, focal_at),
+        ] {
             push16(&mut t, tag);
             push16(&mut t, typ);
             push32(&mut t, count);
@@ -464,7 +581,10 @@ pub(crate) mod tests {
         assert_eq!(m.aperture, Some(2.8));
         assert_eq!(m.focal_length, Some(50.0));
         assert_eq!(shutter_text(m.shutter.unwrap()), "1/250.0 sec");
-        let expected = Local.with_ymd_and_hms(2024, 3, 15, 12, 0, 0).unwrap().timestamp_millis();
+        let expected = Local
+            .with_ymd_and_hms(2024, 3, 15, 12, 0, 0)
+            .unwrap()
+            .timestamp_millis();
         assert_eq!(m.timestamp, Some(expected));
     }
 
@@ -505,7 +625,12 @@ pub(crate) mod tests {
     }
 
     fn mp4_box(kind: &[u8], payload: &[u8]) -> Vec<u8> {
-        [&((payload.len() + 8) as u32).to_be_bytes()[..], kind, payload].concat()
+        [
+            &((payload.len() + 8) as u32).to_be_bytes()[..],
+            kind,
+            payload,
+        ]
+        .concat()
     }
 
     fn read_bytes(name: &str, bytes: &[u8]) -> Option<CameraMeta> {
@@ -517,8 +642,13 @@ pub(crate) mod tests {
 
     /// The facts [`tiff_with_exif`] holds, as `rawMetas`.
     fn nikon_metas() -> String {
-        let t = Local.with_ymd_and_hms(2024, 3, 15, 12, 0, 0).unwrap().timestamp_millis();
-        format!(r#"{{"timestamp":{t},"camera":"Nikon D850","isoSpeed":400,"focalLength":"50.0 mm","shutter":"1/250.0 sec","aperture":"f/2.8"}}"#)
+        let t = Local
+            .with_ymd_and_hms(2024, 3, 15, 12, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        format!(
+            r#"{{"timestamp":{t},"camera":"Nikon D850","isoSpeed":400,"focalLength":"50.0 mm","shutter":"1/250.0 sec","aperture":"f/2.8"}}"#
+        )
     }
 
     #[test]
@@ -527,7 +657,10 @@ pub(crate) mod tests {
             let mut raw = tiff_with_exif();
             raw[..4].copy_from_slice(&magic);
             let m = read_bytes("x.orf", &raw).unwrap_or_else(|| panic!("{magic:?}"));
-            assert_eq!(serde_json::to_string(&m.to_raw_metas()).unwrap(), nikon_metas());
+            assert_eq!(
+                serde_json::to_string(&m.to_raw_metas()).unwrap(),
+                nikon_metas()
+            );
         }
     }
 
@@ -546,7 +679,10 @@ pub(crate) mod tests {
         raf.extend_from_slice(&jpeg);
         raf.extend_from_slice(&[0u8; 64]); // the CFA data would follow
         let m = read_bytes("x.raf", &raf).unwrap();
-        assert_eq!(serde_json::to_string(&m.to_raw_metas()).unwrap(), nikon_metas());
+        assert_eq!(
+            serde_json::to_string(&m.to_raw_metas()).unwrap(),
+            nikon_metas()
+        );
         // A preview pointer past the end gives nothing rather than garbage.
         raf[84..88].copy_from_slice(&9999u32.to_be_bytes());
         assert_eq!(read_bytes("x.raf", &raf), None);
@@ -554,7 +690,11 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_cr3_canon_boxes() {
-        let cmt1 = tiff(&[ascii(0x010F, "Canon"), ascii(0x0110, "Canon EOS R5"), ascii(0x0132, "2024:01:02 03:04:05")]);
+        let cmt1 = tiff(&[
+            ascii(0x010F, "Canon"),
+            ascii(0x0110, "Canon EOS R5"),
+            ascii(0x0132, "2024:01:02 03:04:05"),
+        ]);
         let cmt2 = tiff(&[
             rational(0x829A, 1, 1000),
             rational(0x829D, 40, 10),
@@ -562,18 +702,42 @@ pub(crate) mod tests {
             ascii(0x9003, "2024:01:02 03:04:06"),
             rational(0x920A, 85, 1),
         ]);
-        let canon = [&CANON_UUID[..], &mp4_box(b"CNCV", b"CanonCR3_001/00.09.00/00.00.00"), &mp4_box(b"CMT1", &cmt1), &mp4_box(b"CMT2", &cmt2), &mp4_box(b"CMT3", b"II*\0")].concat();
-        let moov = mp4_box(b"moov", &[mp4_box(b"uuid", &canon), mp4_box(b"trak", &[0; 16])].concat());
-        let cr3 = [mp4_box(b"ftyp", b"crx \0\0\0\x01crx isom"), moov, mp4_box(b"mdat", &[0; 32])].concat();
+        let canon = [
+            &CANON_UUID[..],
+            &mp4_box(b"CNCV", b"CanonCR3_001/00.09.00/00.00.00"),
+            &mp4_box(b"CMT1", &cmt1),
+            &mp4_box(b"CMT2", &cmt2),
+            &mp4_box(b"CMT3", b"II*\0"),
+        ]
+        .concat();
+        let moov = mp4_box(
+            b"moov",
+            &[mp4_box(b"uuid", &canon), mp4_box(b"trak", &[0; 16])].concat(),
+        );
+        let cr3 = [
+            mp4_box(b"ftyp", b"crx \0\0\0\x01crx isom"),
+            moov,
+            mp4_box(b"mdat", &[0; 32]),
+        ]
+        .concat();
         let m = read_bytes("x.cr3", &cr3).unwrap();
-        let t = Local.with_ymd_and_hms(2024, 1, 2, 3, 4, 6).unwrap().timestamp_millis();
+        let t = Local
+            .with_ymd_and_hms(2024, 1, 2, 3, 4, 6)
+            .unwrap()
+            .timestamp_millis();
         assert_eq!(
             serde_json::to_string(&m.to_raw_metas()).unwrap(),
-            format!(r#"{{"timestamp":{t},"camera":"Canon EOS R5","isoSpeed":800,"focalLength":"85.0 mm","shutter":"1/1000.0 sec","aperture":"f/4.0"}}"#)
+            format!(
+                r#"{{"timestamp":{t},"camera":"Canon EOS R5","isoSpeed":800,"focalLength":"85.0 mm","shutter":"1/1000.0 sec","aperture":"f/4.0"}}"#
+            )
         );
         assert_eq!(orientation(&cr3), None);
         // Without the Canon box there is nothing to read.
-        let bare = [mp4_box(b"ftyp", b"crx \0\0\0\x01crx isom"), mp4_box(b"moov", &mp4_box(b"trak", &[0; 16]))].concat();
+        let bare = [
+            mp4_box(b"ftyp", b"crx \0\0\0\x01crx isom"),
+            mp4_box(b"moov", &mp4_box(b"trak", &[0; 16])),
+        ]
+        .concat();
         assert_eq!(read_bytes("y.cr3", &bare), None);
     }
 
@@ -581,7 +745,10 @@ pub(crate) mod tests {
     /// as plain TIFF-based files.
     #[test]
     fn orientation_of_raf_cr3_and_tiff() {
-        let turned = tiff(&[ascii(0x010F, "X"), (0x0112, 3, 1, 6u16.to_le_bytes().to_vec())]);
+        let turned = tiff(&[
+            ascii(0x010F, "X"),
+            (0x0112, 3, 1, 6u16.to_le_bytes().to_vec()),
+        ]);
         assert_eq!(orientation(&turned), Some(6));
         let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
         jpeg.extend_from_slice(&((turned.len() + 8) as u16).to_be_bytes());
@@ -594,18 +761,45 @@ pub(crate) mod tests {
         raf[88..92].copy_from_slice(&(jpeg.len() as u32).to_be_bytes());
         raf.extend_from_slice(&jpeg);
         assert_eq!(orientation(&raf), Some(6));
-        let canon = [&CANON_UUID[..], &mp4_box(b"CMT1", &tiff(&[(0x0112, 3, 1, 8u16.to_le_bytes().to_vec())]))].concat();
-        let cr3 = [mp4_box(b"ftyp", b"crx \0\0\0\x01crx isom"), mp4_box(b"moov", &mp4_box(b"uuid", &canon))].concat();
+        let canon = [
+            &CANON_UUID[..],
+            &mp4_box(
+                b"CMT1",
+                &tiff(&[(0x0112, 3, 1, 8u16.to_le_bytes().to_vec())]),
+            ),
+        ]
+        .concat();
+        let cr3 = [
+            mp4_box(b"ftyp", b"crx \0\0\0\x01crx isom"),
+            mp4_box(b"moov", &mp4_box(b"uuid", &canon)),
+        ]
+        .concat();
         assert_eq!(orientation(&cr3), Some(8));
         // Out-of-range values are ignored.
-        assert_eq!(orientation(&tiff(&[(0x0112, 3, 1, 9u16.to_le_bytes().to_vec())])), None);
+        assert_eq!(
+            orientation(&tiff(&[(0x0112, 3, 1, 9u16.to_le_bytes().to_vec())])),
+            None
+        );
     }
 
     /// A minimal MRW: `\0MRM`, data offset, then PRD, TTW and WBG blocks.
     fn mrw(ttw: &[u8]) -> Vec<u8> {
-        let blk = |tag: &[u8; 4], body: &[u8]| [&tag[..], &(body.len() as u32).to_be_bytes(), body].concat();
-        let blocks = [blk(b"\0PRD", &[0; 24]), blk(b"\0TTW", ttw), blk(b"\0WBG", &[0; 12])].concat();
-        [&b"\0MRM"[..], &(blocks.len() as u32).to_be_bytes(), &blocks, &[0; 16]].concat()
+        let blk = |tag: &[u8; 4], body: &[u8]| {
+            [&tag[..], &(body.len() as u32).to_be_bytes(), body].concat()
+        };
+        let blocks = [
+            blk(b"\0PRD", &[0; 24]),
+            blk(b"\0TTW", ttw),
+            blk(b"\0WBG", &[0; 12]),
+        ]
+        .concat();
+        [
+            &b"\0MRM"[..],
+            &(blocks.len() as u32).to_be_bytes(),
+            &blocks,
+            &[0; 16],
+        ]
+        .concat()
     }
 
     fn jpeg_with_exif(tiff: &[u8]) -> Vec<u8> {
@@ -662,10 +856,20 @@ pub(crate) mod tests {
     #[test]
     fn orientation_of_x3f_preview() {
         for o in [1u16, 3, 6, 8] {
-            let raw = x3f(&jpeg_with_exif(&tiff(&[(0x0112, 3, 1, o.to_le_bytes().to_vec())])));
+            let raw = x3f(&jpeg_with_exif(&tiff(&[(
+                0x0112,
+                3,
+                1,
+                o.to_le_bytes().to_vec(),
+            )])));
             assert_eq!(orientation(&raw), Some(u32::from(o)));
         }
-        let raw = x3f(&jpeg_with_exif(&tiff(&[(0x0112, 3, 1, 6u16.to_le_bytes().to_vec())])));
+        let raw = x3f(&jpeg_with_exif(&tiff(&[(
+            0x0112,
+            3,
+            1,
+            6u16.to_le_bytes().to_vec(),
+        )])));
         assert_eq!(orientation(&raw[..raw.len() - 8]), None);
         assert_eq!(orientation(&raw[..60]), None);
         assert_eq!(orientation(&x3f(&[1, 2, 3, 4])), None);
@@ -680,7 +884,14 @@ pub(crate) mod tests {
     /// A CRW: header, then a heap whose root table holds a sub-heap
     /// (0x300a, image properties) with a 0x1810 record of `angle` degrees.
     fn crw(angle: i32) -> Vec<u8> {
-        let entry = |tag: u16, size: usize, off: usize| [&tag.to_le_bytes()[..], &(size as u32).to_le_bytes(), &(off as u32).to_le_bytes()].concat();
+        let entry = |tag: u16, size: usize, off: usize| {
+            [
+                &tag.to_le_bytes()[..],
+                &(size as u32).to_le_bytes(),
+                &(off as u32).to_le_bytes(),
+            ]
+            .concat()
+        };
         // Inner heap: 26 bytes of ImageInfo, table, table offset.
         let mut info = vec![0u8; 12];
         info.extend_from_slice(&angle.to_le_bytes());
@@ -699,7 +910,14 @@ pub(crate) mod tests {
         heap.extend_from_slice(&entry(0x2005, 8, 0));
         heap.extend_from_slice(&entry(0x300A, inner.len(), inner_at));
         heap.extend_from_slice(&table_at.to_le_bytes());
-        [&b"II"[..], &26u32.to_le_bytes(), b"HEAPCCDR", &[0; 12], &heap].concat()
+        [
+            &b"II"[..],
+            &26u32.to_le_bytes(),
+            b"HEAPCCDR",
+            &[0; 12],
+            &heap,
+        ]
+        .concat()
     }
 
     #[test]
@@ -714,7 +932,14 @@ pub(crate) mod tests {
 
     #[test]
     fn orientation_of_crw_image_info() {
-        for (angle, want) in [(0, Some(1)), (90, Some(6)), (180, Some(3)), (270, Some(8)), (-90, Some(8)), (45, None)] {
+        for (angle, want) in [
+            (0, Some(1)),
+            (90, Some(6)),
+            (180, Some(3)),
+            (270, Some(8)),
+            (-90, Some(8)),
+            (45, None),
+        ] {
             assert_eq!(orientation(&crw(angle)), want, "{angle}");
         }
         let raw = crw(90);

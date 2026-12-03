@@ -15,10 +15,10 @@ use falcon_library::Library;
 use falcon_library::add_to_library::{self as add, AddPlan};
 
 use crate::app::{App, lock};
+use crate::locale::{tr, tr_nf, trf};
 use crate::theme as t;
 use crate::ui::dialogs::library_notices::Alert;
 use crate::ui::dialogs::progress::Outcome;
-use crate::locale::{tr, tr_nf, trf};
 
 /// What is added to the other library.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,7 +37,10 @@ pub(crate) struct State {
 
 /// A library's name for messages.
 fn name(path: &Path) -> String {
-    path.file_stem().map_or_else(|| path.display().to_string(), |s| s.to_string_lossy().into_owned())
+    path.file_stem().map_or_else(
+        || path.display().to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }
 
 /// Whether Eagle asks first: more than one item.
@@ -46,24 +49,50 @@ pub(crate) fn asks_first(what: &AddWhat) -> bool {
 }
 
 /// The toast for a finished copy.
-pub(crate) fn summary(target: &str, what: &AddWhat, copied: &add::Copied, report: &add::AddReport, total: usize, stopped: bool) -> String {
+pub(crate) fn summary(
+    target: &str,
+    what: &AddWhat,
+    copied: &add::Copied,
+    report: &add::AddReport,
+    total: usize,
+    stopped: bool,
+) -> String {
     let n = report.items;
     let mut msg = match what {
-        AddWhat::Items(_) | AddWhat::Folder(_) if stopped => {
-            tr_nf(total, "Stopped after adding {done} of {n} item to {target}", "Stopped after adding {done} of {n} items to {target}", &[("done", &n), ("target", &target)])
-        }
-        AddWhat::Items(_) => tr_nf(n, "Added {n} item to {target}", "Added {n} items to {target}", &[("target", &target)]),
-        AddWhat::Folder(_) if report.definition => {
-            tr_nf(n, "Added the folder and {n} item to {target}", "Added the folder and {n} items to {target}", &[("target", &target)])
-        }
-        AddWhat::Folder(_) => {
-            tr_nf(n, "Added {n} item to {target}; it already had the folder", "Added {n} items to {target}; it already had the folder", &[("target", &target)])
-        }
+        AddWhat::Items(_) | AddWhat::Folder(_) if stopped => tr_nf(
+            total,
+            "Stopped after adding {done} of {n} item to {target}",
+            "Stopped after adding {done} of {n} items to {target}",
+            &[("done", &n), ("target", &target)],
+        ),
+        AddWhat::Items(_) => tr_nf(
+            n,
+            "Added {n} item to {target}",
+            "Added {n} items to {target}",
+            &[("target", &target)],
+        ),
+        AddWhat::Folder(_) if report.definition => tr_nf(
+            n,
+            "Added the folder and {n} item to {target}",
+            "Added the folder and {n} items to {target}",
+            &[("target", &target)],
+        ),
+        AddWhat::Folder(_) => tr_nf(
+            n,
+            "Added {n} item to {target}; it already had the folder",
+            "Added {n} items to {target}; it already had the folder",
+            &[("target", &target)],
+        ),
         AddWhat::Smart(_) => trf("Added the smart folder to {target}", &[("target", &target)]),
         AddWhat::TagGroup(_) => trf("Added the tag group to {target}", &[("target", &target)]),
     };
     if !copied.present.is_empty() {
-        msg = tr_nf(copied.present.len(), "{message}; {n} item was already there", "{message}; {n} items were already there", &[("message", &msg)]);
+        msg = tr_nf(
+            copied.present.len(),
+            "{message}; {n} item was already there",
+            "{message}; {n} items were already there",
+            &[("message", &msg)],
+        );
     }
     msg
 }
@@ -74,20 +103,34 @@ impl App {
         let current = self.ws.root.clone();
         crate::ui::menus::search::submenu(ui, tr("Add to Other Library"), |ui| {
             ui.set_min_width(240.0);
-            let others: Vec<PathBuf> = self.recent.iter().filter(|p| !current.as_deref().is_some_and(|c| crate::app::library::same_path(c, p))).cloned().collect();
+            let others: Vec<PathBuf> = self
+                .recent
+                .iter()
+                .filter(|p| {
+                    !current
+                        .as_deref()
+                        .is_some_and(|c| crate::app::library::same_path(c, p))
+                })
+                .cloned()
+                .collect();
             if others.is_empty() {
                 ui.label(RichText::new(tr("No other recent libraries")).color(t::p().text_muted));
             }
             for p in others {
                 let missing = !p.is_dir();
-                let row = ui.add_enabled(!missing, egui::Button::new(crate::ui::sidebar::library_label(&p, missing)));
+                let row = ui.add_enabled(
+                    !missing,
+                    egui::Button::new(crate::ui::sidebar::library_label(&p, missing)),
+                );
                 if row.on_hover_text(p.display().to_string()).clicked() {
                     self.choose_add_target(what.clone(), p);
                 }
             }
             ui.separator();
             if ui.button(tr("Choose Library…")).clicked()
-                && let Some(p) = crate::dialog_owner::file_dialog().set_title(tr("Choose a Library to Add To")).pick_folder()
+                && let Some(p) = crate::dialog_owner::file_dialog()
+                    .set_title(tr("Choose a Library to Add To"))
+                    .pick_folder()
             {
                 self.choose_add_target(what.clone(), p);
             }
@@ -96,8 +139,12 @@ impl App {
 
     /// Checks the chosen library, then asks (several items) or starts.
     fn choose_add_target(&mut self, what: AddWhat, target: PathBuf) {
-        let Some(current) = self.ws.root.clone() else { return };
-        let checked = crate::install_dir::guard(&target).map_err(add::AddRefusal::from).and_then(|()| add::check_target(&current, &target));
+        let Some(current) = self.ws.root.clone() else {
+            return;
+        };
+        let checked = crate::install_dir::guard(&target)
+            .map_err(add::AddRefusal::from)
+            .and_then(|()| add::check_target(&current, &target));
         if let Err(e) = checked {
             self.show_alert(Alert::new(tr("Can't add to that library"), e.to_string()));
             return;
@@ -111,7 +158,9 @@ impl App {
 
     /// The confirmation for several items.
     pub(crate) fn add_to_library_dialog(&mut self, ctx: &egui::Context) {
-        let Some((what, target)) = self.tools.add.confirm.clone() else { return };
+        let Some((what, target)) = self.tools.add.confirm.clone() else {
+            return;
+        };
         let n = match &what {
             AddWhat::Items(ids) => ids.len(),
             _ => 0,
@@ -145,7 +194,9 @@ impl App {
 
     /// Copies behind the progress modal; Cancel stops before the next item.
     fn start_add(&mut self, what: AddWhat, target: PathBuf) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         if self.operation_running() {
             return;
         }
@@ -160,20 +211,44 @@ impl App {
         };
         let Some(plan) = plan else { return };
         // The other library's own handle when it is open here too.
-        let open = self.others.iter(&self.ws).find(|w| w.root.as_deref().is_some_and(|r| crate::app::library::same_path(r, &target))).and_then(|w| w.lib.clone());
+        let open = self
+            .others
+            .iter(&self.ws)
+            .find(|w| {
+                w.root
+                    .as_deref()
+                    .is_some_and(|r| crate::app::library::same_path(r, &target))
+            })
+            .and_then(|w| w.lib.clone());
         let target_name = name(&target);
         let total = plan.items.len();
-        let h = self.ws.op.start(&self.ctx, trf("Copying to {library}", &[("library", &target_name)]), total, true);
+        let h = self.ws.op.start(
+            &self.ctx,
+            trf("Copying to {library}", &[("library", &target_name)]),
+            total,
+            true,
+        );
         std::thread::spawn(move || {
             let names: Vec<String> = {
                 let lib = lock(&shared);
-                plan.items.iter().map(|id| lib.item(id).map(|i| format!("{}.{}", i.name, i.ext)).unwrap_or_default()).collect()
+                plan.items
+                    .iter()
+                    .map(|id| {
+                        lib.item(id)
+                            .map(|i| format!("{}.{}", i.name, i.ext))
+                            .unwrap_or_default()
+                    })
+                    .collect()
             };
-            let copied = add::copy_items(&plan, h.cancel_flag(), |n, _| h.step(n, names.get(n).cloned().unwrap_or_default()));
-            let stopped = h.cancelled() && copied.copied.len() + copied.present.len() + copied.failed.len() < total;
+            let copied = add::copy_items(&plan, h.cancel_flag(), |n, _| {
+                h.step(n, names.get(n).cloned().unwrap_or_default())
+            });
+            let stopped = h.cancelled()
+                && copied.copied.len() + copied.present.len() + copied.failed.len() < total;
             let finished = match &open {
                 Some(other) => lock(other).finish_add(&plan, &copied.copied),
-                None => Library::open(&plan.target).and_then(|mut lib| lib.finish_add(&plan, &copied.copied)),
+                None => Library::open(&plan.target)
+                    .and_then(|mut lib| lib.finish_add(&plan, &copied.copied)),
             };
             for (id, why) in &copied.failed {
                 crate::errlog::error(&format!("Add to Other Library: couldn't copy {id}: {why}"));
@@ -182,9 +257,18 @@ impl App {
                 Ok(report) => {
                     let message = summary(&target_name, &what, &copied, &report, total, stopped);
                     let error = (!copied.failed.is_empty()).then(|| {
-                        tr_nf(copied.failed.len(), "{message}; {n} item couldn't be copied", "{message}; {n} items couldn't be copied", &[("message", &message)])
+                        tr_nf(
+                            copied.failed.len(),
+                            "{message}; {n} item couldn't be copied",
+                            "{message}; {n} items couldn't be copied",
+                            &[("message", &message)],
+                        )
                     });
-                    Outcome { message, error, ..Default::default() }
+                    Outcome {
+                        message,
+                        error,
+                        ..Default::default()
+                    }
                 }
                 Err(e) => Outcome {
                     alert: Some(Alert::new(
@@ -218,16 +302,60 @@ mod tests {
         let report = |items, definition| add::AddReport { items, definition };
         let none = add::Copied::default();
         let items = AddWhat::Items(vec![]);
-        assert_eq!(summary("B", &items, &none, &report(1, false), 1, false), "Added 1 item to B");
-        let present = add::Copied { present: vec!["X".into(), "Y".into()], ..Default::default() };
-        assert_eq!(summary("B", &items, &present, &report(3, false), 5, false), "Added 3 items to B; 2 items were already there");
-        let one = add::Copied { present: vec!["X".into()], ..Default::default() };
-        assert_eq!(summary("B", &items, &one, &report(0, false), 1, false), "Added 0 items to B; 1 item was already there");
-        assert_eq!(summary("B", &items, &none, &report(2, false), 9, true), "Stopped after adding 2 of 9 items to B");
+        assert_eq!(
+            summary("B", &items, &none, &report(1, false), 1, false),
+            "Added 1 item to B"
+        );
+        let present = add::Copied {
+            present: vec!["X".into(), "Y".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            summary("B", &items, &present, &report(3, false), 5, false),
+            "Added 3 items to B; 2 items were already there"
+        );
+        let one = add::Copied {
+            present: vec!["X".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            summary("B", &items, &one, &report(0, false), 1, false),
+            "Added 0 items to B; 1 item was already there"
+        );
+        assert_eq!(
+            summary("B", &items, &none, &report(2, false), 9, true),
+            "Stopped after adding 2 of 9 items to B"
+        );
         let folder = AddWhat::Folder("F".into());
-        assert_eq!(summary("B", &folder, &none, &report(4, true), 4, false), "Added the folder and 4 items to B");
-        assert_eq!(summary("B", &folder, &none, &report(4, false), 4, false), "Added 4 items to B; it already had the folder");
-        assert_eq!(summary("B", &AddWhat::Smart("S".into()), &none, &report(0, true), 0, false), "Added the smart folder to B");
-        assert_eq!(summary("B", &AddWhat::TagGroup("G".into()), &none, &report(0, true), 0, false), "Added the tag group to B");
+        assert_eq!(
+            summary("B", &folder, &none, &report(4, true), 4, false),
+            "Added the folder and 4 items to B"
+        );
+        assert_eq!(
+            summary("B", &folder, &none, &report(4, false), 4, false),
+            "Added 4 items to B; it already had the folder"
+        );
+        assert_eq!(
+            summary(
+                "B",
+                &AddWhat::Smart("S".into()),
+                &none,
+                &report(0, true),
+                0,
+                false
+            ),
+            "Added the smart folder to B"
+        );
+        assert_eq!(
+            summary(
+                "B",
+                &AddWhat::TagGroup("G".into()),
+                &none,
+                &report(0, true),
+                0,
+                false
+            ),
+            "Added the tag group to B"
+        );
     }
 }

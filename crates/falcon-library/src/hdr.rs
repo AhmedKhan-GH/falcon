@@ -22,7 +22,12 @@ fn err(e: impl std::fmt::Display) -> ThumbError {
 
 /// Decodes `path` to linear RGBA floats, turned by its orientation if any.
 pub fn decode_linear(path: &Path) -> Result<Rgba32FImage, ThumbError> {
-    let img = image::ImageReader::open(path).map_err(err)?.with_guessed_format().map_err(err)?.decode().map_err(err)?;
+    let img = image::ImageReader::open(path)
+        .map_err(err)?
+        .with_guessed_format()
+        .map_err(err)?
+        .decode()
+        .map_err(err)?;
     Ok(img.into_rgba32f())
 }
 
@@ -33,13 +38,23 @@ pub fn stops_to_exposure(stops: f32) -> f32 {
 
 /// Linear light to an sRGB-encoded value, both 0..1.
 fn srgb_encode(c: f32) -> f32 {
-    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 fn channel(c: f32, exposure: f32) -> u8 {
     let c = c * exposure;
     // NaN and negative values come out black; infinity saturates to white.
-    let c = if c.is_nan() || c < 0.0 { 0.0 } else if c.is_infinite() { 1.0 } else { c / (1.0 + c) };
+    let c = if c.is_nan() || c < 0.0 {
+        0.0
+    } else if c.is_infinite() {
+        1.0
+    } else {
+        c / (1.0 + c)
+    };
     (srgb_encode(c) * 255.0 + 0.5).clamp(0.0, 255.0) as u8
 }
 
@@ -54,7 +69,12 @@ pub fn tone_map(img: &Rgba32FImage, exposure: f32) -> RgbaImage {
     for (src, dst) in img.pixels().zip(out.pixels_mut()) {
         let Rgba([r, g, b, a]) = *src;
         let a = if a.is_nan() { 1.0 } else { a.clamp(0.0, 1.0) };
-        *dst = Rgba([channel(r, exposure), channel(g, exposure), channel(b, exposure), (a * 255.0 + 0.5) as u8]);
+        *dst = Rgba([
+            channel(r, exposure),
+            channel(g, exposure),
+            channel(b, exposure),
+            (a * 255.0 + 0.5) as u8,
+        ]);
     }
     out
 }
@@ -78,14 +98,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("x.hdr");
         let img = gradient();
-        let pixels: Vec<image::Rgb<f32>> = img.pixels().map(|p| image::Rgb([p[0], p[1], p[2]])).collect();
+        let pixels: Vec<image::Rgb<f32>> = img
+            .pixels()
+            .map(|p| image::Rgb([p[0], p[1], p[2]]))
+            .collect();
         let file = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
-        image::codecs::hdr::HdrEncoder::new(file).encode(&pixels, 4, 3).unwrap();
+        image::codecs::hdr::HdrEncoder::new(file)
+            .encode(&pixels, 4, 3)
+            .unwrap();
         let back = decode_linear(&path).unwrap();
         assert_eq!(back.dimensions(), (4, 3));
         let p = back.get_pixel(2, 1);
         // RGBE keeps about 8 bits of mantissa shared by the channels.
-        assert!((p[0] - 1.0).abs() < 0.03 && (p[1] - 1.0).abs() < 0.03 && (p[2] - 4.0).abs() < 0.05, "{p:?}");
+        assert!(
+            (p[0] - 1.0).abs() < 0.03 && (p[1] - 1.0).abs() < 0.03 && (p[2] - 4.0).abs() < 0.05,
+            "{p:?}"
+        );
         assert_eq!(p[3], 1.0);
     }
 
@@ -98,7 +126,11 @@ mod tests {
         let back = decode_linear(&path).unwrap();
         assert_eq!(back.dimensions(), (4, 3));
         assert_eq!(*back.get_pixel(2, 1), Rgba([1.0, 1.0, 4.0, 0.5]));
-        assert_eq!(tone_map(&back, 1.0).get_pixel(0, 0)[3], 128, "the file's alpha is kept");
+        assert_eq!(
+            tone_map(&back, 1.0).get_pixel(0, 0)[3],
+            128,
+            "the file's alpha is kept"
+        );
     }
 
     #[test]

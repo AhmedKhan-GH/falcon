@@ -38,10 +38,17 @@ impl App {
         if !self.user_actions.panel.open || self.user_actions.editor.is_some() {
             return;
         }
-        let selected = self.acted_on().iter().filter(|id| lib.item(id).is_some_and(|i| !i.is_deleted)).count();
+        let selected = self
+            .acted_on()
+            .iter()
+            .filter(|id| lib.item(id).is_some_and(|i| !i.is_deleted))
+            .count();
         let screen = ctx.content_rect();
         let at = match self.user_actions.panel.anchor {
-            Some(a) => Pos2::new((a.x - WIDTH + 20.0).clamp(screen.left() + 10.0, screen.right() - WIDTH - 10.0), a.y + 6.0),
+            Some(a) => Pos2::new(
+                (a.x - WIDTH + 20.0).clamp(screen.left() + 10.0, screen.right() - WIDTH - 10.0),
+                a.y + 6.0,
+            ),
             None => Pos2::new(screen.center().x - WIDTH / 2.0, screen.top() + 90.0),
         };
         let mut pick = None;
@@ -164,8 +171,22 @@ impl App {
             }
             Some(Pick::New) => self.user_actions.editor = Some(Editor::new_action()),
             Some(Pick::Duplicate(id)) => {
-                let taken: Vec<String> = self.user_actions.defs().iter().map(|d| d.name.clone()).collect();
-                let name = self.user_actions.find(&id).map(|d| super::copy_name(&d.name, &taken.iter().map(String::as_str).collect::<Vec<_>>())).unwrap_or_default();
+                let taken: Vec<String> = self
+                    .user_actions
+                    .defs()
+                    .iter()
+                    .map(|d| d.name.clone())
+                    .collect();
+                let name = self
+                    .user_actions
+                    .find(&id)
+                    .map(|d| {
+                        super::copy_name(
+                            &d.name,
+                            &taken.iter().map(String::as_str).collect::<Vec<_>>(),
+                        )
+                    })
+                    .unwrap_or_default();
                 if let Err(e) = self.user_actions.commit(|f| {
                     f.duplicate(&id, &name);
                 }) {

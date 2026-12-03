@@ -13,7 +13,14 @@ impl App {
     /// draws them while open. Esc, the close button and Done all dismiss them
     /// and remember it; a click outside does not.
     pub(crate) fn tips_ui(&mut self, ctx: &egui::Context) {
-        if !self.tips.open && should_show_on_launch(self.tips_seen, self.welcomed, self.ws.lib.is_some(), self.any_modal_open()) {
+        if !self.tips.open
+            && should_show_on_launch(
+                self.tips_seen,
+                self.welcomed,
+                self.ws.lib.is_some(),
+                self.any_modal_open(),
+            )
+        {
             self.tips.show();
         }
         if !self.tips.open {
@@ -33,7 +40,11 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tr(tip.title)).size(18.0).color(t::p().text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(crate::icons::X).on_hover_text(tr("Close")).clicked() {
+                    if ui
+                        .button(crate::icons::X)
+                        .on_hover_text(tr("Close"))
+                        .clicked()
+                    {
                         close = true;
                     }
                 });
@@ -42,7 +53,13 @@ impl App {
             ui.label(RichText::new(body).color(t::p().text));
             ui.add_space(14.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(trf("{n} of {total}", &[("n", &(self.tips.index + 1)), ("total", &TIPS.len())])).color(t::p().text_muted));
+                ui.label(
+                    RichText::new(trf(
+                        "{n} of {total}",
+                        &[("n", &(self.tips.index + 1)), ("total", &TIPS.len())],
+                    ))
+                    .color(t::p().text_muted),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if self.tips.is_last() {
                         if ui.button(tr("Done")).clicked() {
@@ -51,7 +68,10 @@ impl App {
                     } else if ui.button(tr("Next")).clicked() {
                         self.tips.next();
                     }
-                    if ui.add_enabled(!self.tips.is_first(), egui::Button::new(tr("Back"))).clicked() {
+                    if ui
+                        .add_enabled(!self.tips.is_first(), egui::Button::new(tr("Back")))
+                        .clicked()
+                    {
                         self.tips.back();
                     }
                 });

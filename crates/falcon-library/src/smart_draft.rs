@@ -53,14 +53,40 @@ pub struct Property {
     pub methods: &'static [&'static str],
 }
 
-const TEXT: &[&str] = &["contain", "uncontain", "startWith", "endWith", "equal", "empty", "not-empty", "regex"];
+const TEXT: &[&str] = &[
+    "contain",
+    "uncontain",
+    "startWith",
+    "endWith",
+    "equal",
+    "empty",
+    "not-empty",
+    "regex",
+];
 const NUMBER: &[&str] = &[">", ">=", "=", "<", "<=", "between"];
 const DATE: &[&str] = &["before", "after", "between", "on", "within"];
-const SET: &[&str] = &["intersection", "union", "equal", "identity", "empty", "not-empty"];
+const SET: &[&str] = &[
+    "intersection",
+    "union",
+    "equal",
+    "identity",
+    "empty",
+    "not-empty",
+];
 const IS: &[&str] = &["equal", "unequal"];
 
-const fn p(key: &'static str, label: &'static str, kind: Kind, methods: &'static [&'static str]) -> Property {
-    Property { key, label, kind, methods }
+const fn p(
+    key: &'static str,
+    label: &'static str,
+    kind: Kind,
+    methods: &'static [&'static str],
+) -> Property {
+    Property {
+        key,
+        label,
+        kind,
+        methods,
+    }
 }
 
 /// Every property the evaluator knows, in the dialog's order.
@@ -70,7 +96,12 @@ pub const PROPERTIES: &[Property] = &[
     p("tags", "Tags", Kind::Tags, SET),
     p("folders", "Folders", Kind::Folders, SET),
     p("folderName", "Folder name", Kind::Text, TEXT),
-    p("color", "Colour", Kind::Color, &["similar", "accuracy", "grayscale"]),
+    p(
+        "color",
+        "Colour",
+        Kind::Color,
+        &["similar", "accuracy", "grayscale"],
+    ),
     p("createTime", "Date added", Kind::Date, DATE),
     p("mtime", "Date modified", Kind::Date, DATE),
     p("btime", "Date created", Kind::Date, DATE),
@@ -80,11 +111,21 @@ pub const PROPERTIES: &[Property] = &[
     p("height", "Height", Kind::Number, NUMBER),
     p("fileSize", "File size", Kind::Size, NUMBER),
     p("shape", "Shape", Kind::Shape, IS),
-    p("rating", "Rating", Kind::Rating, &["equal", "unequal", "contain"]),
+    p(
+        "rating",
+        "Rating",
+        Kind::Rating,
+        &["equal", "unequal", "contain"],
+    ),
     p("comments", "Comments", Kind::Text, TEXT),
     p("duration", "Duration", Kind::Duration, NUMBER),
     p("bpm", "BPM", Kind::Number, NUMBER),
-    p("fontActivated", "Font", Kind::Font, &["activate", "deactivate"]),
+    p(
+        "fontActivated",
+        "Font",
+        Kind::Font,
+        &["activate", "deactivate"],
+    ),
     p("camera", "Camera", Kind::Text, TEXT),
     p("iso", "ISO", Kind::Number, NUMBER),
     p("aperture", "Aperture (f/)", Kind::Number, NUMBER),
@@ -104,7 +145,14 @@ pub const SHAPES: &[(&str, &str)] = &[
 ];
 
 /// Rating values for `equal` and `unequal`.
-pub const RATINGS: &[(&str, &str)] = &[("none", "Unrated"), ("1", "1 star"), ("2", "2 stars"), ("3", "3 stars"), ("4", "4 stars"), ("5", "5 stars")];
+pub const RATINGS: &[(&str, &str)] = &[
+    ("none", "Unrated"),
+    ("1", "1 star"),
+    ("2", "2 stars"),
+    ("3", "3 stars"),
+    ("4", "4 stars"),
+    ("5", "5 stars"),
+];
 
 pub fn property(key: &str) -> Option<&'static Property> {
     PROPERTIES.iter().find(|p| p.key == key)
@@ -223,7 +271,11 @@ impl RuleFields {
     /// Eagle); other values carry over.
     pub fn set_method(&mut self, method: &'static str) {
         if self.kind() == Kind::Date && (method == "within") != (self.method == "within") {
-            self.value = if method == "within" { "30".into() } else { String::new() };
+            self.value = if method == "within" {
+                "30".into()
+            } else {
+                String::new()
+            };
             self.value2.clear();
         }
         self.method = method;
@@ -271,7 +323,15 @@ impl RuleFields {
                 _ => return None,
             },
             Kind::Rating if method == "contain" && v.is_array() => {
-                let stars: Option<Vec<String>> = v.as_array()?.iter().map(|x| x.as_str().map(str::to_string).or_else(|| x.as_u64().map(|n| n.to_string()))).collect();
+                let stars: Option<Vec<String>> = v
+                    .as_array()?
+                    .iter()
+                    .map(|x| {
+                        x.as_str()
+                            .map(str::to_string)
+                            .or_else(|| x.as_u64().map(|n| n.to_string()))
+                    })
+                    .collect();
                 value = stars?.concat();
             }
             Kind::Rating => value = text(v).or_else(|| v.as_u64().map(|n| n.to_string()))?,
@@ -284,20 +344,52 @@ impl RuleFields {
         };
         // A unit falcon can't show (Eagle reads it as MB or seconds) would be
         // rewritten on edit, so keep such a rule as it is.
-        let unit = if units(prop.kind).is_empty() { "" } else { unit? };
+        let unit = if units(prop.kind).is_empty() {
+            ""
+        } else {
+            unit?
+        };
         let dim = |k: &str| r.get(k).map(num_text).unwrap_or_default();
-        Some(RuleFields { property: prop.key, method, value, value2, unit, width: dim("width"), height: dim("height") })
+        Some(RuleFields {
+            property: prop.key,
+            method,
+            value,
+            value2,
+            unit,
+            width: dim("width"),
+            height: dim("height"),
+        })
     }
 
     /// The rule's `value` in Eagle's form.
     fn value_json(&self) -> Result<Value, String> {
         let label = property(self.property).map_or(self.property, |p| p.label);
-        let number = |s: &str| -> Result<Value, String> { parse_number(s).map(js_number).ok_or_else(|| format!("{label} needs a number")) };
-        let date = |s: &str| -> Result<Value, String> { parse_date(s).map(|ms| json!(ms)).ok_or_else(|| format!("{label} needs a date as YYYY-MM-DD")) };
-        let list = || json!(self.value.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>());
+        let number = |s: &str| -> Result<Value, String> {
+            parse_number(s)
+                .map(js_number)
+                .ok_or_else(|| format!("{label} needs a number"))
+        };
+        let date = |s: &str| -> Result<Value, String> {
+            parse_date(s)
+                .map(|ms| json!(ms))
+                .ok_or_else(|| format!("{label} needs a date as YYYY-MM-DD"))
+        };
+        let list = || {
+            json!(
+                self.value
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .collect::<Vec<_>>()
+            )
+        };
         Ok(match self.kind() {
             Kind::Number | Kind::Size | Kind::Duration => {
-                let b = if self.method == "between" || !self.value2.trim().is_empty() { number(&self.value2)? } else { json!(0) };
+                let b = if self.method == "between" || !self.value2.trim().is_empty() {
+                    number(&self.value2)?
+                } else {
+                    json!(0)
+                };
                 json!([number(&self.value)?, b])
             }
             Kind::Date => match self.method {
@@ -307,7 +399,9 @@ impl RuleFields {
             },
             Kind::Tags | Kind::Folders => list(),
             Kind::Type => json!(self.value.trim()),
-            Kind::Color if self.method != "grayscale" && !is_hex(self.value.trim()) => return Err("Colour needs a value like #FF0000".into()),
+            Kind::Color if self.method != "grayscale" && !is_hex(self.value.trim()) => {
+                return Err("Colour needs a value like #FF0000".into());
+            }
             Kind::Color => json!(self.value.trim()),
             Kind::Text | Kind::Rating | Kind::Shape | Kind::Font => json!(self.value),
         })
@@ -326,11 +420,28 @@ impl RuleFields {
 
     /// Writes the fields into `rule`, touching only what differs from
     /// `before` (all of it for a new rule).
-    fn write(&self, rule: &mut Map<String, Value>, before: Option<&RuleFields>) -> Result<(), String> {
+    fn write(
+        &self,
+        rule: &mut Map<String, Value>,
+        before: Option<&RuleFields>,
+    ) -> Result<(), String> {
         let same_prop = before.is_some_and(|b| b.property == self.property);
-        set(rule, "property", json!(self.property), before.is_none_or(|b| b.property != self.property));
-        set(rule, "method", json!(self.method), before.is_none_or(|b| b.method != self.method));
-        let value_changed = !same_prop || before.is_some_and(|b| b.value != self.value || b.value2 != self.value2 || b.form() != self.form());
+        set(
+            rule,
+            "property",
+            json!(self.property),
+            before.is_none_or(|b| b.property != self.property),
+        );
+        set(
+            rule,
+            "method",
+            json!(self.method),
+            before.is_none_or(|b| b.method != self.method),
+        );
+        let value_changed = !same_prop
+            || before.is_some_and(|b| {
+                b.value != self.value || b.value2 != self.value2 || b.form() != self.form()
+            });
         if self.kind() == Kind::Font {
             // No value; a new rule carries Eagle's empty one.
             if !rule.contains_key("value") {
@@ -340,12 +451,25 @@ impl RuleFields {
             rule.insert("value".into(), self.value_json()?);
         }
         if !self.unit.is_empty() {
-            set(rule, "unit", json!(self.unit), !same_prop || before.is_some_and(|b| b.unit != self.unit));
+            set(
+                rule,
+                "unit",
+                json!(self.unit),
+                !same_prop || before.is_some_and(|b| b.unit != self.unit),
+            );
         }
         if self.kind() == Kind::Shape && self.value == "custom" {
-            let ratio = |s: &str| parse_number(s).filter(|n| *n > 0.0).map(js_number).ok_or_else(|| "Ratio W:H needs two numbers above 0".to_string());
+            let ratio = |s: &str| {
+                parse_number(s)
+                    .filter(|n| *n > 0.0)
+                    .map(js_number)
+                    .ok_or_else(|| "Ratio W:H needs two numbers above 0".to_string())
+            };
             let (w, h) = (ratio(&self.width)?, ratio(&self.height)?);
-            let moved = !same_prop || before.is_some_and(|b| b.width != self.width || b.height != self.height || b.value != self.value);
+            let moved = !same_prop
+                || before.is_some_and(|b| {
+                    b.width != self.width || b.height != self.height || b.value != self.value
+                });
             set(rule, "width", w, moved);
             set(rule, "height", h, moved);
         }
@@ -366,21 +490,30 @@ fn set(m: &mut Map<String, Value>, key: &str, v: Value, when: bool) {
 pub enum RuleDraft {
     /// A rule the dialog edits. `stored` holds the rule as read, with its
     /// fields then, for writing back only what changed.
-    Edit { fields: RuleFields, stored: Option<Box<(RuleFields, Value)>> },
+    Edit {
+        fields: RuleFields,
+        stored: Option<Box<(RuleFields, Value)>>,
+    },
     /// A rule the dialog can't show, kept exactly as stored.
     Unsupported(Value),
 }
 
 impl Default for RuleDraft {
     fn default() -> Self {
-        RuleDraft::Edit { fields: RuleFields::default(), stored: None }
+        RuleDraft::Edit {
+            fields: RuleFields::default(),
+            stored: None,
+        }
     }
 }
 
 impl RuleDraft {
     pub fn from_json(r: &Value) -> RuleDraft {
         match RuleFields::from_json(r) {
-            Some(f) => RuleDraft::Edit { fields: f.clone(), stored: Some(Box::new((f, r.clone()))) },
+            Some(f) => RuleDraft::Edit {
+                fields: f.clone(),
+                stored: Some(Box::new((f, r.clone()))),
+            },
             None => RuleDraft::Unsupported(r.clone()),
         }
     }
@@ -388,7 +521,10 @@ impl RuleDraft {
     pub fn to_json(&self) -> Result<Value, String> {
         match self {
             RuleDraft::Unsupported(v) => Ok(v.clone()),
-            RuleDraft::Edit { fields, stored: Some(s) } if s.0 == *fields => Ok(s.1.clone()),
+            RuleDraft::Edit {
+                fields,
+                stored: Some(s),
+            } if s.0 == *fields => Ok(s.1.clone()),
             RuleDraft::Edit { fields, stored } => {
                 let (mut rule, before) = match stored.as_deref() {
                     Some((b, Value::Object(m))) => (m.clone(), Some(b)),
@@ -415,7 +551,12 @@ pub struct ConditionDraft {
 impl Default for ConditionDraft {
     /// Eagle's new condition: any of one empty name rule, not inverted.
     fn default() -> Self {
-        ConditionDraft { any: true, negate: false, rules: vec![RuleDraft::default()], stored: None }
+        ConditionDraft {
+            any: true,
+            negate: false,
+            rules: vec![RuleDraft::default()],
+            stored: None,
+        }
     }
 }
 
@@ -424,7 +565,11 @@ impl ConditionDraft {
         ConditionDraft {
             any: c.get("match").and_then(Value::as_str) == Some("OR"),
             negate: c.get("boolean").and_then(Value::as_str) == Some("FALSE"),
-            rules: c.get("rules").and_then(Value::as_array).map(|r| r.iter().map(RuleDraft::from_json).collect()).unwrap_or_default(),
+            rules: c
+                .get("rules")
+                .and_then(Value::as_array)
+                .map(|r| r.iter().map(RuleDraft::from_json).collect())
+                .unwrap_or_default(),
             stored: Some(c.clone()),
         }
     }
@@ -433,7 +578,11 @@ impl ConditionDraft {
     /// as Eagle's dialog builds it; a stored one changes only the keys that
     /// differ.
     pub fn to_json(&self) -> Result<Value, String> {
-        let list: Vec<Value> = self.rules.iter().map(RuleDraft::to_json).collect::<Result<_, _>>()?;
+        let list: Vec<Value> = self
+            .rules
+            .iter()
+            .map(RuleDraft::to_json)
+            .collect::<Result<_, _>>()?;
         let mode = json!(if self.any { "OR" } else { "AND" });
         let boolean = json!(if self.negate { "FALSE" } else { "TRUE" });
         let Some(Value::Object(stored)) = &self.stored else {
@@ -472,7 +621,11 @@ pub fn conditions(drafts: &[ConditionDraft]) -> Result<Vec<Value>, String> {
 
 /// A number as JavaScript would write it: whole numbers without `.0`.
 fn js_number(n: f64) -> Value {
-    if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 { json!(n as i64) } else { json!(n) }
+    if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
+        json!(n as i64)
+    } else {
+        json!(n)
+    }
 }
 
 fn num_text(v: &Value) -> String {
@@ -488,7 +641,8 @@ fn parse_number(s: &str) -> Option<f64> {
 }
 
 fn is_hex(s: &str) -> bool {
-    s.strip_prefix('#').is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+    s.strip_prefix('#')
+        .is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// A stored ms timestamp as a local `YYYY-MM-DD`.
@@ -532,9 +686,17 @@ mod tests {
         assert_eq!(round_trip(&c), c);
         let d = drafts(c.as_array().unwrap());
         assert!(!d[0].any && d[1].any && d[1].negate && !d[0].negate);
-        assert!(matches!(d[1].rules[0], RuleDraft::Unsupported(_)), "unknown property");
-        assert!(matches!(d[1].rules[2], RuleDraft::Unsupported(_)), "unknown method");
-        assert!(matches!(&d[1].rules[1], RuleDraft::Edit { fields, .. } if fields.unit == "kb" && fields.value == "1.5"));
+        assert!(
+            matches!(d[1].rules[0], RuleDraft::Unsupported(_)),
+            "unknown property"
+        );
+        assert!(
+            matches!(d[1].rules[2], RuleDraft::Unsupported(_)),
+            "unknown method"
+        );
+        assert!(
+            matches!(&d[1].rules[1], RuleDraft::Edit { fields, .. } if fields.unit == "kb" && fields.value == "1.5")
+        );
     }
 
     #[test]
@@ -545,9 +707,13 @@ mod tests {
         ]}]);
         let mut d = drafts(c.as_array().unwrap());
         d[0].negate = true;
-        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else {
+            panic!()
+        };
         fields.method = "before"; // same date text: the stored ms stays
-        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[1] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[1] else {
+            panic!()
+        };
         fields.value = "640".into();
         let out = Value::Array(conditions(&d).unwrap());
         assert_eq!(
@@ -559,31 +725,83 @@ mod tests {
         );
         // Switching on → within reads the text as days, so it must be redone.
         let mut d = drafts(c.as_array().unwrap());
-        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else {
+            panic!()
+        };
         fields.method = "within";
         assert!(conditions(&d).is_err());
-        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else {
+            panic!()
+        };
         fields.value = "7".into();
         assert_eq!(conditions(&d).unwrap()[0]["rules"][0]["value"], json!([7]));
         // The dialog's method switch starts the day count at 30.
         let mut d = drafts(c.as_array().unwrap());
-        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else {
+            panic!()
+        };
         fields.set_method("within");
         assert_eq!(conditions(&d).unwrap()[0]["rules"][0]["value"], json!([30]));
-        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[0].rules[0] else {
+            panic!()
+        };
         fields.set_method("after");
-        assert!(conditions(&d).is_err(), "back to a date, which must be entered");
+        assert!(
+            conditions(&d).is_err(),
+            "back to a date, which must be entered"
+        );
     }
 
     #[test]
     fn new_conditions_and_rules_take_eagles_shape() {
-        let mut c = ConditionDraft { any: false, ..Default::default() };
-        c.rules.push(RuleDraft::Edit { fields: RuleFields { value: "2".into(), ..RuleFields::new("fileSize") }, stored: None });
-        c.rules.push(RuleDraft::Edit { fields: RuleFields { value: "1.5".into(), unit: "m", ..RuleFields::new("duration") }, stored: None });
-        c.rules.push(RuleDraft::Edit { fields: RuleFields { value: "custom".into(), width: "16".into(), height: "9".into(), ..RuleFields::new("shape") }, stored: None });
-        c.rules.push(RuleDraft::Edit { fields: RuleFields::new("fontActivated"), stored: None });
-        c.rules.push(RuleDraft::Edit { fields: RuleFields { value: "a, b ,".into(), ..RuleFields::new("tags") }, stored: None });
-        c.rules.push(RuleDraft::Edit { fields: RuleFields { method: "between", value: "2024-03-10".into(), value2: "2024-03-12".into(), ..RuleFields::new("timestamp") }, stored: None });
+        let mut c = ConditionDraft {
+            any: false,
+            ..Default::default()
+        };
+        c.rules.push(RuleDraft::Edit {
+            fields: RuleFields {
+                value: "2".into(),
+                ..RuleFields::new("fileSize")
+            },
+            stored: None,
+        });
+        c.rules.push(RuleDraft::Edit {
+            fields: RuleFields {
+                value: "1.5".into(),
+                unit: "m",
+                ..RuleFields::new("duration")
+            },
+            stored: None,
+        });
+        c.rules.push(RuleDraft::Edit {
+            fields: RuleFields {
+                value: "custom".into(),
+                width: "16".into(),
+                height: "9".into(),
+                ..RuleFields::new("shape")
+            },
+            stored: None,
+        });
+        c.rules.push(RuleDraft::Edit {
+            fields: RuleFields::new("fontActivated"),
+            stored: None,
+        });
+        c.rules.push(RuleDraft::Edit {
+            fields: RuleFields {
+                value: "a, b ,".into(),
+                ..RuleFields::new("tags")
+            },
+            stored: None,
+        });
+        c.rules.push(RuleDraft::Edit {
+            fields: RuleFields {
+                method: "between",
+                value: "2024-03-10".into(),
+                value2: "2024-03-12".into(),
+                ..RuleFields::new("timestamp")
+            },
+            stored: None,
+        });
         let text = serde_json::to_string(&c.to_json().unwrap()).unwrap();
         let day = |d: u32| search::local_day_start(2024, 3, d).unwrap();
         assert_eq!(
@@ -621,7 +839,9 @@ mod tests {
                 {"property": "tags", "method": "union", "value": ["draft", "wip"]}
             ], "match": "AND", "boolean": "FALSE", "future": 3}
         ]);
-        let id = lib.create_smart_folder("Refs", stored.as_array().unwrap().clone()).unwrap();
+        let id = lib
+            .create_smart_folder("Refs", stored.as_array().unwrap().clone())
+            .unwrap();
         let file = lib.root().join("metadata.json");
         // Everything but the modification times, which move on every save.
         let strip = |s: &str| {
@@ -636,54 +856,116 @@ mod tests {
         let load = |lib: &crate::Library| drafts(&lib.smart_folders()[0].conditions);
 
         // Saving untouched writes the same bytes.
-        lib.update_smart_folder(&id, "Refs", conditions(&load(&lib)).unwrap()).unwrap();
-        assert_eq!(strip(&std::fs::read_to_string(&file).unwrap()), strip(&before));
+        lib.update_smart_folder(&id, "Refs", conditions(&load(&lib)).unwrap())
+            .unwrap();
+        assert_eq!(
+            strip(&std::fs::read_to_string(&file).unwrap()),
+            strip(&before)
+        );
 
         // Editing one tag list and the NOT flag changes only those.
         let mut d = load(&lib);
         assert!(matches!(d[0].rules[1], RuleDraft::Unsupported(_)) && d[1].negate && !d[0].negate);
         d[1].negate = false;
-        let RuleDraft::Edit { fields, .. } = &mut d[1].rules[1] else { panic!() };
+        let RuleDraft::Edit { fields, .. } = &mut d[1].rules[1] else {
+            panic!()
+        };
         fields.value.push_str(", todo");
-        lib.update_smart_folder(&id, "Refs", conditions(&d).unwrap()).unwrap();
-        let want = before.replace(r#"["draft","wip"]"#, r#"["draft","wip","todo"]"#).replace(r#""boolean":"FALSE""#, r#""boolean":"TRUE""#);
+        lib.update_smart_folder(&id, "Refs", conditions(&d).unwrap())
+            .unwrap();
+        let want = before
+            .replace(r#"["draft","wip"]"#, r#"["draft","wip","todo"]"#)
+            .replace(r#""boolean":"FALSE""#, r#""boolean":"TRUE""#);
         assert_ne!(want, before);
-        assert_eq!(strip(&std::fs::read_to_string(&file).unwrap()), strip(&want));
+        assert_eq!(
+            strip(&std::fs::read_to_string(&file).unwrap()),
+            strip(&want)
+        );
 
         // Deleting the unsupported rule is the only way it goes.
         let mut d = load(&lib);
         d[0].rules.remove(1);
-        lib.update_smart_folder(&id, "Refs", conditions(&d).unwrap()).unwrap();
-        assert_eq!(lib.smart_folders()[0].conditions[0]["rules"], json!([{"property": "name", "method": "regex", "value": "^ref", "$$extra": "x"}]));
+        lib.update_smart_folder(&id, "Refs", conditions(&d).unwrap())
+            .unwrap();
+        assert_eq!(
+            lib.smart_folders()[0].conditions[0]["rules"],
+            json!([{"property": "name", "method": "regex", "value": "^ref", "$$extra": "x"}])
+        );
     }
 
     #[test]
     fn bad_values_are_refused() {
-        let bad = |f: RuleFields| RuleDraft::Edit { fields: f, stored: None }.to_json().is_err();
-        assert!(bad(RuleFields { value: "abc".into(), ..RuleFields::new("width") }));
-        assert!(bad(RuleFields { method: "between", value: "1".into(), ..RuleFields::new("height") }));
-        assert!(bad(RuleFields { value: "red".into(), ..RuleFields::new("color") }));
-        assert!(bad(RuleFields { value: "10/3/2024".into(), ..RuleFields::new("btime") }));
-        assert!(bad(RuleFields { value: "custom".into(), width: "0".into(), height: "1".into(), ..RuleFields::new("shape") }));
-        assert!(!bad(RuleFields::new("name")), "an empty text value is stored, as in Eagle");
-        assert!(!bad(RuleFields { method: "grayscale", value: String::new(), ..RuleFields::new("color") }));
+        let bad = |f: RuleFields| {
+            RuleDraft::Edit {
+                fields: f,
+                stored: None,
+            }
+            .to_json()
+            .is_err()
+        };
+        assert!(bad(RuleFields {
+            value: "abc".into(),
+            ..RuleFields::new("width")
+        }));
+        assert!(bad(RuleFields {
+            method: "between",
+            value: "1".into(),
+            ..RuleFields::new("height")
+        }));
+        assert!(bad(RuleFields {
+            value: "red".into(),
+            ..RuleFields::new("color")
+        }));
+        assert!(bad(RuleFields {
+            value: "10/3/2024".into(),
+            ..RuleFields::new("btime")
+        }));
+        assert!(bad(RuleFields {
+            value: "custom".into(),
+            width: "0".into(),
+            height: "1".into(),
+            ..RuleFields::new("shape")
+        }));
+        assert!(
+            !bad(RuleFields::new("name")),
+            "an empty text value is stored, as in Eagle"
+        );
+        assert!(!bad(RuleFields {
+            method: "grayscale",
+            value: String::new(),
+            ..RuleFields::new("color")
+        }));
     }
 
     #[test]
     fn every_property_reads_back_its_own_output() {
         for p in PROPERTIES {
             for m in p.methods {
-                let mut f = RuleFields { method: m, ..RuleFields::new(p.key) };
+                let mut f = RuleFields {
+                    method: m,
+                    ..RuleFields::new(p.key)
+                };
                 match (p.kind, *m) {
-                    (Kind::Number | Kind::Size | Kind::Duration, _) => (f.value, f.value2) = ("3".into(), "4".into()),
+                    (Kind::Number | Kind::Size | Kind::Duration, _) => {
+                        (f.value, f.value2) = ("3".into(), "4".into())
+                    }
                     (Kind::Date, "within") => f.value = "7".into(),
-                    (Kind::Date, "between") => (f.value, f.value2) = ("2024-01-02".into(), "2024-01-05".into()),
+                    (Kind::Date, "between") => {
+                        (f.value, f.value2) = ("2024-01-02".into(), "2024-01-05".into())
+                    }
                     (Kind::Date, _) => f.value = "2024-01-02".into(),
                     (Kind::Tags | Kind::Folders, _) => f.value = "a, b".into(),
                     _ => {}
                 }
-                let v = RuleDraft::Edit { fields: f.clone(), stored: None }.to_json().unwrap();
-                let RuleDraft::Edit { fields: back, .. } = RuleDraft::from_json(&v) else { panic!("{v}") };
+                let v = RuleDraft::Edit {
+                    fields: f.clone(),
+                    stored: None,
+                }
+                .to_json()
+                .unwrap();
+                let RuleDraft::Edit { fields: back, .. } = RuleDraft::from_json(&v) else {
+                    panic!("{v}")
+                };
                 assert_eq!(back, f, "{v}");
             }
         }

@@ -173,7 +173,11 @@ struct MapTransform {
 
 impl Default for MapTransform {
     fn default() -> Self {
-        MapTransform { scale: [1.0; 2], offset: [0.0; 2], rotation: 0.0 }
+        MapTransform {
+            scale: [1.0; 2],
+            offset: [0.0; 2],
+            rotation: 0.0,
+        }
     }
 }
 
@@ -188,7 +192,10 @@ impl MapTransform {
         let (s, c) = self.rotation.to_radians().sin_cos();
         let (u, v) = (c * uv[0] + s * uv[1], -s * uv[0] + c * uv[1]);
         let k = |x: f32| if x == 0.0 { 1.0 } else { x };
-        [u * k(self.scale[0]) + self.offset[0], 1.0 - (v * k(self.scale[1]) + self.offset[1])]
+        [
+            u * k(self.scale[0]) + self.offset[0],
+            1.0 - (v * k(self.scale[1]) + self.offset[1]),
+        ]
     }
 }
 
@@ -231,10 +238,17 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
             if let Some(c) = image.average() {
                 m.color = Some(c);
             }
-            m.loaded = Some(Texture { image, tint: [1.0; 3], alpha_cutoff: None });
+            m.loaded = Some(Texture {
+                image,
+                tint: [1.0; 3],
+                alpha_cutoff: None,
+            });
         }
     }
-    Model { meshes: build(&scene) }.finish()
+    Model {
+        meshes: build(&scene),
+    }
+    .finish()
 }
 
 fn read_editor(body: &[u8], scene: &mut Scene) -> Result<()> {
@@ -262,7 +276,10 @@ fn read_object(body: &[u8], scene: &mut Scene) -> Result<()> {
 }
 
 fn read_mesh(name: String, body: &[u8]) -> Result<Object> {
-    let mut o = Object { name, ..Object::default() };
+    let mut o = Object {
+        name,
+        ..Object::default()
+    };
     for c in chunks(body) {
         let (id, body) = c?;
         match id {
@@ -282,21 +299,36 @@ fn read_vertices(body: &[u8]) -> Result<Vec<V3>> {
     let mut r = Reader { b: body };
     let n = r.u16()? as usize;
     let data = r.records(n, 12)?;
-    Ok(data.as_chunks::<12>().0.iter().map(|v| [f32_at(v, 0), f32_at(v, 4), f32_at(v, 8)]).collect())
+    Ok(data
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .map(|v| [f32_at(v, 0), f32_at(v, 4), f32_at(v, 8)])
+        .collect())
 }
 
 fn read_tex_coords(body: &[u8]) -> Result<Vec<[f32; 2]>> {
     let mut r = Reader { b: body };
     let n = r.u16()? as usize;
     let data = r.records(n, 8)?;
-    Ok(data.as_chunks::<8>().0.iter().map(|v| [f32_at(v, 0), f32_at(v, 4)].map(|x| if x.is_finite() { x } else { 0.0 })).collect())
+    Ok(data
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|v| [f32_at(v, 0), f32_at(v, 4)].map(|x| if x.is_finite() { x } else { 0.0 }))
+        .collect())
 }
 
 fn read_faces(body: &[u8], o: &mut Object) -> Result<()> {
     let mut r = Reader { b: body };
     let n = r.u16()? as usize;
     let data = r.records(n, 8)?;
-    o.faces = data.as_chunks::<8>().0.iter().map(|f| [0, 2, 4].map(|k| u16::from_le_bytes([f[k], f[k + 1]]))).collect();
+    o.faces = data
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|f| [0, 2, 4].map(|k| u16::from_le_bytes([f[k], f[k + 1]])))
+        .collect();
     for c in chunks(r.rest()) {
         let (id, body) = c?;
         match id {
@@ -305,12 +337,23 @@ fn read_faces(body: &[u8], o: &mut Object) -> Result<()> {
                 let name = r.cstr()?;
                 let n = r.u16()? as usize;
                 let data = r.records(n, 2)?;
-                let faces = data.as_chunks::<2>().0.iter().map(|f| u16::from_le_bytes([f[0], f[1]])).collect();
+                let faces = data
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|f| u16::from_le_bytes([f[0], f[1]]))
+                    .collect();
                 o.groups.push((name, faces));
             }
             SMOOTHING => {
                 // One u32 per face; a short chunk leaves the rest at 0.
-                let mut masks: Vec<u32> = body.as_chunks::<4>().0.iter().take(o.faces.len()).map(|m| u32::from_le_bytes([m[0], m[1], m[2], m[3]])).collect();
+                let mut masks: Vec<u32> = body
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .take(o.faces.len())
+                    .map(|m| u32::from_le_bytes([m[0], m[1], m[2], m[3]]))
+                    .collect();
                 masks.resize(o.faces.len(), 0);
                 o.smoothing = Some(masks);
             }
@@ -321,7 +364,10 @@ fn read_faces(body: &[u8], o: &mut Object) -> Result<()> {
 }
 
 fn read_material(body: &[u8]) -> Result<Mat> {
-    let mut m = Mat { opacity: 1.0, ..Mat::default() };
+    let mut m = Mat {
+        opacity: 1.0,
+        ..Mat::default()
+    };
     for c in chunks(body) {
         let (id, body) = c?;
         match id {
@@ -358,15 +404,26 @@ fn read_diffuse(body: &[u8], m: &mut Mat) -> Result<()> {
         let (id, body) = c?;
         let mut r = Reader { b: body };
         let (color, gamma) = match id {
-            COLOR_FLOAT | COLOR_FLOAT_GAMMA => ([r.f32()?, r.f32()?, r.f32()?], id == COLOR_FLOAT_GAMMA),
+            COLOR_FLOAT | COLOR_FLOAT_GAMMA => {
+                ([r.f32()?, r.f32()?, r.f32()?], id == COLOR_FLOAT_GAMMA)
+            }
             COLOR_BYTE | COLOR_BYTE_GAMMA => {
                 let b = r.take(3)?;
-                ([b[0], b[1], b[2]].map(|c| f32::from(c) / 255.0), id == COLOR_BYTE_GAMMA)
+                (
+                    [b[0], b[1], b[2]].map(|c| f32::from(c) / 255.0),
+                    id == COLOR_BYTE_GAMMA,
+                )
             }
             _ => continue,
         };
         if m.color.is_none() || (gamma && !m.gamma) {
-            m.color = Some(color.map(|c| if c.is_finite() { c.clamp(0.0, 1.0) } else { 0.0 }));
+            m.color = Some(color.map(|c| {
+                if c.is_finite() {
+                    c.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            }));
             m.gamma = gamma;
         }
     }
@@ -390,7 +447,11 @@ fn read_transparency(body: &[u8], m: &mut Mat) -> Result<()> {
 }
 
 fn build(scene: &Scene) -> Vec<Mesh> {
-    scene.objects.iter().flat_map(|o| build_object(o, &scene.materials)).collect()
+    scene
+        .objects
+        .iter()
+        .flat_map(|o| build_object(o, &scene.materials))
+        .collect()
 }
 
 /// A face with its corners in range of the vertex list.
@@ -407,8 +468,16 @@ fn build_object(o: &Object, materials: &[Mat]) -> Vec<Mesh> {
         .enumerate()
         .map(|(i, f)| {
             let corners = f.map(usize::from);
-            let smooth = o.smoothing.as_ref().and_then(|s| s.get(i)).copied().unwrap_or(0);
-            corners.iter().all(|&c| c < n).then_some(Face { corners, smooth })
+            let smooth = o
+                .smoothing
+                .as_ref()
+                .and_then(|s| s.get(i))
+                .copied()
+                .unwrap_or(0);
+            corners
+                .iter()
+                .all(|&c| c < n)
+                .then_some(Face { corners, smooth })
         })
         .collect();
     // Which group each face is in: the first that lists it.
@@ -427,11 +496,16 @@ fn build_object(o: &Object, materials: &[Mat]) -> Vec<Mesh> {
     }
     // One coordinate per vertex, or none.
     let uvs = o.uvs.as_deref().filter(|u| u.len() == n);
-    let normals = o.smoothing.is_some().then(|| corner_normals(&o.positions, &faces));
+    let normals = o
+        .smoothing
+        .is_some()
+        .then(|| corner_normals(&o.positions, &faces));
     let mut meshes = Vec::new();
     // One mesh per group name, then the faces in none.
     for g in (0..names.len()).map(Some).chain([None]) {
-        let members: Vec<usize> = (0..faces.len()).filter(|&i| group_of[i] == g && faces[i].is_some()).collect();
+        let members: Vec<usize> = (0..faces.len())
+            .filter(|&i| group_of[i] == g && faces[i].is_some())
+            .collect();
         if members.is_empty() {
             continue;
         }
@@ -463,7 +537,12 @@ fn build_object(o: &Object, materials: &[Mat]) -> Vec<Mesh> {
 }
 
 /// The listed faces over the vertices they use, as in the file.
-fn shared_mesh(positions: &[V3], faces: &[Option<Face>], uvs: Option<&[[f32; 2]]>, members: &[usize]) -> Mesh {
+fn shared_mesh(
+    positions: &[V3],
+    faces: &[Option<Face>],
+    uvs: Option<&[[f32; 2]]>,
+    members: &[usize],
+) -> Mesh {
     let mut remap: Vec<Option<u32>> = vec![None; positions.len()];
     let mut mesh = Mesh::default();
     let mut out_uvs = Vec::new();
@@ -484,7 +563,13 @@ fn shared_mesh(positions: &[V3], faces: &[Option<Face>], uvs: Option<&[[f32; 2]]
 
 /// The listed faces with three own vertices each, carrying `normals`
 /// (three per face, in face order).
-fn split_mesh(positions: &[V3], faces: &[Option<Face>], normals: &[[V3; 3]], uvs: Option<&[[f32; 2]]>, members: &[usize]) -> Mesh {
+fn split_mesh(
+    positions: &[V3],
+    faces: &[Option<Face>],
+    normals: &[[V3; 3]],
+    uvs: Option<&[[f32; 2]]>,
+    members: &[usize],
+) -> Mesh {
     let mut mesh = Mesh::default();
     let mut out_uvs = Vec::with_capacity(if uvs.is_some() { members.len() * 3 } else { 0 });
     let mut out_normals = Vec::with_capacity(members.len() * 3);
@@ -543,9 +628,18 @@ fn corner_normals(positions: &[V3], faces: &[Option<Face>]) -> Vec<[V3; 3]> {
             f.corners.map(|corner| {
                 let place = weld[corner];
                 *cache.entry((place, f.smooth)).or_insert_with(|| {
-                    let sum = at.get(&place).into_iter().flatten().filter(|(m, _)| m & f.smooth != 0).fold([0.0; 3], |s, (_, n)| math::add(s, *n));
+                    let sum = at
+                        .get(&place)
+                        .into_iter()
+                        .flatten()
+                        .filter(|(m, _)| m & f.smooth != 0)
+                        .fold([0.0; 3], |s, (_, n)| math::add(s, *n));
                     let n = math::normalize(sum);
-                    if n == [0.0; 3] { face_normal(a, b, c) } else { n }
+                    if n == [0.0; 3] {
+                        face_normal(a, b, c)
+                    } else {
+                        n
+                    }
                 })
             })
         })
@@ -563,13 +657,33 @@ mod tests {
     #[test]
     fn texture_next_to_the_file_gives_the_colour() {
         let mut png = Vec::new();
-        image::RgbImage::from_pixel(2, 2, image::Rgb([0, 0, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-        let mat = cat(&[chunk(MAT_NAME, &cstr("t")), red_byte(), chunk(MAT_TEXTURE, &chunk(MAT_TEXTURE_FILE, &cstr("BLUE.PNG")))]);
+        image::RgbImage::from_pixel(2, 2, image::Rgb([0, 0, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mat = cat(&[
+            chunk(MAT_NAME, &cstr("t")),
+            red_byte(),
+            chunk(MAT_TEXTURE, &chunk(MAT_TEXTURE_FILE, &cstr("BLUE.PNG"))),
+        ]);
         let f = file(&[mat], &[("t", all(12))], None);
         let side = |n: &str| (n == "BLUE.PNG").then(|| png.clone());
-        assert_eq!(super::parse(&f, &side).unwrap().meshes[0].material.as_ref().unwrap().color, [0.0, 0.0, 1.0]);
+        assert_eq!(
+            super::parse(&f, &side).unwrap().meshes[0]
+                .material
+                .as_ref()
+                .unwrap()
+                .color,
+            [0.0, 0.0, 1.0]
+        );
         // Missing image: the diffuse colour.
-        assert_eq!(parse(&f).unwrap().meshes[0].material.as_ref().unwrap().color, [1.0, 0.0, 0.0]);
+        assert_eq!(
+            parse(&f).unwrap().meshes[0]
+                .material
+                .as_ref()
+                .unwrap()
+                .color,
+            [1.0, 0.0, 0.0]
+        );
     }
 
     /// Cube corner `i` maps to this, in the file's v-up space.
@@ -590,13 +704,21 @@ mod tests {
     fn uvs_match(m: &Model, want: impl Fn(usize) -> [f32; 2]) -> bool {
         m.meshes.iter().all(|mesh| {
             let uvs = mesh.uvs.as_ref().unwrap();
-            uvs.len() == mesh.positions.len() && mesh.positions.iter().zip(uvs).all(|(p, uv)| near(*uv, want((0..8).find(|&i| corner(i) == *p).unwrap())))
+            uvs.len() == mesh.positions.len()
+                && mesh
+                    .positions
+                    .iter()
+                    .zip(uvs)
+                    .all(|(p, uv)| near(*uv, want((0..8).find(|&i| corner(i) == *p).unwrap())))
         })
     }
 
     /// A texture map chunk: file name, then the sub-chunks given.
     fn map_chunk(name: &str, subs: &[Vec<u8>]) -> Vec<u8> {
-        chunk(MAT_TEXTURE, &cat(&[chunk(MAT_TEXTURE_FILE, &cstr(name)), subs.concat()]))
+        chunk(
+            MAT_TEXTURE,
+            &cat(&[chunk(MAT_TEXTURE_FILE, &cstr(name)), subs.concat()]),
+        )
     }
 
     fn float_chunk(id: u16, v: f32) -> Vec<u8> {
@@ -608,7 +730,10 @@ mod tests {
         // Shared vertices (no smoothing groups) and split ones (with).
         for smooth in [None, Some(&[1u32; 12][..])] {
             let m = parse(&file_uv(&[], &[], smooth, &cube_uvs())).unwrap();
-            assert_eq!(m.meshes[0].positions.len(), if smooth.is_some() { 36 } else { 8 });
+            assert_eq!(
+                m.meshes[0].positions.len(),
+                if smooth.is_some() { 36 } else { 8 }
+            );
             assert!(uvs_match(&m, |i| [corner_uv(i)[0], 1.0 - corner_uv(i)[1]]));
             // No texture without a material that has one.
             assert!(m.meshes[0].texture.is_none());
@@ -629,20 +754,39 @@ mod tests {
         let side = |n: &str| (n == "tex.png").then(|| png.clone());
         let flags = |f: u16| chunk(MAP_TILING, &f.to_le_bytes());
         let with = |subs: &[Vec<u8>]| {
-            let mat = cat(&[chunk(MAT_NAME, &cstr("t")), red_byte(), map_chunk("tex.png", subs)]);
-            super::parse(&file_uv(&[mat], &[("t", all(12))], None, &cube_uvs()), &side).unwrap()
+            let mat = cat(&[
+                chunk(MAT_NAME, &cstr("t")),
+                red_byte(),
+                map_chunk("tex.png", subs),
+            ]);
+            super::parse(
+                &file_uv(&[mat], &[("t", all(12))], None, &cube_uvs()),
+                &side,
+            )
+            .unwrap()
         };
         let m = with(&[flags(0x0010)]);
         let mesh = &m.meshes[0];
         let t = mesh.texture.as_ref().unwrap();
-        assert_eq!((t.image.width, t.image.height, t.tint, t.alpha_cutoff), (2, 2, [1.0; 3], None));
+        assert_eq!(
+            (t.image.width, t.image.height, t.tint, t.alpha_cutoff),
+            (2, 2, [1.0; 3], None)
+        );
         // The material colour is the picture's average, not the diffuse red.
         let avg = mesh.material.as_ref().unwrap().color;
         assert!((avg[1] - 0.5).abs() < 1e-3 && (avg[0] - 0.5).abs() < 1e-3);
         assert!(mesh.textured().is_some());
         // Scale then offset (no rotation), then v flipped.
-        let m = with(&[float_chunk(MAP_U_SCALE, 2.0), float_chunk(MAP_V_SCALE, 3.0), float_chunk(MAP_U_OFFSET, 0.25), float_chunk(MAP_V_OFFSET, 0.5)]);
-        assert!(uvs_match(&m, |i| [corner_uv(i)[0] * 2.0 + 0.25, 1.0 - (corner_uv(i)[1] * 3.0 + 0.5)]));
+        let m = with(&[
+            float_chunk(MAP_U_SCALE, 2.0),
+            float_chunk(MAP_V_SCALE, 3.0),
+            float_chunk(MAP_U_OFFSET, 0.25),
+            float_chunk(MAP_V_OFFSET, 0.5),
+        ]);
+        assert!(uvs_match(&m, |i| [
+            corner_uv(i)[0] * 2.0 + 0.25,
+            1.0 - (corner_uv(i)[1] * 3.0 + 0.5)
+        ]));
         // Rotation of 90 degrees: (u, v) -> (v, -u), as three.js does about (0, 0).
         let m = with(&[float_chunk(MAP_ROTATION, 90.0)]);
         assert!(uvs_match(&m, |i| [corner_uv(i)[1], 1.0 + corner_uv(i)[0]]));
@@ -650,7 +794,11 @@ mod tests {
 
     #[test]
     fn missing_texture_keeps_the_diffuse_colour_and_the_coordinates() {
-        let mat = cat(&[chunk(MAT_NAME, &cstr("t")), red_byte(), map_chunk("gone.png", &[chunk(MAP_TILING, &0x10u16.to_le_bytes())])]);
+        let mat = cat(&[
+            chunk(MAT_NAME, &cstr("t")),
+            red_byte(),
+            map_chunk("gone.png", &[chunk(MAP_TILING, &0x10u16.to_le_bytes())]),
+        ]);
         let m = parse(&file_uv(&[mat], &[("t", all(12))], None, &cube_uvs())).unwrap();
         let mesh = &m.meshes[0];
         assert!(mesh.texture.is_none());
@@ -666,7 +814,11 @@ mod tests {
             asked.borrow_mut().push(n.to_string());
             (!n.contains("..")).then(|| png.clone())
         };
-        let mat = cat(&[chunk(MAT_NAME, &cstr("t")), red_byte(), map_chunk("../up/tex.png", &[])]);
+        let mat = cat(&[
+            chunk(MAT_NAME, &cstr("t")),
+            red_byte(),
+            map_chunk("../up/tex.png", &[]),
+        ]);
         super::parse(&file(&[mat], &[("t", all(12))], None), &side).unwrap();
         assert!(asked.borrow().iter().all(|n| !n.contains("..")));
     }
@@ -677,12 +829,17 @@ mod tests {
         let path = dir.path().join("cube.3ds");
         std::fs::write(&path, red_cube()).unwrap();
         let img = super::super::raster::thumbnail(&path, "3ds").unwrap();
-        assert!(img.pixels().any(|p| p[3] == 255 && p[0] > 100 && p[1] < 40 && p[2] < 40));
+        assert!(
+            img.pixels()
+                .any(|p| p[3] == 255 && p[0] > 100 && p[1] < 40 && p[2] < 40)
+        );
     }
 
     #[test]
     fn many_smoothing_masks_at_one_vertex_stay_fast() {
-        let faces: Vec<[u16; 3]> = (0..65535u32).map(|i| [0, (i % 6 + 1) as u16, (i % 6 + 2) as u16]).collect();
+        let faces: Vec<[u16; 3]> = (0..65535u32)
+            .map(|i| [0, (i % 6 + 1) as u16, (i % 6 + 2) as u16])
+            .collect();
         let smooth: Vec<u32> = (0..65535u32).map(|i| i + 1).collect();
         let mut obj = cstr("fan");
         obj.extend(chunk(TRI_MESH, &mesh_chunk(&faces, &[], Some(&smooth))));
@@ -745,11 +902,20 @@ mod tests {
         color_chunk(COLOR_BYTE, &[255, 0, 0])
     }
 
-    fn mesh_chunk(faces: &[[u16; 3]], groups: &[(&str, Vec<u16>)], smooth: Option<&[u32]>) -> Vec<u8> {
+    fn mesh_chunk(
+        faces: &[[u16; 3]],
+        groups: &[(&str, Vec<u16>)],
+        smooth: Option<&[u32]>,
+    ) -> Vec<u8> {
         mesh_chunk_uv(faces, groups, smooth, &[[0.0; 2]; 8])
     }
 
-    fn mesh_chunk_uv(faces: &[[u16; 3]], groups: &[(&str, Vec<u16>)], smooth: Option<&[u32]>, uvs: &[[f32; 2]]) -> Vec<u8> {
+    fn mesh_chunk_uv(
+        faces: &[[u16; 3]],
+        groups: &[(&str, Vec<u16>)],
+        smooth: Option<&[u32]>,
+        uvs: &[[f32; 2]],
+    ) -> Vec<u8> {
         let mut verts = 8u16.to_le_bytes().to_vec();
         for i in 0..8 {
             verts.extend(corner(i).iter().flat_map(|c| c.to_le_bytes()));
@@ -766,20 +932,36 @@ mod tests {
             fl.extend(chunk(FACE_MATERIAL, &g));
         }
         if let Some(s) = smooth {
-            fl.extend(chunk(SMOOTHING, &s.iter().flat_map(|m| m.to_le_bytes()).collect::<Vec<_>>()));
+            fl.extend(chunk(
+                SMOOTHING,
+                &s.iter().flat_map(|m| m.to_le_bytes()).collect::<Vec<_>>(),
+            ));
         }
         let mut uv = (uvs.len() as u16).to_le_bytes().to_vec();
         uv.extend(uvs.iter().flatten().flat_map(|c| c.to_le_bytes()));
-        cat(&[chunk(VERTICES, &verts), chunk(FACES, &fl), chunk(TEX_COORDS, &uv), chunk(LOCAL_AXES, &[0u8; 48])])
+        cat(&[
+            chunk(VERTICES, &verts),
+            chunk(FACES, &fl),
+            chunk(TEX_COORDS, &uv),
+            chunk(LOCAL_AXES, &[0u8; 48]),
+        ])
     }
 
     fn file(materials: &[Vec<u8>], groups: &[(&str, Vec<u16>)], smooth: Option<&[u32]>) -> Vec<u8> {
         file_uv(materials, groups, smooth, &[[0.0; 2]; 8])
     }
 
-    fn file_uv(materials: &[Vec<u8>], groups: &[(&str, Vec<u16>)], smooth: Option<&[u32]>, uvs: &[[f32; 2]]) -> Vec<u8> {
+    fn file_uv(
+        materials: &[Vec<u8>],
+        groups: &[(&str, Vec<u16>)],
+        smooth: Option<&[u32]>,
+        uvs: &[[f32; 2]],
+    ) -> Vec<u8> {
         let mut obj = cstr("cube");
-        obj.extend(chunk(TRI_MESH, &mesh_chunk_uv(&cube_faces(), groups, smooth, uvs)));
+        obj.extend(chunk(
+            TRI_MESH,
+            &mesh_chunk_uv(&cube_faces(), groups, smooth, uvs),
+        ));
         let mut editor = chunk(OBJECT, &obj);
         for m in materials {
             editor.extend(chunk(MATERIAL, m));
@@ -806,7 +988,10 @@ mod tests {
         assert_eq!(m.triangle_count(), 12);
         assert_eq!(m.bounds(), Some(([0.0; 3], [1.0; 3])));
         let mat = m.meshes[0].material.as_ref().unwrap();
-        assert_eq!((mat.name.as_str(), mat.color, mat.opacity), ("red", [1.0, 0.0, 0.0], 1.0));
+        assert_eq!(
+            (mat.name.as_str(), mat.color, mat.opacity),
+            ("red", [1.0, 0.0, 0.0], 1.0)
+        );
         assert_eq!(m.meshes[0].name, "cube");
         assert_eq!(m.meshes[0].positions.len(), 8);
         assert!(m.meshes[0].normals.is_none());
@@ -816,31 +1001,56 @@ mod tests {
     fn colour_forms() {
         let f32s = |c: [f32; 3]| c.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>();
         for (c, want) in [
-            (color_chunk(COLOR_FLOAT, &f32s([0.0, 0.5, 1.0])), [0.0, 0.5, 1.0]),
-            (color_chunk(COLOR_FLOAT_GAMMA, &f32s([1.0, 0.0, 0.25])), [1.0, 0.0, 0.25]),
+            (
+                color_chunk(COLOR_FLOAT, &f32s([0.0, 0.5, 1.0])),
+                [0.0, 0.5, 1.0],
+            ),
+            (
+                color_chunk(COLOR_FLOAT_GAMMA, &f32s([1.0, 0.0, 0.25])),
+                [1.0, 0.0, 0.25],
+            ),
             (color_chunk(COLOR_BYTE_GAMMA, &[0, 255, 0]), [0.0, 1.0, 0.0]),
         ] {
             let m = parse(&file(&[material("c", c)], &[("c", all(12))], None)).unwrap();
             assert_eq!(m.meshes[0].material.as_ref().unwrap().color, want);
         }
         // The gamma-corrected form wins over the linear one.
-        let both = chunk(MAT_DIFFUSE, &cat(&[chunk(COLOR_BYTE, &[255, 0, 0]), chunk(COLOR_BYTE_GAMMA, &[0, 0, 255])]));
+        let both = chunk(
+            MAT_DIFFUSE,
+            &cat(&[
+                chunk(COLOR_BYTE, &[255, 0, 0]),
+                chunk(COLOR_BYTE_GAMMA, &[0, 0, 255]),
+            ]),
+        );
         let m = parse(&file(&[material("c", both)], &[("c", all(12))], None)).unwrap();
-        assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [0.0, 0.0, 1.0]);
+        assert_eq!(
+            m.meshes[0].material.as_ref().unwrap().color,
+            [0.0, 0.0, 1.0]
+        );
     }
 
     #[test]
     fn transparency_and_texture() {
         let mut mat = material("glass", red_byte());
-        mat.extend(chunk(MAT_TRANSPARENCY, &chunk(PERCENT_INT, &25u16.to_le_bytes())));
+        mat.extend(chunk(
+            MAT_TRANSPARENCY,
+            &chunk(PERCENT_INT, &25u16.to_le_bytes()),
+        ));
         let m = parse(&file(&[mat], &[("glass", all(12))], None)).unwrap();
         assert_eq!(m.meshes[0].material.as_ref().unwrap().opacity, 0.75);
         assert!(m.meshes[0].surface.blend);
         let mut mat = material("glass", red_byte());
-        mat.extend(chunk(MAT_TRANSPARENCY, &chunk(PERCENT_FLOAT, &0.5f32.to_le_bytes())));
+        mat.extend(chunk(
+            MAT_TRANSPARENCY,
+            &chunk(PERCENT_FLOAT, &0.5f32.to_le_bytes()),
+        ));
         let m = parse(&file(&[mat], &[("glass", all(12))], None)).unwrap();
         assert_eq!(m.meshes[0].material.as_ref().unwrap().opacity, 0.5);
-        let mat = read_material(&cat(&[chunk(MAT_NAME, &cstr("t")), chunk(MAT_TEXTURE, &chunk(MAT_TEXTURE_FILE, &cstr("wood.jpg")))])).unwrap();
+        let mat = read_material(&cat(&[
+            chunk(MAT_NAME, &cstr("t")),
+            chunk(MAT_TEXTURE, &chunk(MAT_TEXTURE_FILE, &cstr("wood.jpg"))),
+        ]))
+        .unwrap();
         assert_eq!(mat.texture.as_deref(), Some("wood.jpg"));
     }
 
@@ -853,12 +1063,29 @@ mod tests {
         };
         // Shared vertices, and split ones with smoothing groups.
         for smooth in [None, Some(&[1u32; 12][..])] {
-            let m = parse(&file(&[transparent(chunk(PERCENT_INT, &50u16.to_le_bytes()))], &[("glass", all(12))], smooth)).unwrap();
+            let m = parse(&file(
+                &[transparent(chunk(PERCENT_INT, &50u16.to_le_bytes()))],
+                &[("glass", all(12))],
+                smooth,
+            ))
+            .unwrap();
             assert!(m.meshes[0].surface.blend);
-            assert!(m.meshes[0].surface.bump_map.is_none() && m.meshes[0].surface.normal_map.is_none());
-            let m = parse(&file(&[transparent(chunk(PERCENT_INT, &0u16.to_le_bytes()))], &[("glass", all(12))], smooth)).unwrap();
+            assert!(
+                m.meshes[0].surface.bump_map.is_none() && m.meshes[0].surface.normal_map.is_none()
+            );
+            let m = parse(&file(
+                &[transparent(chunk(PERCENT_INT, &0u16.to_le_bytes()))],
+                &[("glass", all(12))],
+                smooth,
+            ))
+            .unwrap();
             assert!(!m.meshes[0].surface.blend);
-            let m = parse(&file(&[transparent(chunk(PERCENT_FLOAT, &f32::NAN.to_le_bytes()))], &[("glass", all(12))], smooth)).unwrap();
+            let m = parse(&file(
+                &[transparent(chunk(PERCENT_FLOAT, &f32::NAN.to_le_bytes()))],
+                &[("glass", all(12))],
+                smooth,
+            ))
+            .unwrap();
             assert!(!m.meshes[0].surface.blend);
         }
         assert!(!parse(&red_cube()).unwrap().meshes[0].surface.blend);
@@ -866,19 +1093,52 @@ mod tests {
 
     #[test]
     fn faces_split_across_materials() {
-        let mats = [material("red", red_byte()), material("blue", color_chunk(COLOR_BYTE, &[0, 0, 255]))];
+        let mats = [
+            material("red", red_byte()),
+            material("blue", color_chunk(COLOR_BYTE, &[0, 0, 255])),
+        ];
         // Faces 0..4 red, 4..9 blue, 11 in a group without a material, the
         // rest (9, 10) in none.
-        let groups = [("red", all(4)), ("blue", (4..9).collect()), ("ghost", vec![11])];
+        let groups = [
+            ("red", all(4)),
+            ("blue", (4..9).collect()),
+            ("ghost", vec![11]),
+        ];
         let m = parse(&file(&mats, &groups, None)).unwrap();
-        let counts: Vec<_> = m.meshes.iter().map(|m| (m.material.as_ref().map(|m| m.name.clone()), m.triangle_count())).collect();
-        assert_eq!(counts, [(Some("red".into()), 4), (Some("blue".into()), 5), (None, 1), (None, 2)]);
+        let counts: Vec<_> = m
+            .meshes
+            .iter()
+            .map(|m| {
+                (
+                    m.material.as_ref().map(|m| m.name.clone()),
+                    m.triangle_count(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                (Some("red".into()), 4),
+                (Some("blue".into()), 5),
+                (None, 1),
+                (None, 2)
+            ]
+        );
     }
 
     #[test]
     fn ungrouped_faces_make_a_mesh_without_material() {
-        let m = parse(&file(&[material("red", red_byte())], &[("red", all(4))], None)).unwrap();
-        let counts: Vec<_> = m.meshes.iter().map(|m| (m.material.is_some(), m.triangle_count())).collect();
+        let m = parse(&file(
+            &[material("red", red_byte())],
+            &[("red", all(4))],
+            None,
+        ))
+        .unwrap();
+        let counts: Vec<_> = m
+            .meshes
+            .iter()
+            .map(|m| (m.material.is_some(), m.triangle_count()))
+            .collect();
         assert_eq!(counts, [(true, 4), (false, 8)]);
     }
 
@@ -900,7 +1160,11 @@ mod tests {
     fn normals_at(m: &Model, p: V3) -> Vec<V3> {
         let mesh = &m.meshes[0];
         let n = mesh.normals.as_ref().unwrap();
-        mesh.indices.iter().filter(|&&i| mesh.positions[i as usize] == p).map(|&i| n[i as usize]).collect()
+        mesh.indices
+            .iter()
+            .filter(|&&i| mesh.positions[i as usize] == p)
+            .map(|&i| n[i as usize])
+            .collect()
     }
 
     #[test]
@@ -930,18 +1194,30 @@ mod tests {
     fn smoothing_only_joins_faces_sharing_a_bit() {
         // Sides 2 (y = 0) and 4 (z = 0) share bit 1 on top of their own, the
         // others are alone: their common edge is rounded, the rest stays flat.
-        let smooth: Vec<u32> = (0..12).map(|i| (1 << (i / 2 + 1)) | if i / 2 == 2 || i / 2 == 4 { 1 } else { 0 }).collect();
+        let smooth: Vec<u32> = (0..12)
+            .map(|i| (1 << (i / 2 + 1)) | if i / 2 == 2 || i / 2 == 4 { 1 } else { 0 })
+            .collect();
         let m = parse(&file(&[], &[], Some(&smooth))).unwrap();
         let at = normals_at(&m, [0.0; 3]);
         let d = 1.0 / 2f32.sqrt();
-        let rounded = at.iter().filter(|n| n[0].abs() < 1e-4 && (n[1] + d).abs() < 1e-4 && (n[2] + d).abs() < 1e-4).count();
+        let rounded = at
+            .iter()
+            .filter(|n| n[0].abs() < 1e-4 && (n[1] + d).abs() < 1e-4 && (n[2] + d).abs() < 1e-4)
+            .count();
         assert_eq!(rounded, 2, "{at:?}");
-        assert!(at.iter().any(|n| (n[0] + 1.0).abs() < 1e-4), "the x = 0 side stays flat");
+        assert!(
+            at.iter().any(|n| (n[0] + 1.0).abs() < 1e-4),
+            "the x = 0 side stays flat"
+        );
     }
 
     #[test]
     fn truncations_and_corruption_do_not_panic() {
-        let full = file(&[material("red", red_byte())], &[("red", all(12))], Some(&[1; 12]));
+        let full = file(
+            &[material("red", red_byte())],
+            &[("red", all(12))],
+            Some(&[1; 12]),
+        );
         assert!(parse(&full).is_ok());
         for n in 0..full.len() {
             let _ = parse(&full[..n]);

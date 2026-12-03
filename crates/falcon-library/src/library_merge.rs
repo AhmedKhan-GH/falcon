@@ -62,7 +62,9 @@ pub enum MergeRefusal {
 
 /// Reads `source` to merge into `dest`.
 pub fn plan(dest: &Library, source: &Path) -> std::result::Result<MergePlan, MergeRefusal> {
-    let same = |a: &Path, b: &Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y);
+    let same = |a: &Path, b: &Path| {
+        a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+    };
     if same(dest.root(), source) {
         return Err(MergeRefusal::SameLibrary);
     }
@@ -71,9 +73,14 @@ pub fn plan(dest: &Library, source: &Path) -> std::result::Result<MergePlan, Mer
         return Err(MergeRefusal::NotALibrary);
     }
     let bytes = fs::read(&meta_path).map_err(|e| Error::io(&meta_path, e))?;
-    let metadata: LibraryMetadata = serde_json::from_slice(&bytes).map_err(|_| MergeRefusal::NotALibrary)?;
+    let metadata: LibraryMetadata =
+        serde_json::from_slice(&bytes).map_err(|_| MergeRefusal::NotALibrary)?;
     if crate::library::is_newer_than_app(&metadata.application_version) {
-        return Err(Error::NewerLibrary { path: source.to_path_buf(), version: metadata.application_version }.into());
+        return Err(Error::NewerLibrary {
+            path: source.to_path_buf(),
+            version: metadata.application_version,
+        }
+        .into());
     }
     let images = source.join("images");
     let mut item_dirs = Vec::new();
@@ -87,7 +94,11 @@ pub fn plan(dest: &Library, source: &Path) -> std::result::Result<MergePlan, Mer
         }
     }
     item_dirs.sort();
-    Ok(MergePlan { source: source.to_path_buf(), metadata, item_dirs })
+    Ok(MergePlan {
+        source: source.to_path_buf(),
+        metadata,
+        item_dirs,
+    })
 }
 
 /// Copies the plan's item folders that `dest_root` lacks into its
@@ -95,7 +106,12 @@ pub fn plan(dest: &Library, source: &Path) -> std::result::Result<MergePlan, Mer
 /// when `cancel` is set. Returns the folder names copied. A folder that
 /// fails to copy is skipped (its partial copy removed) and reported in the
 /// second list with the reason.
-pub fn copy_items(dest_root: &Path, plan: &MergePlan, cancel: &AtomicBool, mut progress: impl FnMut(usize, usize)) -> (Vec<String>, Vec<(String, String)>) {
+pub fn copy_items(
+    dest_root: &Path,
+    plan: &MergePlan,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(usize, usize),
+) -> (Vec<String>, Vec<(String, String)>) {
     let images = dest_root.join("images");
     let total = plan.item_dirs.len();
     let (mut copied, mut failed) = (Vec::new(), Vec::new());
@@ -107,7 +123,9 @@ pub fn copy_items(dest_root: &Path, plan: &MergePlan, cancel: &AtomicBool, mut p
         if !target.exists() {
             let tmp = images.join(format!(".{name}.merging"));
             let _ = fs::remove_dir_all(&tmp);
-            match copy_dir(&plan.source.join("images").join(name), &tmp).and_then(|()| fs::rename(&tmp, &target)) {
+            match copy_dir(&plan.source.join("images").join(name), &tmp)
+                .and_then(|()| fs::rename(&tmp, &target))
+            {
                 Ok(()) => copied.push(name.clone()),
                 Err(e) => {
                     let _ = fs::remove_dir_all(&tmp);
@@ -130,7 +148,10 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
         } else {
             fs::copy(entry.path(), &to)?;
             if let Ok(meta) = entry.metadata() {
-                let _ = filetime::set_file_mtime(&to, filetime::FileTime::from_last_modification_time(&meta));
+                let _ = filetime::set_file_mtime(
+                    &to,
+                    filetime::FileTime::from_last_modification_time(&meta),
+                );
             }
         }
     }
@@ -155,17 +176,29 @@ impl Library {
         let mut report = MergeReport::default();
         let mut known: HashSet<String> = self.folder_ids().into_iter().map(String::from).collect();
         for folder in &plan.metadata.folders {
-            report.folders += merge_folder(&mut self.metadata.folders, None, folder.clone(), &mut known);
+            report.folders +=
+                merge_folder(&mut self.metadata.folders, None, folder.clone(), &mut known);
         }
-        let smart_id = |v: &serde_json::Value| v.get("id").and_then(|i| i.as_str()).map(String::from);
-        let have: HashSet<String> = self.metadata.smart_folders.iter().filter_map(smart_id).collect();
+        let smart_id =
+            |v: &serde_json::Value| v.get("id").and_then(|i| i.as_str()).map(String::from);
+        let have: HashSet<String> = self
+            .metadata
+            .smart_folders
+            .iter()
+            .filter_map(smart_id)
+            .collect();
         for sf in &plan.metadata.smart_folders {
             if smart_id(sf).is_none_or(|id| !have.contains(&id)) {
                 self.metadata.smart_folders.push(sf.clone());
                 report.smart_folders += 1;
             }
         }
-        let have: HashSet<String> = self.metadata.tags_groups.iter().map(|g| g.id.clone()).collect();
+        let have: HashSet<String> = self
+            .metadata
+            .tags_groups
+            .iter()
+            .map(|g| g.id.clone())
+            .collect();
         for g in &plan.metadata.tags_groups {
             if !have.contains(&g.id) {
                 self.metadata.tags_groups.push(g.clone());
@@ -177,7 +210,12 @@ impl Library {
         for name in copied {
             let id = name.trim_end_matches(".info");
             let file = self.root().join("images").join(name).join("metadata.json");
-            let Ok(item) = fs::read_to_string(&file).map_err(|_| ()).and_then(|t| Item::from_json_str(&t).map_err(|_| ())) else { continue };
+            let Ok(item) = fs::read_to_string(&file)
+                .map_err(|_| ())
+                .and_then(|t| Item::from_json_str(&t).map_err(|_| ()))
+            else {
+                continue;
+            };
             if item.id != id || self.item(id).is_some() {
                 continue;
             }
@@ -194,7 +232,11 @@ impl Library {
 }
 
 /// [`merge_folder`] at the top level, for Add to Other Library.
-pub(crate) fn merge_folder_into(tree: &mut Vec<Folder>, folder: Folder, known: &mut HashSet<String>) -> usize {
+pub(crate) fn merge_folder_into(
+    tree: &mut Vec<Folder>,
+    folder: Folder,
+    known: &mut HashSet<String>,
+) -> usize {
     merge_folder(tree, None, folder, known)
 }
 
@@ -204,10 +246,18 @@ pub(crate) fn merge_folder_into(tree: &mut Vec<Folder>, folder: Folder, known: &
 /// added with its subtree, minus descendants whose ids are already known,
 /// which are merged the same way. Returns how many folders were added (a
 /// subtree counts as one).
-fn merge_folder(tree: &mut Vec<Folder>, parent: Option<&str>, mut folder: Folder, known: &mut HashSet<String>) -> usize {
+fn merge_folder(
+    tree: &mut Vec<Folder>,
+    parent: Option<&str>,
+    mut folder: Folder,
+    known: &mut HashSet<String>,
+) -> usize {
     if known.contains(&folder.id) {
         let id = folder.id.clone();
-        return std::mem::take(&mut folder.children).into_iter().map(|c| merge_folder(tree, Some(&id), c, known)).sum();
+        return std::mem::take(&mut folder.children)
+            .into_iter()
+            .map(|c| merge_folder(tree, Some(&id), c, known))
+            .sum();
     }
     let mut displaced = Vec::new();
     strip_known(&mut folder, known, &mut displaced);
@@ -225,7 +275,9 @@ fn merge_folder(tree: &mut Vec<Folder>, parent: Option<&str>, mut folder: Folder
 }
 
 fn strip_known(folder: &mut Folder, known: &HashSet<String>, displaced: &mut Vec<Folder>) {
-    let (dup, keep): (Vec<Folder>, Vec<Folder>) = std::mem::take(&mut folder.children).into_iter().partition(|c| known.contains(&c.id));
+    let (dup, keep): (Vec<Folder>, Vec<Folder>) = std::mem::take(&mut folder.children)
+        .into_iter()
+        .partition(|c| known.contains(&c.id));
     displaced.extend(dup);
     folder.children = keep;
     for c in &mut folder.children {
@@ -257,16 +309,29 @@ mod tests {
     fn import(lib: &mut Library, file: &str, folders: Vec<String>) -> String {
         let src = lib.root().parent().unwrap().join(file);
         fs::write(&src, file.as_bytes()).unwrap();
-        lib.import_file(&src, &ImportOptions { folders, ..Default::default() }).unwrap()
+        lib.import_file(
+            &src,
+            &ImportOptions {
+                folders,
+                ..Default::default()
+            },
+        )
+        .unwrap()
     }
 
     #[test]
     fn refuses_itself_and_non_libraries() {
         let d = tempfile::tempdir().unwrap();
         let lib = library(d.path(), "A.library");
-        assert!(matches!(plan(&lib, lib.root()), Err(MergeRefusal::SameLibrary)));
+        assert!(matches!(
+            plan(&lib, lib.root()),
+            Err(MergeRefusal::SameLibrary)
+        ));
         fs::create_dir(d.path().join("plain")).unwrap();
-        assert!(matches!(plan(&lib, &d.path().join("plain")), Err(MergeRefusal::NotALibrary)));
+        assert!(matches!(
+            plan(&lib, &d.path().join("plain")),
+            Err(MergeRefusal::NotALibrary)
+        ));
     }
 
     #[test]
@@ -289,13 +354,33 @@ mod tests {
         let mut seen = Vec::new();
         let (copied, failed) = copy_items(dest.root(), &plan, &cancel, |a, b| seen.push((a, b)));
         assert!(failed.is_empty());
-        assert_eq!(copied, vec![format!("{theirs}.info")], "the shared item stays as it is");
+        assert_eq!(
+            copied,
+            vec![format!("{theirs}.info")],
+            "the shared item stays as it is"
+        );
         assert_eq!(seen.last(), Some(&(2, 2)));
 
         let report = dest.finish_merge(&plan, &copied).unwrap();
-        assert_eq!((report.folders, report.items), (2, 1), "Sub inside Shared, and Fresh");
-        let shared_f = dest.all_folders().into_iter().find(|f| f.id == shared).unwrap().clone();
-        assert_eq!(shared_f.children.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), vec![sub.as_str()]);
+        assert_eq!(
+            (report.folders, report.items),
+            (2, 1),
+            "Sub inside Shared, and Fresh"
+        );
+        let shared_f = dest
+            .all_folders()
+            .into_iter()
+            .find(|f| f.id == shared)
+            .unwrap()
+            .clone();
+        assert_eq!(
+            shared_f
+                .children
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![sub.as_str()]
+        );
         assert_eq!(dest.metadata.folders.len(), 2);
         assert_eq!(dest.item(&theirs).unwrap().folders, vec![sub, fresh]);
         assert!(dest.item(&mine).is_some());
@@ -303,7 +388,12 @@ mod tests {
         let again = Library::open(dest.root()).unwrap();
         assert_eq!(again.items().len(), 2);
         assert_eq!(again.mtime.all, Some(2));
-        assert!(!dest.root().join("images").read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".merging")));
+        assert!(!dest.root().join("images").read_dir().unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".merging")
+        }));
     }
 
     #[test]

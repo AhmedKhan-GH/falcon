@@ -72,7 +72,8 @@ mod tests {
     fn png(w: u32, h: u32) -> Vec<u8> {
         let img = image::RgbaImage::from_pixel(w, h, image::Rgba([20, 140, 220, 255]));
         let mut out = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
         out
     }
 
@@ -88,7 +89,11 @@ mod tests {
         out
     }
 
-    fn affinity_file(padding: usize, thmb_override: Option<u64>, payload: Option<&[u8]>) -> Vec<u8> {
+    fn affinity_file(
+        padding: usize,
+        thmb_override: Option<u64>,
+        payload: Option<&[u8]>,
+    ) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&12u32.to_le_bytes());

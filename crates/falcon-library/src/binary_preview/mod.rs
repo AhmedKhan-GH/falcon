@@ -34,7 +34,22 @@ pub(crate) const HEAD: u64 = 16 << 20;
 
 /// The extensions this module reads a preview from.
 pub fn handles(ext: &str) -> bool {
-    matches!(ext.to_ascii_lowercase().as_str(), "eps" | "ai" | "ait" | "indd" | "indt" | "blend" | "skp" | "dwg" | "af" | "afdesign" | "afphoto" | "afpub" | "aftemplate")
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "eps"
+            | "ai"
+            | "ait"
+            | "indd"
+            | "indt"
+            | "blend"
+            | "skp"
+            | "dwg"
+            | "af"
+            | "afdesign"
+            | "afphoto"
+            | "afpub"
+            | "aftemplate"
+    )
 }
 
 /// The preview picture of the file at `path`; `None` when the format has none
@@ -61,7 +76,13 @@ pub(crate) fn read_head<R: Read>(r: &mut R, max: u64) -> Option<Vec<u8>> {
 
 /// `len` bytes at `offset`, when that range is inside a file of `file_len`
 /// bytes and no bigger than `cap`. Nothing is allocated before those checks.
-pub(crate) fn read_at(file: &mut File, file_len: u64, offset: u64, len: u64, cap: usize) -> Option<Vec<u8>> {
+pub(crate) fn read_at(
+    file: &mut File,
+    file_len: u64,
+    offset: u64,
+    len: u64,
+    cap: usize,
+) -> Option<Vec<u8>> {
     if len == 0 || len > cap as u64 || offset.checked_add(len)? > file_len {
         return None;
     }
@@ -73,7 +94,9 @@ pub(crate) fn read_at(file: &mut File, file_len: u64, offset: u64, len: u64, cap
 
 /// The little-endian `u32` at `at`, when it is inside `d`.
 pub(crate) fn le32(d: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(d.get(at..at.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        d.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 /// Where `needle` first starts in `hay`.
@@ -91,7 +114,12 @@ pub(crate) fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 /// Linear in the bytes read: at most [`MAX_SCAN`] are read, at most
 /// [`MAX_ITEM`] held, a stretch that outgrows that is dropped, and the scan
 /// ends after [`MAX_HITS`] offers or when `visit` breaks.
-pub(crate) fn scan<R: Read>(mut r: R, open: &[u8], close: &[u8], mut visit: impl FnMut(&[u8]) -> ControlFlow<()>) {
+pub(crate) fn scan<R: Read>(
+    mut r: R,
+    open: &[u8],
+    close: &[u8],
+    mut visit: impl FnMut(&[u8]) -> ControlFlow<()>,
+) {
     if open.is_empty() || close.is_empty() {
         return;
     }
@@ -127,7 +155,10 @@ pub(crate) fn scan<R: Read>(mut r: R, open: &[u8], close: &[u8], mut visit: impl
                 break;
             };
             let end = searched + e + close.len();
-            let start = window[..end].windows(open.len()).rposition(|w| w == open).unwrap_or(0);
+            let start = window[..end]
+                .windows(open.len())
+                .rposition(|w| w == open)
+                .unwrap_or(0);
             if end - start <= MAX_ITEM {
                 hits += 1;
                 if visit(&window[start..end]).is_break() || hits >= MAX_HITS {
@@ -165,7 +196,10 @@ mod tests {
 
     #[test]
     fn scan_finds_stretches_with_their_markers() {
-        assert_eq!(hits(b"xx<a>1</a>yy<a>22</a>", b"<a>", b"</a>"), vec![b"<a>1</a>".to_vec(), b"<a>22</a>".to_vec()]);
+        assert_eq!(
+            hits(b"xx<a>1</a>yy<a>22</a>", b"<a>", b"</a>"),
+            vec![b"<a>1</a>".to_vec(), b"<a>22</a>".to_vec()]
+        );
         assert!(hits(b"", b"<a>", b"</a>").is_empty());
         assert!(hits(b"<a>no close", b"<a>", b"</a>").is_empty());
         assert!(hits(b"</a>no open", b"<a>", b"</a>").is_empty());
@@ -173,7 +207,10 @@ mod tests {
 
     #[test]
     fn scan_starts_a_cut_off_stretch_at_the_last_opening() {
-        assert_eq!(hits(b"<a>cut<a>whole</a>", b"<a>", b"</a>"), vec![b"<a>whole</a>".to_vec()]);
+        assert_eq!(
+            hits(b"<a>cut<a>whole</a>", b"<a>", b"</a>"),
+            vec![b"<a>whole</a>".to_vec()]
+        );
     }
 
     #[test]
@@ -233,7 +270,19 @@ mod tests {
 
     #[test]
     fn unknown_extensions_are_not_handled() {
-        assert!(!handles("pdf") && !handles("mrw") && !handles("afassets") && handles("dwg") && handles("blend") && handles("af") && handles("AF") && handles("afdesign") && handles("afphoto") && handles("afpub") && handles("aftemplate"));
+        assert!(
+            !handles("pdf")
+                && !handles("mrw")
+                && !handles("afassets")
+                && handles("dwg")
+                && handles("blend")
+                && handles("af")
+                && handles("AF")
+                && handles("afdesign")
+                && handles("afphoto")
+                && handles("afpub")
+                && handles("aftemplate")
+        );
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.txt");
         std::fs::write(&p, b"x").unwrap();

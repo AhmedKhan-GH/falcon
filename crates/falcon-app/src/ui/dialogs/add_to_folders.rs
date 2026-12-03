@@ -9,7 +9,9 @@
 //! and a click outside does nothing. The rules live in
 //! `crate::folder_picker`.
 
-use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, TextEdit, Ui, vec2};
+use eframe::egui::{
+    self, Align2, Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, TextEdit, Ui, vec2,
+};
 use falcon_library::Library;
 
 use crate::app::{Action, App};
@@ -33,7 +35,12 @@ const DIALOG_W: f32 = 380.0;
 impl App {
     /// Opens the picker in the form asked for, for `items`, with the
     /// folders they all share ticked.
-    pub(crate) fn open_add_to_folders(&mut self, lib: &Library, items: Vec<String>, variant: Variant) {
+    pub(crate) fn open_add_to_folders(
+        &mut self,
+        lib: &Library,
+        items: Vec<String>,
+        variant: Variant,
+    ) {
         // Asked again while open, it stays open with its ticks.
         if items.is_empty() || self.ws.scope == Scope::Trash || self.ws.folders.picker.is_some() {
             return;
@@ -52,7 +59,9 @@ impl App {
 
     /// The picker, when open.
     pub(crate) fn add_to_folders_dialog(&mut self, ctx: &egui::Context, lib: &Library) {
-        let Some(mut p) = self.ws.folders.picker.take() else { return };
+        let Some(mut p) = self.ws.folders.picker.take() else {
+            return;
+        };
         let roots = &lib.metadata.folders;
         let unlocked = self.ws.org.unlocked.clone();
         let shut = |f: &falcon_library::model::Folder| crate::organize::is_shut(f, &unlocked);
@@ -61,15 +70,25 @@ impl App {
             let pos = ctx.pointer_latest_pos().unwrap_or_else(|| screen.center());
             (pos.x, pos.y)
         });
-        let inspector_left = self.panels_shown().1.then(|| screen.right() - self.inspector_width);
-        let corner = folder_picker::place_panel(screen, inspector_left, Pos2::new(at.0, at.1), PANEL_SIZE);
+        let inspector_left = self
+            .panels_shown()
+            .1
+            .then(|| screen.right() - self.inspector_width);
+        let corner =
+            folder_picker::place_panel(screen, inspector_left, Pos2::new(at.0, at.1), PANEL_SIZE);
         p.refresh(roots, &self.recent_folders, shut);
         let naming_open = p.naming.is_some();
         let dialog = p.variant == Variant::Dialog;
         let id = egui::Id::unique("add-to-folders");
         // The panel shows no dimming and sits at its corner; the dialog is
         // an ordinary centred modal.
-        let modal = if dialog { egui::Modal::new(id) } else { egui::Modal::new(id).area(egui::Modal::default_area(id).anchor(Align2::LEFT_TOP, corner.to_vec2())).backdrop_color(Color32::TRANSPARENT) };
+        let modal = if dialog {
+            egui::Modal::new(id)
+        } else {
+            egui::Modal::new(id)
+                .area(egui::Modal::default_area(id).anchor(Align2::LEFT_TOP, corner.to_vec2()))
+                .backdrop_color(Color32::TRANSPARENT)
+        };
         let mut button = None;
         let modal = modal.show(ctx, |ui| {
             ui.set_width(if dialog { DIALOG_W } else { PANEL_W });
@@ -92,7 +111,11 @@ impl App {
             });
             ui.horizontal(|ui| {
                 let tabs_w = if dialog { 0.0 } else { 3.0 * 28.0 };
-                let te = ui.add(TextEdit::singleline(&mut p.search).hint_text(crate::locale::tr("Search")).desired_width(ui.available_width() - tabs_w));
+                let te = ui.add(
+                    TextEdit::singleline(&mut p.search)
+                        .hint_text(crate::locale::tr("Search"))
+                        .desired_width(ui.available_width() - tabs_w),
+                );
                 if te.changed() {
                     p.dirty = true;
                 }
@@ -110,7 +133,8 @@ impl App {
                             p.scroll = true;
                         }
                         if p.search.is_empty()
-                            && let Some(Row::Folder { id, .. }) = p.highlight.and_then(|h| p.listed.get(h)).cloned()
+                            && let Some(Row::Folder { id, .. }) =
+                                p.highlight.and_then(|h| p.listed.get(h)).cloned()
                         {
                             if i.consume_key(Modifiers::NONE, Key::ArrowLeft) {
                                 p.set_expanded(&id, false);
@@ -128,8 +152,14 @@ impl App {
                     te.request_focus();
                 }
                 if !dialog {
-                    for (tab, glyph, name) in [(Tab::All, ic::FOLDER, crate::locale::tr("All")), (Tab::Recent, ic::CLOCK, crate::locale::tr("Recent")), (Tab::Selected, ic::CHECK, crate::locale::tr("Selected"))] {
-                        let b = egui::Button::new(RichText::new(glyph).size(14.0)).selected(p.tab == tab).min_size(vec2(24.0, 0.0));
+                    for (tab, glyph, name) in [
+                        (Tab::All, ic::FOLDER, crate::locale::tr("All")),
+                        (Tab::Recent, ic::CLOCK, crate::locale::tr("Recent")),
+                        (Tab::Selected, ic::CHECK, crate::locale::tr("Selected")),
+                    ] {
+                        let b = egui::Button::new(RichText::new(glyph).size(14.0))
+                            .selected(p.tab == tab)
+                            .min_size(vec2(24.0, 0.0));
                         if ui.add(b).on_hover_text(name).clicked() {
                             p.set_tab(tab);
                         }
@@ -145,30 +175,44 @@ impl App {
             }
             ui.add_space(4.0);
             let rows = p.listed.clone();
-            egui::ScrollArea::vertical().max_height(LIST_H).auto_shrink([false, true]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                if rows.is_empty() {
-                    let none = match p.tab {
-                        Tab::All => crate::locale::tr("No folders yet"),
-                        Tab::Recent => crate::locale::tr("No folder used yet"),
-                        Tab::Selected => crate::locale::tr("No folder chosen"),
-                    };
-                    ui.add_space(12.0);
-                    ui.label(RichText::new(none).color(t::p().text_muted));
-                }
-                for (i, row) in rows.iter().enumerate() {
-                    self.picker_row(ui, lib, &mut p, i, row);
-                }
-            });
+            egui::ScrollArea::vertical()
+                .max_height(LIST_H)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if rows.is_empty() {
+                        let none = match p.tab {
+                            Tab::All => crate::locale::tr("No folders yet"),
+                            Tab::Recent => crate::locale::tr("No folder used yet"),
+                            Tab::Selected => crate::locale::tr("No folder chosen"),
+                        };
+                        ui.add_space(12.0);
+                        ui.label(RichText::new(none).color(t::p().text_muted));
+                    }
+                    for (i, row) in rows.iter().enumerate() {
+                        self.picker_row(ui, lib, &mut p, i, row);
+                    }
+                });
             p.scroll = false;
             if p.current.is_some() {
                 ui.add_space(6.0);
-                ui.checkbox(&mut p.remove_from_current, crate::locale::tr("Take them out of the open folder"));
+                ui.checkbox(
+                    &mut p.remove_from_current,
+                    crate::locale::tr("Take them out of the open folder"),
+                );
             }
             if dialog {
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new(crate::locale::tr("Save")).color(Color32::WHITE)).fill(t::p().primary)).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(crate::locale::tr("Save")).color(Color32::WHITE),
+                            )
+                            .fill(t::p().primary),
+                        )
+                        .clicked()
+                    {
                         button = Some(Closing::Save);
                     }
                     if ui.button(crate::locale::tr("Cancel")).clicked() {
@@ -201,7 +245,13 @@ impl App {
             // Applied as one undo step; nothing changed, nothing to apply.
             let (add, remove) = p.closed_changes(how, roots);
             if !add.is_empty() || !remove.is_empty() {
-                self.ws.actions.push(Action::Folders(FolderAction::Categorize(p.items.clone(), add, remove)));
+                self.ws
+                    .actions
+                    .push(Action::Folders(FolderAction::Categorize(
+                        p.items.clone(),
+                        add,
+                        remove,
+                    )));
             }
             return;
         }
@@ -217,7 +267,9 @@ impl App {
                     KeyHint::Move => ("↑↓", crate::locale::tr("hints::Move")),
                     KeyHint::Fold => ("←→", crate::locale::tr("Fold")),
                     KeyHint::Tick => ("↵", crate::locale::tr("Tick")),
-                    KeyHint::TickKeepSearch => ("⌘↵", crate::locale::tr("Tick and keep the search")),
+                    KeyHint::TickKeepSearch => {
+                        ("⌘↵", crate::locale::tr("Tick and keep the search"))
+                    }
                     KeyHint::Create => ("↵", crate::locale::tr("Create")),
                     KeyHint::ChangeTab => ("Tab", crate::locale::tr("Change tab")),
                     KeyHint::Close => ("Esc", crate::locale::tr("Close")),
@@ -237,7 +289,13 @@ impl App {
             Row::Create => {
                 let name = logic::clean_folder_name(&p.search);
                 if !name.is_empty() {
-                    self.ws.actions.push(Action::Folders(FolderAction::PickerCreate(name, NewPlace::Top, true)));
+                    self.ws
+                        .actions
+                        .push(Action::Folders(FolderAction::PickerCreate(
+                            name,
+                            NewPlace::Top,
+                            true,
+                        )));
                     p.search.clear();
                     p.dirty = true;
                 }
@@ -251,7 +309,11 @@ impl App {
         let roots = &lib.metadata.folders;
         if matches!(row, Row::Separator | Row::Heading) {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
-            ui.painter().hline(rect.x_range(), rect.center().y, egui::Stroke::new(1.0, t::p().text_muted.gamma_multiply(0.3)));
+            ui.painter().hline(
+                rect.x_range(),
+                rect.center().y,
+                egui::Stroke::new(1.0, t::p().text_muted.gamma_multiply(0.3)),
+            );
             return;
         }
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
@@ -268,15 +330,33 @@ impl App {
         let cy = rect.center().y;
         match row {
             Row::Create => {
-                icon(ui, Pos2::new(rect.left() + 16.0, cy), ic::PLUS, 14.0, t::p().text_muted);
-                let g = galley(ui, &crate::locale::trf("Create “{text}”", &[("text", &p.search.trim())]), font(13.0), t::p().text, rect.width() - 40.0);
-                ui.painter().galley(Pos2::new(rect.left() + 32.0, cy - g.size().y / 2.0), g, t::p().text);
+                icon(
+                    ui,
+                    Pos2::new(rect.left() + 16.0, cy),
+                    ic::PLUS,
+                    14.0,
+                    t::p().text_muted,
+                );
+                let g = galley(
+                    ui,
+                    &crate::locale::trf("Create “{text}”", &[("text", &p.search.trim())]),
+                    font(13.0),
+                    t::p().text,
+                    rect.width() - 40.0,
+                );
+                ui.painter().galley(
+                    Pos2::new(rect.left() + 32.0, cy - g.size().y / 2.0),
+                    g,
+                    t::p().text,
+                );
                 if resp.clicked() {
                     self.picker_pick(p, row, command);
                 }
             }
             Row::Recent(id) | Row::Folder { id, .. } => {
-                let Some(f) = logic::find_folder(roots, id) else { return };
+                let Some(f) = logic::find_folder(roots, id) else {
+                    return;
+                };
                 let (depth, kids, recent) = match row {
                     Row::Folder { depth, kids, .. } => (*depth, *kids, false),
                     _ => (0, false, true),
@@ -285,26 +365,62 @@ impl App {
                 let mut on_control = false;
                 if kids {
                     let open = p.expanded.contains(id);
-                    let caret = Rect::from_center_size(Pos2::new(x - 12.0, cy), vec2(14.0, rect.height()));
-                    icon(ui, caret.center(), if open { ic::CARET_DOWN } else { ic::CARET_RIGHT }, 11.0, t::p().text_muted);
-                    if resp.clicked() && resp.interact_pointer_pos().is_some_and(|q| caret.contains(q)) {
+                    let caret =
+                        Rect::from_center_size(Pos2::new(x - 12.0, cy), vec2(14.0, rect.height()));
+                    icon(
+                        ui,
+                        caret.center(),
+                        if open {
+                            ic::CARET_DOWN
+                        } else {
+                            ic::CARET_RIGHT
+                        },
+                        11.0,
+                        t::p().text_muted,
+                    );
+                    if resp.clicked()
+                        && resp
+                            .interact_pointer_pos()
+                            .is_some_and(|q| caret.contains(q))
+                    {
                         on_control = true;
                         p.set_expanded(id, !open);
                     }
                 }
-                let (glyph, tint) = if recent { (ic::CLOCK, t::p().text_muted) } else { App::folder_look(f, false) };
-                let size = if folder_icons::is_text(glyph) { 10.0 } else { 15.0 };
+                let (glyph, tint) = if recent {
+                    (ic::CLOCK, t::p().text_muted)
+                } else {
+                    App::folder_look(f, false)
+                };
+                let size = if folder_icons::is_text(glyph) {
+                    10.0
+                } else {
+                    15.0
+                };
                 icon(ui, Pos2::new(x + 2.0, cy), glyph, size, tint);
-                let label = if recent { logic::folder_path(roots, id).unwrap_or_else(|| f.name.clone()) } else { f.name.clone() };
+                let label = if recent {
+                    logic::folder_path(roots, id).unwrap_or_else(|| f.name.clone())
+                } else {
+                    f.name.clone()
+                };
                 // Flat lists (a search, the Selected tab) say where each folder is.
                 let flat = !recent && (p.tab == Tab::Selected || !p.search.trim().is_empty());
-                let hint = if flat { folder_picker::parent_name(roots, id) } else { None };
+                let hint = if flat {
+                    folder_picker::parent_name(roots, id)
+                } else {
+                    None
+                };
                 let label_w = rect.right() - x - 44.0 - if hint.is_some() { 90.0 } else { 0.0 };
                 let g = galley(ui, &label, font(13.0), t::p().text, label_w);
-                ui.painter().galley(Pos2::new(x + 16.0, cy - g.size().y / 2.0), g, t::p().text);
+                ui.painter()
+                    .galley(Pos2::new(x + 16.0, cy - g.size().y / 2.0), g, t::p().text);
                 if let Some(parent) = hint {
                     let g = galley(ui, parent, font(11.5), t::p().text_muted, 84.0);
-                    ui.painter().galley(Pos2::new(rect.right() - 30.0 - g.size().x, cy - g.size().y / 2.0), g, t::p().text_muted);
+                    ui.painter().galley(
+                        Pos2::new(rect.right() - 30.0 - g.size().x, cy - g.size().y / 2.0),
+                        g,
+                        t::p().text_muted,
+                    );
                 }
                 let tick = Pos2::new(rect.right() - 14.0, cy);
                 let ticked = p.checked.contains(id);
@@ -315,7 +431,12 @@ impl App {
                         ui.painter().rect_filled(frame, 3.0, t::p().primary);
                         icon(ui, tick, ic::CHECK, 11.0, Color32::WHITE);
                     } else {
-                        ui.painter().rect_stroke(frame, 3.0, egui::Stroke::new(1.0, t::p().text_muted), egui::StrokeKind::Inside);
+                        ui.painter().rect_stroke(
+                            frame,
+                            3.0,
+                            egui::Stroke::new(1.0, t::p().text_muted),
+                            egui::StrokeKind::Inside,
+                        );
                     }
                 } else if ticked {
                     icon(ui, tick, ic::CHECK, 14.0, t::p().primary);
@@ -351,9 +472,15 @@ impl App {
 
     /// Names a folder made from a row's menu.
     fn picker_name_prompt(&mut self, ui: &mut Ui, p: &mut Picker) {
-        let Some((place, mut name)) = p.naming.take() else { return };
+        let Some((place, mut name)) = p.naming.take() else {
+            return;
+        };
         ui.label(RichText::new(crate::locale::tr("New Folder")).color(t::p().text_muted));
-        let te = ui.add(TextEdit::singleline(&mut name).hint_text(crate::locale::tr("Folder name")).desired_width(f32::INFINITY));
+        let te = ui.add(
+            TextEdit::singleline(&mut name)
+                .hint_text(crate::locale::tr("Folder name"))
+                .desired_width(f32::INFINITY),
+        );
         if !te.has_focus() && ui.memory(|m| m.focused().is_none()) {
             te.request_focus();
         }
@@ -363,8 +490,22 @@ impl App {
         let mut done = cancel;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let clean = logic::clean_folder_name(&name);
-            if (ui.add_enabled(!clean.is_empty(), egui::Button::new(crate::locale::tr("Create"))).clicked() || (enter && !clean.is_empty())) && !done {
-                self.ws.actions.push(Action::Folders(FolderAction::PickerCreate(clean, place.clone(), false)));
+            if (ui
+                .add_enabled(
+                    !clean.is_empty(),
+                    egui::Button::new(crate::locale::tr("Create")),
+                )
+                .clicked()
+                || (enter && !clean.is_empty()))
+                && !done
+            {
+                self.ws
+                    .actions
+                    .push(Action::Folders(FolderAction::PickerCreate(
+                        clean,
+                        place.clone(),
+                        false,
+                    )));
                 done = true;
             }
             if ui.button(crate::locale::tr("Cancel")).clicked() {

@@ -26,7 +26,10 @@ pub fn id_at(ms: u64, rng: &mut fastrand::Rng) -> String {
 ///
 /// Returns `None` for legacy 36-character UUIDs and malformed IDs.
 pub fn timestamp(id: &str) -> Option<u64> {
-    let prefix = id.len().checked_sub(SUFFIX_LEN).filter(|_| id.len() != 36)?;
+    let prefix = id
+        .len()
+        .checked_sub(SUFFIX_LEN)
+        .filter(|_| id.len() != 36)?;
     u64::from_str_radix(&id[..prefix], 36).ok()
 }
 
@@ -49,7 +52,9 @@ fn to_base36(mut n: u64) -> String {
 }
 
 fn now_ms() -> u64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     since.as_millis() as u64
 }
 

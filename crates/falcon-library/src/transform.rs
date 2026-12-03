@@ -35,7 +35,10 @@ pub struct PixelRect {
 
 /// Formats Eagle's rotate button works on.
 pub fn can_rotate(ext: &str) -> bool {
-    matches!(ext.to_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp")
+    matches!(
+        ext.to_lowercase().as_str(),
+        "jpg" | "jpeg" | "png" | "webp" | "bmp"
+    )
 }
 
 /// A mirror direction for [`Library::flip_item`].
@@ -64,7 +67,10 @@ impl Library {
     /// their pixels are untouched; PNG, WebP and BMP are re-encoded.
     /// Animated PNG and WebP are refused, as Eagle refuses APNG.
     pub fn rotate_item(&mut self, id: &str, quarter_turns: i32) -> Result<()> {
-        let item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         let ext = item.ext.to_lowercase();
         if !can_rotate(&ext) {
             return Err(self.invalid(format!("falcon can't rotate .{} files", item.ext)));
@@ -77,7 +83,8 @@ impl Library {
         let data = fs::read(&raw).map_err(|e| Error::io(&raw, e))?;
         let out = if ext == "jpg" || ext == "jpeg" {
             let current = jpeg_orientation(&data).ok_or_else(|| self.invalid("not a JPEG file"))?;
-            set_jpeg_orientation(&data, turn_orientation(current, turns)).ok_or_else(|| self.invalid("cannot write the JPEG's orientation"))?
+            set_jpeg_orientation(&data, turn_orientation(current, turns))
+                .ok_or_else(|| self.invalid("cannot write the JPEG's orientation"))?
         } else {
             self.refuse_animated(&data)?;
             let img = thumbnail::decode(&raw).map_err(|e| self.invalid(e.to_string()))?;
@@ -98,7 +105,10 @@ impl Library {
     /// open undo transaction marked irreversible. Animated PNG and WebP
     /// are refused.
     pub fn flip_item(&mut self, id: &str, flip: Flip) -> Result<()> {
-        let item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         let ext = item.ext.to_lowercase();
         if !can_flip(&ext) {
             return Err(self.invalid(format!("falcon can't flip .{} files", item.ext)));
@@ -107,7 +117,8 @@ impl Library {
         let data = fs::read(&raw).map_err(|e| Error::io(&raw, e))?;
         let out = if ext == "jpg" || ext == "jpeg" {
             let current = jpeg_orientation(&data).ok_or_else(|| self.invalid("not a JPEG file"))?;
-            set_jpeg_orientation(&data, flip_orientation(current, flip)).ok_or_else(|| self.invalid("cannot write the JPEG's orientation"))?
+            set_jpeg_orientation(&data, flip_orientation(current, flip))
+                .ok_or_else(|| self.invalid("cannot write the JPEG's orientation"))?
         } else {
             self.refuse_animated(&data)?;
             let img = thumbnail::decode(&raw).map_err(|e| self.invalid(e.to_string()))?;
@@ -125,9 +136,14 @@ impl Library {
     /// JPEG is encoded at quality 100 without its EXIF block, as a canvas
     /// export does, so its orientation is baked into the pixels.
     pub fn crop_item(&mut self, id: &str, rect: PixelRect) -> Result<()> {
-        let item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         let raw = item.original_path(self.root());
-        let Some(out) = self.cropped(&item, rect)? else { return Ok(()) };
+        let Some(out) = self.cropped(&item, rect)? else {
+            return Ok(());
+        };
         self.rewrite(item, &raw, &out)
     }
 
@@ -137,7 +153,10 @@ impl Library {
     /// after the original's so the two sit together. Returns its id; a
     /// crop of the whole picture still makes a copy.
     pub fn crop_item_as_new(&mut self, id: &str, rect: PixelRect) -> Result<String> {
-        let item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+        let item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         let out = match self.cropped(&item, rect)? {
             Some(bytes) => bytes,
             None => {
@@ -145,16 +164,34 @@ impl Library {
                 fs::read(&raw).map_err(|e| Error::io(&raw, e))?
             }
         };
-        let dir = tempfile::Builder::new().prefix("falcon-crop").tempdir().map_err(|e| Error::io(self.root(), e))?;
-        let file = dir.path().join(&*crate::disk_name::on_disk(&format!("{}.{}", item.name, item.ext)));
+        let dir = tempfile::Builder::new()
+            .prefix("falcon-crop")
+            .tempdir()
+            .map_err(|e| Error::io(self.root(), e))?;
+        let file = dir.path().join(&*crate::disk_name::on_disk(&format!(
+            "{}.{}",
+            item.name, item.ext
+        )));
         fs::write(&file, &out).map_err(|e| Error::io(&file, e))?;
-        let opts = ImportOptions { folders: item.folders.clone(), tags: item.tags.clone(), url: item.url.clone(), ..Default::default() };
+        let opts = ImportOptions {
+            folders: item.folders.clone(),
+            tags: item.tags.clone(),
+            url: item.url.clone(),
+            ..Default::default()
+        };
         self.check_folders(&file, &opts)?;
         let staged = crate::import::stage(&file, &opts)?;
         let new_id = self.commit_import(staged)?;
-        let mut copy = self.item(&new_id).cloned().ok_or_else(|| self.invalid("the cropped copy went missing"))?;
+        let mut copy = self
+            .item(&new_id)
+            .cloned()
+            .ok_or_else(|| self.invalid("the cropped copy went missing"))?;
         copy.modification_time = item.modification_time + 1;
-        if let Some(star) = item.extra.get("star").filter(|v| v.as_u64().is_some_and(|n| n > 0)) {
+        if let Some(star) = item
+            .extra
+            .get("star")
+            .filter(|v| v.as_u64().is_some_and(|n| n > 0))
+        {
             copy.extra.insert("star".into(), star.clone());
         }
         self.update_item(copy)?;
@@ -182,11 +219,17 @@ impl Library {
         if (x, y, w, h) == (0, 0, img.width(), img.height()) {
             return Ok(None);
         }
-        encode_like(&img.crop_imm(x, y, w, h), &ext, &data).map(Some).map_err(|e| self.invalid(e))
+        encode_like(&img.crop_imm(x, y, w, h), &ext, &data)
+            .map(Some)
+            .map_err(|e| self.invalid(e))
     }
 
     fn refuse_animated(&self, data: &[u8]) -> Result<()> {
-        if is_animated(data) { Err(self.invalid("animated images can't be edited")) } else { Ok(()) }
+        if is_animated(data) {
+            Err(self.invalid("animated images can't be edited"))
+        } else {
+            Ok(())
+        }
     }
 
     /// Writes the new bytes over the original, then refreshes the item and
@@ -250,22 +293,39 @@ fn replace_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
 /// Encodes `img` in the item's format. JPEG uses quality 100 and BMP is
 /// plain. WebP stays lossless when the original was lossless and otherwise
 /// uses lossy quality 100.
-fn encode_like(img: &DynamicImage, ext: &str, original: &[u8]) -> std::result::Result<Vec<u8>, String> {
+fn encode_like(
+    img: &DynamicImage,
+    ext: &str,
+    original: &[u8],
+) -> std::result::Result<Vec<u8>, String> {
     let mut out = Vec::new();
     match ext {
         "jpg" | "jpeg" => {
             let rgb = img.to_rgb8();
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 100).encode_image(&rgb).map_err(|e| e.to_string())?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 100)
+                .encode_image(&rgb)
+                .map_err(|e| e.to_string())?;
         }
         "png" => {
-            let img = if img.color().has_alpha() { img.clone() } else { DynamicImage::ImageRgb8(img.to_rgb8()) };
-            img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).map_err(|e| e.to_string())?;
+            let img = if img.color().has_alpha() {
+                img.clone()
+            } else {
+                DynamicImage::ImageRgb8(img.to_rgb8())
+            };
+            img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+                .map_err(|e| e.to_string())?;
         }
-        "bmp" => img.write_to(&mut Cursor::new(&mut out), ImageFormat::Bmp).map_err(|e| e.to_string())?,
+        "bmp" => img
+            .write_to(&mut Cursor::new(&mut out), ImageFormat::Bmp)
+            .map_err(|e| e.to_string())?,
         "webp" => {
             let rgba = img.to_rgba8();
             let enc = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
-            let mem = if webp_is_lossless(original) { enc.encode_lossless() } else { enc.encode(100.0) };
+            let mem = if webp_is_lossless(original) {
+                enc.encode_lossless()
+            } else {
+                enc.encode(100.0)
+            };
             out = mem.to_vec();
         }
         _ => return Err(format!("cannot write .{ext} files")),
@@ -281,7 +341,8 @@ fn webp_chunks(data: &[u8]) -> Vec<(&[u8], &[u8])> {
     }
     let mut at = 12;
     while at + 8 <= data.len() {
-        let len = u32::from_le_bytes([data[at + 4], data[at + 5], data[at + 6], data[at + 7]]) as usize;
+        let len =
+            u32::from_le_bytes([data[at + 4], data[at + 5], data[at + 6], data[at + 7]]) as usize;
         let end = (at + 8 + len).min(data.len());
         out.push((&data[at..at + 4], &data[at + 8..end]));
         at = at + 8 + len + (len & 1);
@@ -298,7 +359,8 @@ pub fn is_animated(data: &[u8]) -> bool {
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
         let mut at = 8;
         while at + 8 <= data.len() {
-            let len = u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
+            let len =
+                u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
             match &data[at + 4..at + 8] {
                 b"acTL" => return true,
                 b"IDAT" | b"IEND" => return false,
@@ -349,7 +411,11 @@ pub fn turn_orientation(o: u16, turns: u8) -> u16 {
 pub fn flip_orientation(o: u16, flip: Flip) -> u16 {
     let (mirrored, q) = orientation_parts(o);
     let back = (4 - q) % 4;
-    let base = if mirrored { turn_orientation(1, back) } else { turn_orientation(2, back) };
+    let base = if mirrored {
+        turn_orientation(1, back)
+    } else {
+        turn_orientation(2, back)
+    };
     match flip {
         Flip::Horizontal => base,
         Flip::Vertical => turn_orientation(base, 2),
@@ -387,7 +453,11 @@ fn jpeg_segments(data: &[u8]) -> Option<Vec<Segment>> {
         if at + len > data.len() {
             return None;
         }
-        out.push(Segment { marker, start: at, len });
+        out.push(Segment {
+            marker,
+            start: at,
+            len,
+        });
         at += len;
     }
     Some(out)
@@ -395,7 +465,9 @@ fn jpeg_segments(data: &[u8]) -> Option<Vec<Segment>> {
 
 /// The `Exif\0\0` APP1 segment, if any.
 fn exif_segment(data: &[u8], segs: &[Segment]) -> Option<(usize, usize)> {
-    segs.iter().find(|s| s.marker == 0xE1 && data[s.start + 4..s.start + s.len].starts_with(b"Exif\0\0")).map(|s| (s.start, s.len))
+    segs.iter()
+        .find(|s| s.marker == 0xE1 && data[s.start + 4..s.start + s.len].starts_with(b"Exif\0\0"))
+        .map(|s| (s.start, s.len))
 }
 
 /// Byte order of a TIFF block.
@@ -405,17 +477,38 @@ struct Tiff(bool);
 impl Tiff {
     fn u16(self, b: &[u8], at: usize) -> Option<u16> {
         let v = [*b.get(at)?, *b.get(at + 1)?];
-        Some(if self.0 { u16::from_le_bytes(v) } else { u16::from_be_bytes(v) })
+        Some(if self.0 {
+            u16::from_le_bytes(v)
+        } else {
+            u16::from_be_bytes(v)
+        })
     }
     fn u32(self, b: &[u8], at: usize) -> Option<u32> {
-        let v = [*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?];
-        Some(if self.0 { u32::from_le_bytes(v) } else { u32::from_be_bytes(v) })
+        let v = [
+            *b.get(at)?,
+            *b.get(at + 1)?,
+            *b.get(at + 2)?,
+            *b.get(at + 3)?,
+        ];
+        Some(if self.0 {
+            u32::from_le_bytes(v)
+        } else {
+            u32::from_be_bytes(v)
+        })
     }
     fn put16(self, v: u16) -> [u8; 2] {
-        if self.0 { v.to_le_bytes() } else { v.to_be_bytes() }
+        if self.0 {
+            v.to_le_bytes()
+        } else {
+            v.to_be_bytes()
+        }
     }
     fn put32(self, v: u32) -> [u8; 4] {
-        if self.0 { v.to_le_bytes() } else { v.to_be_bytes() }
+        if self.0 {
+            v.to_le_bytes()
+        } else {
+            v.to_be_bytes()
+        }
     }
 }
 
@@ -435,15 +528,25 @@ const ORIENTATION_TAG: u16 = 0x0112;
 fn orientation_entry(tiff: &[u8]) -> Option<(Tiff, usize)> {
     let (order, ifd) = tiff_header(tiff)?;
     let n = order.u16(tiff, ifd)? as usize;
-    (0..n).map(|i| ifd + 2 + i * 12).find(|&e| order.u16(tiff, e) == Some(ORIENTATION_TAG)).map(|e| (order, e))
+    (0..n)
+        .map(|i| ifd + 2 + i * 12)
+        .find(|&e| order.u16(tiff, e) == Some(ORIENTATION_TAG))
+        .map(|e| (order, e))
 }
 
 /// A JPEG's EXIF orientation: 1 when it has none, `None` if it isn't a JPEG.
 pub fn jpeg_orientation(data: &[u8]) -> Option<u16> {
     let segs = jpeg_segments(data)?;
-    let Some((start, len)) = exif_segment(data, &segs) else { return Some(1) };
+    let Some((start, len)) = exif_segment(data, &segs) else {
+        return Some(1);
+    };
     let tiff = &data[start + 10..start + len];
-    Some(orientation_entry(tiff).and_then(|(order, e)| order.u16(tiff, e + 8)).filter(|o| (1..=8).contains(o)).unwrap_or(1))
+    Some(
+        orientation_entry(tiff)
+            .and_then(|(order, e)| order.u16(tiff, e + 8))
+            .filter(|o| (1..=8).contains(o))
+            .unwrap_or(1),
+    )
 }
 
 /// Returns `data` with its EXIF orientation set to `o`; the image data is
@@ -462,7 +565,10 @@ pub fn set_jpeg_orientation(data: &[u8], o: u16) -> Option<Vec<u8>> {
         seg.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
         let n = (seg.len() - 2) as u16;
         seg[2..4].copy_from_slice(&n.to_be_bytes());
-        let at = segs.first().filter(|s| s.marker == 0xE0).map_or(2, |s| s.start + s.len);
+        let at = segs
+            .first()
+            .filter(|s| s.marker == 0xE0)
+            .map_or(2, |s| s.start + s.len);
         return Some([&data[..at], &seg, &data[at..]].concat());
     };
     let tiff_at = start + 10;
@@ -487,7 +593,13 @@ pub fn set_jpeg_orientation(data: &[u8], o: u16) -> Option<Vec<u8>> {
     new_entry.extend_from_slice(&order.put16(o));
     new_entry.extend_from_slice(&[0, 0]);
     // Entries stay sorted by tag, as TIFF asks.
-    let pos = (0..n).find(|&i| order.u16(entries, i * 12).is_some_and(|t| t > ORIENTATION_TAG)).unwrap_or(n);
+    let pos = (0..n)
+        .find(|&i| {
+            order
+                .u16(entries, i * 12)
+                .is_some_and(|t| t > ORIENTATION_TAG)
+        })
+        .unwrap_or(n);
     let mut block = tiff.to_vec();
     if block.len() % 2 == 1 {
         block.push(0);
@@ -521,7 +633,11 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(7);
         RgbImage::from_fn(w, h, |x, y| {
             let n = rng.u8(..40);
-            Rgb([((x * 255) / w) as u8 ^ n, ((y * 255) / h) as u8, if x < w / 2 { 200 } else { n }])
+            Rgb([
+                ((x * 255) / w) as u8 ^ n,
+                ((y * 255) / h) as u8,
+                if x < w / 2 { 200 } else { n },
+            ])
         })
     }
 
@@ -549,7 +665,9 @@ mod tests {
 
     fn thumb_size(lib: &Library, id: &str) -> Option<(u32, u32)> {
         let item = lib.item(id).unwrap();
-        item.thumbnail_path(lib.root()).map(|p| thumbnail::decode(&p).unwrap()).map(|i| (i.width(), i.height()))
+        item.thumbnail_path(lib.root())
+            .map(|p| thumbnail::decode(&p).unwrap())
+            .map(|i| (i.width(), i.height()))
     }
 
     #[test]
@@ -573,8 +691,16 @@ mod tests {
         let horizontal = [2, 1, 4, 3, 6, 5, 8, 7];
         let vertical = [4, 3, 2, 1, 8, 7, 6, 5];
         for o in 1..=8u16 {
-            assert_eq!(flip_orientation(o, Flip::Horizontal), horizontal[o as usize - 1], "H {o}");
-            assert_eq!(flip_orientation(o, Flip::Vertical), vertical[o as usize - 1], "V {o}");
+            assert_eq!(
+                flip_orientation(o, Flip::Horizontal),
+                horizontal[o as usize - 1],
+                "H {o}"
+            );
+            assert_eq!(
+                flip_orientation(o, Flip::Vertical),
+                vertical[o as usize - 1],
+                "V {o}"
+            );
         }
     }
 
@@ -592,11 +718,15 @@ mod tests {
         assert_eq!((after.width, after.height), (600, 400));
         assert!(after.last_modified > before.last_modified && !after.palettes.is_empty());
         assert_eq!(keys(&lib, &id), order);
-        let img = thumbnail::decode(&after.original_path(lib.root())).unwrap().to_rgb8();
+        let img = thumbnail::decode(&after.original_path(lib.root()))
+            .unwrap()
+            .to_rgb8();
         assert_eq!(img.get_pixel(0, 0), src.get_pixel(599, 0));
         assert_eq!(img.get_pixel(10, 300), src.get_pixel(589, 300));
         lib.flip_item(&id, Flip::Vertical).unwrap();
-        let img = thumbnail::decode(&after.original_path(lib.root())).unwrap().to_rgb8();
+        let img = thumbnail::decode(&after.original_path(lib.root()))
+            .unwrap()
+            .to_rgb8();
         assert_eq!(img.get_pixel(0, 0), src.get_pixel(599, 399));
     }
 
@@ -610,14 +740,22 @@ mod tests {
         let data = fs::read(item.original_path(lib.root())).unwrap();
         assert_eq!(jpeg_orientation(&data), Some(2));
         let pixels = |b: &[u8]| image::load_from_memory(b).unwrap().to_rgb8();
-        assert!(pixels(&data).into_raw() == pixels(&jpg).into_raw(), "the compressed image is untouched");
+        assert!(
+            pixels(&data).into_raw() == pixels(&jpg).into_raw(),
+            "the compressed image is untouched"
+        );
         // Shown mirrored: the left edge now holds what was on the right.
-        let shown = thumbnail::decode(&item.original_path(lib.root())).unwrap().to_rgb8();
+        let shown = thumbnail::decode(&item.original_path(lib.root()))
+            .unwrap()
+            .to_rgb8();
         let stored = pixels(&jpg);
         assert_eq!(shown.get_pixel(0, 100), stored.get_pixel(299, 100));
         assert_eq!((item.width, item.height), (300, 200));
         lib.flip_item(&id, Flip::Vertical).unwrap();
-        assert_eq!(jpeg_orientation(&fs::read(item.original_path(lib.root())).unwrap()), Some(3));
+        assert_eq!(
+            jpeg_orientation(&fs::read(item.original_path(lib.root())).unwrap()),
+            Some(3)
+        );
         let gif = encode(&picture(10, 10), ImageFormat::Gif);
         let (_tmp, mut lib, id) = library_with("a.gif", &gif);
         assert!(lib.flip_item(&id, Flip::Horizontal).is_err());
@@ -645,8 +783,14 @@ mod tests {
         assert_eq!(jpeg_orientation(&with_exif), Some(1));
         let added = set_jpeg_orientation(&with_exif, 8).unwrap();
         assert_eq!(jpeg_orientation(&added), Some(8));
-        let exif = ::exif::Reader::new().read_from_container(&mut Cursor::new(&added)).unwrap();
-        assert!(exif.get_field(::exif::Tag::Software, ::exif::In::PRIMARY).is_some(), "other tags survive");
+        let exif = ::exif::Reader::new()
+            .read_from_container(&mut Cursor::new(&added))
+            .unwrap();
+        assert!(
+            exif.get_field(::exif::Tag::Software, ::exif::In::PRIMARY)
+                .is_some(),
+            "other tags survive"
+        );
         // The image data after the EXIF block is the same bytes.
         assert!(added.ends_with(&jpg[2..]));
         // Decoders see the turn.
@@ -688,7 +832,9 @@ mod tests {
         assert!(after.last_modified > before.last_modified);
         assert_eq!(keys(&lib, &id), order);
         // Anticlockwise: the original's top-right corner is now top-left.
-        let img = thumbnail::decode(&after.original_path(lib.root())).unwrap().to_rgb8();
+        let img = thumbnail::decode(&after.original_path(lib.root()))
+            .unwrap()
+            .to_rgb8();
         let src = picture(1200, 800);
         assert_eq!(img.get_pixel(0, 0), src.get_pixel(1199, 0));
     }
@@ -704,11 +850,17 @@ mod tests {
         let data = fs::read(item.original_path(lib.root())).unwrap();
         assert_eq!(jpeg_orientation(&data), Some(6));
         let pixels = |b: &[u8]| image::load_from_memory(b).unwrap().to_rgb8().into_raw();
-        assert!(pixels(&data) == pixels(&jpg), "the compressed image is untouched");
+        assert!(
+            pixels(&data) == pixels(&jpg),
+            "the compressed image is untouched"
+        );
         assert_eq!(item.size, data.len() as u64);
         assert_eq!(keys(&lib, &id), order);
         lib.rotate_item(&id, 3).unwrap();
-        assert_eq!(jpeg_orientation(&fs::read(item.original_path(lib.root())).unwrap()), Some(1));
+        assert_eq!(
+            jpeg_orientation(&fs::read(item.original_path(lib.root())).unwrap()),
+            Some(1)
+        );
         assert_eq!(lib.item(&id).unwrap().width, 1000);
     }
 
@@ -718,26 +870,73 @@ mod tests {
         let (_tmp, mut lib, id) = library_with("big.jpg", &jpg);
         assert_eq!(thumb_size(&lib, &id), Some((512, 320)));
         let order = keys(&lib, &id);
-        lib.crop_item(&id, PixelRect { x: 100, y: 100, width: 1200, height: 600 }).unwrap();
+        lib.crop_item(
+            &id,
+            PixelRect {
+                x: 100,
+                y: 100,
+                width: 1200,
+                height: 600,
+            },
+        )
+        .unwrap();
         let item = lib.item(&id).unwrap().clone();
         assert_eq!((item.width, item.height), (1200, 600));
         assert_eq!(thumb_size(&lib, &id), Some((640, 320)));
         assert!(!item.palettes.is_empty());
         assert_eq!(keys(&lib, &id), order);
         // A crop past the edge is clipped to the image.
-        lib.crop_item(&id, PixelRect { x: 1000, y: 0, width: 900, height: 900 }).unwrap();
-        assert_eq!((lib.item(&id).unwrap().width, lib.item(&id).unwrap().height), (200, 600));
-        assert!(lib.crop_item(&id, PixelRect { x: 5000, y: 0, width: 10, height: 10 }).is_err());
+        lib.crop_item(
+            &id,
+            PixelRect {
+                x: 1000,
+                y: 0,
+                width: 900,
+                height: 900,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            (lib.item(&id).unwrap().width, lib.item(&id).unwrap().height),
+            (200, 600)
+        );
+        assert!(
+            lib.crop_item(
+                &id,
+                PixelRect {
+                    x: 5000,
+                    y: 0,
+                    width: 10,
+                    height: 10
+                }
+            )
+            .is_err()
+        );
 
         // A small PNG with transparency: no thumbnail before or after.
-        let rgba = RgbaImage::from_fn(300, 200, |x, _| Rgba([200, (x % 255) as u8, 30, if x < 150 { 255 } else { 0 }]));
+        let rgba = RgbaImage::from_fn(300, 200, |x, _| {
+            Rgba([200, (x % 255) as u8, 30, if x < 150 { 255 } else { 0 }])
+        });
         let mut png = Vec::new();
-        rgba.write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+        rgba.write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
         let (_tmp2, mut lib, id) = library_with("small.png", &png);
         let order = keys(&lib, &id);
-        lib.crop_item(&id, PixelRect { x: 0, y: 0, width: 150, height: 100 }).unwrap();
+        lib.crop_item(
+            &id,
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 150,
+                height: 100,
+            },
+        )
+        .unwrap();
         let item = lib.item(&id).unwrap();
-        assert_eq!((item.width, item.height, item.no_thumbnail), (150, 100, Some(true)));
+        assert_eq!(
+            (item.width, item.height, item.no_thumbnail),
+            (150, 100, Some(true))
+        );
         assert_eq!(thumb_size(&lib, &id), None);
         assert_eq!(keys(&lib, &id), order);
         let img = thumbnail::decode(&item.original_path(lib.root())).unwrap();
@@ -752,7 +951,13 @@ mod tests {
         let folder = lib.create_folder(None, "F").unwrap();
         let src = tmp.path().join("big.jpg");
         fs::write(&src, &jpg).unwrap();
-        let opts = ImportOptions { folders: vec![folder.clone()], tags: vec!["t".into()], url: "https://example.com/x".into(), annotation: "note".into(), ..Default::default() };
+        let opts = ImportOptions {
+            folders: vec![folder.clone()],
+            tags: vec!["t".into()],
+            url: "https://example.com/x".into(),
+            annotation: "note".into(),
+            ..Default::default()
+        };
         let id = lib.import_file(&src, &opts).unwrap();
         let mut rated = lib.item(&id).unwrap().clone();
         rated.extra.insert("star".into(), 4.into());
@@ -761,13 +966,40 @@ mod tests {
         let original_bytes = fs::read(before.original_path(lib.root())).unwrap();
         let meta_before = fs::read(before.info_dir(lib.root()).join("metadata.json")).unwrap();
 
-        let new_id = lib.crop_item_as_new(&id, PixelRect { x: 100, y: 100, width: 800, height: 400 }).unwrap();
+        let new_id = lib
+            .crop_item_as_new(
+                &id,
+                PixelRect {
+                    x: 100,
+                    y: 100,
+                    width: 800,
+                    height: 400,
+                },
+            )
+            .unwrap();
         assert_ne!(new_id, id);
-        assert_eq!(fs::read(before.original_path(lib.root())).unwrap(), original_bytes, "the original file is untouched");
-        assert_eq!(fs::read(before.info_dir(lib.root()).join("metadata.json")).unwrap(), meta_before, "and so is its record");
+        assert_eq!(
+            fs::read(before.original_path(lib.root())).unwrap(),
+            original_bytes,
+            "the original file is untouched"
+        );
+        assert_eq!(
+            fs::read(before.info_dir(lib.root()).join("metadata.json")).unwrap(),
+            meta_before,
+            "and so is its record"
+        );
         let copy = lib.item(&new_id).unwrap().clone();
         assert_eq!((copy.width, copy.height), (800, 400));
-        assert_eq!((&copy.name, &copy.ext, &copy.folders, &copy.tags, &copy.url), (&before.name, &before.ext, &before.folders, &before.tags, &before.url));
+        assert_eq!(
+            (&copy.name, &copy.ext, &copy.folders, &copy.tags, &copy.url),
+            (
+                &before.name,
+                &before.ext,
+                &before.folders,
+                &before.tags,
+                &before.url
+            )
+        );
         assert_eq!(copy.annotation, "", "Eagle doesn't carry the note over");
         assert_eq!(copy.extra.get("star"), Some(&serde_json::Value::from(4)));
         assert_eq!(copy.modification_time, before.modification_time + 1);
@@ -778,7 +1010,10 @@ mod tests {
     }
 
     fn names_in(dir: &Path) -> Vec<String> {
-        fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect()
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
     }
 
     #[cfg(target_os = "macos")]
@@ -826,7 +1061,10 @@ mod tests {
         fs::write(&p, b"old").unwrap();
         fs::set_permissions(&p, fs::Permissions::from_mode(0o640)).unwrap();
         replace_atomically(&p, b"new").unwrap();
-        assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(
+            fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
     }
 
     #[test]
@@ -841,10 +1079,27 @@ mod tests {
     fn rewriting_leaves_no_backup_behind() {
         let png = encode(&picture(300, 200), ImageFormat::Png);
         let (_tmp, mut lib, id) = library_with("a.png", &png);
-        lib.crop_item(&id, PixelRect { x: 0, y: 0, width: 100, height: 100 }).unwrap();
+        lib.crop_item(
+            &id,
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+            },
+        )
+        .unwrap();
         let dir = lib.item(&id).unwrap().info_dir(lib.root());
-        let names: Vec<String> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-        assert!(names.iter().all(|n| !n.ends_with(".bk") && !n.ends_with(".staged")), "{names:?}");
+        let names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            names
+                .iter()
+                .all(|n| !n.ends_with(".bk") && !n.ends_with(".staged")),
+            "{names:?}"
+        );
     }
 
     #[test]
@@ -852,10 +1107,23 @@ mod tests {
         let jpg = encode(&picture(1600, 1000), ImageFormat::Jpeg);
         let (_tmp, mut lib, id) = library_with("big.jpg", &jpg);
         assert!(thumb_size(&lib, &id).is_some());
-        lib.crop_item(&id, PixelRect { x: 0, y: 0, width: 400, height: 300 }).unwrap();
+        lib.crop_item(
+            &id,
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 300,
+            },
+        )
+        .unwrap();
         let item = lib.item(&id).unwrap();
         assert_eq!(item.no_thumbnail, Some(true));
-        assert_eq!(thumb_size(&lib, &id), None, "a stale thumbnail would be shown instead of the original");
+        assert_eq!(
+            thumb_size(&lib, &id),
+            None,
+            "a stale thumbnail would be shown instead of the original"
+        );
     }
 
     #[test]
@@ -868,6 +1136,17 @@ mod tests {
         let gif = encode(&picture(10, 10), ImageFormat::Gif);
         let (_tmp, mut lib, id) = library_with("a.gif", &gif);
         assert!(lib.rotate_item(&id, 1).is_err());
-        assert!(lib.crop_item(&id, PixelRect { x: 0, y: 0, width: 5, height: 5 }).is_err());
+        assert!(
+            lib.crop_item(
+                &id,
+                PixelRect {
+                    x: 0,
+                    y: 0,
+                    width: 5,
+                    height: 5
+                }
+            )
+            .is_err()
+        );
     }
 }

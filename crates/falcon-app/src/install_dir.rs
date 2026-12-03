@@ -22,7 +22,10 @@ pub enum Install {
 
 /// Works out the install location from the executable's path.
 pub fn install_of(exe: &Path) -> Option<Install> {
-    if let Some(bundle) = exe.ancestors().find(|a| a.extension().is_some_and(|e| e.eq_ignore_ascii_case("app"))) {
+    if let Some(bundle) = exe
+        .ancestors()
+        .find(|a| a.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")))
+    {
         return Some(Install::Bundle(bundle.to_path_buf()));
     }
     exe.parent().map(|p| Install::Folder(p.to_path_buf()))
@@ -40,7 +43,9 @@ pub fn inside(install: &Install, lib: &Path) -> bool {
 /// `p` with symlinks resolved as far as it exists, so a path through a link
 /// can't slip past the check.
 fn resolve(p: &Path) -> PathBuf {
-    let Ok(abs) = std::path::absolute(p) else { return p.to_path_buf() };
+    let Ok(abs) = std::path::absolute(p) else {
+        return p.to_path_buf();
+    };
     let mut existing = abs.as_path();
     let mut rest = Vec::new();
     while !existing.exists() {
@@ -52,7 +57,9 @@ fn resolve(p: &Path) -> PathBuf {
             _ => return abs,
         }
     }
-    let mut out = existing.canonicalize().unwrap_or_else(|_| existing.to_path_buf());
+    let mut out = existing
+        .canonicalize()
+        .unwrap_or_else(|_| existing.to_path_buf());
     for name in rest.into_iter().rev() {
         out.push(name);
     }
@@ -85,9 +92,15 @@ mod tests {
     #[test]
     fn finds_the_bundle_or_the_folder() {
         let exe = Path::new("/Applications/Falcon.app/Contents/MacOS/falcon-app");
-        assert_eq!(install_of(exe), Some(Install::Bundle(PathBuf::from("/Applications/Falcon.app"))));
+        assert_eq!(
+            install_of(exe),
+            Some(Install::Bundle(PathBuf::from("/Applications/Falcon.app")))
+        );
         let bare = Path::new("/work/target/debug/falcon-app");
-        assert_eq!(install_of(bare), Some(Install::Folder(PathBuf::from("/work/target/debug"))));
+        assert_eq!(
+            install_of(bare),
+            Some(Install::Folder(PathBuf::from("/work/target/debug")))
+        );
     }
 
     #[test]
@@ -108,7 +121,18 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(bundle.join("Contents"), d.path().join("Link")).unwrap();
         #[cfg(windows)]
-        assert!(std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(d.path().join("Link")).arg(bundle.join("Contents")).output().unwrap().status.success());
+        assert!(
+            std::process::Command::new("cmd")
+                .arg("/C")
+                .arg("mklink")
+                .arg("/J")
+                .arg(d.path().join("Link"))
+                .arg(bundle.join("Contents"))
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
         assert!(inside(&b, &d.path().join("Link/A.library")));
     }
 

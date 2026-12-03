@@ -40,7 +40,10 @@ fn push_unique(list: &mut Vec<String>, s: &str) {
 
 /// An item's rating (1 to 5), if it has one.
 fn star(item: &Item) -> Option<u64> {
-    item.extra.get("star").and_then(|v| v.as_u64()).filter(|&s| s > 0)
+    item.extra
+        .get("star")
+        .and_then(|v| v.as_u64())
+        .filter(|&s| s > 0)
 }
 
 impl Choices {
@@ -58,7 +61,11 @@ impl Choices {
             }
             c.star = c.star.max(star(item));
         }
-        c.tags.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b)));
+        c.tags.sort_by(|a, b| {
+            a.to_lowercase()
+                .cmp(&b.to_lowercase())
+                .then_with(|| a.cmp(b))
+        });
         if c.notes.len() > 1 {
             c.merged_note = Some(c.notes.join("\n").chars().take(MERGED_NOTE_LIMIT).collect());
         }
@@ -116,7 +123,9 @@ impl Library {
         let mut report = MergeReport::default();
         let mut trash = Vec::new();
         for m in merges {
-            let Some(mut item) = self.item(&m.keep).cloned() else { continue };
+            let Some(mut item) = self.item(&m.keep).cloned() else {
+                continue;
+            };
             if let Some(name) = m.name.as_ref().filter(|n| !n.trim().is_empty()) {
                 item.name = name.clone();
             }
@@ -151,8 +160,13 @@ impl Library {
 /// Where Eagle ranks a format when picking the best of similar pictures;
 /// formats not listed come last.
 fn format_rank(ext: &str) -> usize {
-    const ORDER: [&str; 10] = ["png", "bmp", "jpg", "jpeg", "webp", "avif", "jxl", "heic", "heif", "jfif"];
-    ORDER.iter().position(|e| ext.eq_ignore_ascii_case(e)).unwrap_or(ORDER.len())
+    const ORDER: [&str; 10] = [
+        "png", "bmp", "jpg", "jpeg", "webp", "avif", "jxl", "heic", "heif", "jfif",
+    ];
+    ORDER
+        .iter()
+        .position(|e| ext.eq_ignore_ascii_case(e))
+        .unwrap_or(ORDER.len())
 }
 
 /// Orders similar pictures best first, as Eagle picks the copy to keep:
@@ -190,8 +204,12 @@ mod tests {
 
     #[test]
     fn choices_collect_each_value_once() {
-        let a = item(json!({"id": "a", "name": "cat", "url": "https://a", "annotation": "first", "folders": ["F1"], "tags": ["b", "A"], "star": 2}));
-        let b = item(json!({"id": "b", "name": "cat copy", "url": "", "annotation": "second", "folders": ["F2", "F1"], "tags": ["A", "c"], "star": 4}));
+        let a = item(
+            json!({"id": "a", "name": "cat", "url": "https://a", "annotation": "first", "folders": ["F1"], "tags": ["b", "A"], "star": 2}),
+        );
+        let b = item(
+            json!({"id": "b", "name": "cat copy", "url": "", "annotation": "second", "folders": ["F2", "F1"], "tags": ["A", "c"], "star": 4}),
+        );
         let c = item(json!({"id": "c", "name": "cat", "annotation": "first"}));
         let ch = Choices::of(&[&a, &b, &c]);
         assert_eq!(ch.names, ["cat", "cat copy"]);
@@ -202,13 +220,23 @@ mod tests {
         assert_eq!(ch.merged_note.as_deref(), Some("first\nsecond"));
         assert_eq!(ch.star, Some(4));
         let m = ch.defaults("b", vec!["a".into(), "c".into()]);
-        assert_eq!((m.name.as_deref(), m.url.as_str(), m.note.as_str(), m.star), (Some("cat"), "https://a", "first", Some(4)));
+        assert_eq!(
+            (m.name.as_deref(), m.url.as_str(), m.note.as_str(), m.star),
+            (Some("cat"), "https://a", "first", Some(4))
+        );
         // One note: no joined note; no ratings: none.
         let solo = Choices::of(&[&c, &c]);
         assert_eq!(solo.merged_note, None);
         assert_eq!(solo.star, None);
         let long = item(json!({"id": "l", "annotation": "é".repeat(5000)}));
-        assert_eq!(Choices::of(&[&a, &long]).merged_note.unwrap().chars().count(), MERGED_NOTE_LIMIT);
+        assert_eq!(
+            Choices::of(&[&a, &long])
+                .merged_note
+                .unwrap()
+                .chars()
+                .count(),
+            MERGED_NOTE_LIMIT
+        );
     }
 
     #[test]
@@ -216,7 +244,8 @@ mod tests {
         let big = item(json!({"id": "big", "ext": "jpg", "width": 200, "height": 100, "size": 5}));
         let png = item(json!({"id": "png", "ext": "png", "width": 100, "height": 100, "size": 1}));
         let jpg = item(json!({"id": "jpg", "ext": "jpg", "width": 100, "height": 100, "size": 9}));
-        let jpg_small = item(json!({"id": "jpg2", "ext": "JPG", "width": 100, "height": 100, "size": 3}));
+        let jpg_small =
+            item(json!({"id": "jpg2", "ext": "JPG", "width": 100, "height": 100, "size": 3}));
         let gif = item(json!({"id": "gif", "ext": "gif", "width": 100, "height": 100, "size": 99}));
         let mut v = vec![&gif, &jpg_small, &png, &jpg, &big];
         best_first(&mut v);

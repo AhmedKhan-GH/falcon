@@ -47,8 +47,14 @@ pub fn rebucket(blocks: &[(f32, f32)], buckets: usize) -> Vec<(f32, f32)> {
     (0..buckets)
         .map(|b| {
             let start = b * blocks.len() / buckets;
-            let end = ((b + 1) * blocks.len() / buckets).max(start + 1).min(blocks.len());
-            blocks.get(start..end).unwrap_or(&[]).iter().fold((0.0f32, 0.0f32), |(l, h), &(a, z)| (l.min(a), h.max(z)))
+            let end = ((b + 1) * blocks.len() / buckets)
+                .max(start + 1)
+                .min(blocks.len());
+            blocks
+                .get(start..end)
+                .unwrap_or(&[])
+                .iter()
+                .fold((0.0f32, 0.0f32), |(l, h), &(a, z)| (l.min(a), h.max(z)))
         })
         .collect()
 }
@@ -59,12 +65,19 @@ pub fn rebucket(blocks: &[(f32, f32)], buckets: usize) -> Vec<(f32, f32)> {
 pub fn render(peaks: &[(f32, f32)], height: u32, color: [u8; 3]) -> RgbaImage {
     let width = peaks.len().max(1) as u32;
     let mut img = RgbaImage::new(width, height);
-    let loudest = peaks.iter().map(|&(l, h)| l.abs().max(h.abs())).fold(0.0f32, f32::max);
+    let loudest = peaks
+        .iter()
+        .map(|&(l, h)| l.abs().max(h.abs()))
+        .fold(0.0f32, f32::max);
     let scale = if loudest > 0.0 { 1.0 / loudest } else { 0.0 };
     let mid = height as f32 / 2.0;
     for (x, &(l, h)) in peaks.iter().enumerate() {
-        let top = (mid - h * scale * mid).floor().clamp(0.0, height as f32 - 1.0) as u32;
-        let bottom = (mid - l * scale * mid).ceil().clamp(top as f32 + 1.0, height as f32) as u32;
+        let top = (mid - h * scale * mid)
+            .floor()
+            .clamp(0.0, height as f32 - 1.0) as u32;
+        let bottom = (mid - l * scale * mid)
+            .ceil()
+            .clamp(top as f32 + 1.0, height as f32) as u32;
         for y in top..bottom {
             img.put_pixel(x as u32, y, Rgba([color[0], color[1], color[2], 255]));
         }
@@ -88,11 +101,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("ramp.wav");
         // A tone that gets louder over two seconds.
-        std::fs::write(&p, wav(8000, 2.0, |t| (t / 2.0) * (t * 220.0 * std::f64::consts::TAU).sin())).unwrap();
+        std::fs::write(
+            &p,
+            wav(8000, 2.0, |t| {
+                (t / 2.0) * (t * 220.0 * std::f64::consts::TAU).sin()
+            }),
+        )
+        .unwrap();
         let peaks = peaks(&p, "wav", 400).unwrap();
         assert_eq!(peaks.len(), 400);
         let amp = |i: usize| peaks[i].1 - peaks[i].0;
-        assert!(amp(10) < amp(200) && amp(200) < amp(390), "{} {} {}", amp(10), amp(200), amp(390));
+        assert!(
+            amp(10) < amp(200) && amp(200) < amp(390),
+            "{} {} {}",
+            amp(10),
+            amp(200),
+            amp(390)
+        );
         assert!(peaks[399].1 > 0.9 && peaks[399].0 < -0.9);
     }
 
@@ -100,14 +125,23 @@ mod tests {
     fn renders_a_waveform() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("tone.wav");
-        std::fs::write(&p, wav(8000, 1.0, |t| 0.5 * (t * 440.0 * std::f64::consts::TAU).sin())).unwrap();
+        std::fs::write(
+            &p,
+            wav(8000, 1.0, |t| {
+                0.5 * (t * 440.0 * std::f64::consts::TAU).sin()
+            }),
+        )
+        .unwrap();
         let img = thumbnail(&p, "wav").unwrap();
         assert_eq!(img.dimensions(), (WIDTH, HEIGHT));
         // Normalised: a steady tone fills the height in every column.
         assert_eq!(img.get_pixel(140, 1).0, [0x00, 0x72, 0xEF, 255]);
         assert_eq!(img.get_pixel(140, 70).0[3], 255);
         let silent = render(&[(0.0, 0.0); 4], 10, COLOR);
-        assert!(silent.pixels().filter(|p| p.0[3] > 0).count() <= 4, "a silent file is a thin line");
+        assert!(
+            silent.pixels().filter(|p| p.0[3] > 0).count() <= 4,
+            "a silent file is a thin line"
+        );
     }
 
     #[test]

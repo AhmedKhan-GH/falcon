@@ -16,9 +16,16 @@ fn matches_eagle_on_fixture_thumbnails() {
     let lib = Library::open(&p).unwrap();
     let (mut exact, mut checked) = (0, 0);
     for item in lib.items() {
-        let Some(thumb) = item.thumbnail_path(lib.root()) else { continue };
+        let Some(thumb) = item.thumbnail_path(lib.root()) else {
+            continue;
+        };
         // Thumbnails are WebP despite the .png name.
-        let img = image::ImageReader::open(&thumb).unwrap().with_guessed_format().unwrap().decode().unwrap();
+        let img = image::ImageReader::open(&thumb)
+            .unwrap()
+            .with_guessed_format()
+            .unwrap()
+            .decode()
+            .unwrap();
         let ours = palette::extract(&img);
         checked += 1;
         if img.width() <= palette::ANALYSIS_WIDTH {

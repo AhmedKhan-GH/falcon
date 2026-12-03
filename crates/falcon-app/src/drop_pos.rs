@@ -81,18 +81,40 @@ mod tests {
     #[test]
     fn targets() {
         let side = Rect::from_min_max(Pos2::ZERO, Pos2::new(200.0, 600.0));
-        let rows = vec![(Rect::from_min_max(Pos2::new(0.0, 100.0), Pos2::new(200.0, 128.0)), "F1".to_string())];
-        assert_eq!(target(Some(Pos2::new(50.0, 110.0)), Some(side), &rows), Target::Folder("F1".into()));
-        assert_eq!(target(Some(Pos2::new(50.0, 300.0)), Some(side), &rows), Target::Sidebar);
-        assert_eq!(target(Some(Pos2::new(400.0, 110.0)), Some(side), &rows), Target::Grid);
-        assert_eq!(target(Some(Pos2::new(50.0, 110.0)), None, &rows), Target::Grid, "a hidden sidebar takes nothing");
+        let rows = vec![(
+            Rect::from_min_max(Pos2::new(0.0, 100.0), Pos2::new(200.0, 128.0)),
+            "F1".to_string(),
+        )];
+        assert_eq!(
+            target(Some(Pos2::new(50.0, 110.0)), Some(side), &rows),
+            Target::Folder("F1".into())
+        );
+        assert_eq!(
+            target(Some(Pos2::new(50.0, 300.0)), Some(side), &rows),
+            Target::Sidebar
+        );
+        assert_eq!(
+            target(Some(Pos2::new(400.0, 110.0)), Some(side), &rows),
+            Target::Grid
+        );
+        assert_eq!(
+            target(Some(Pos2::new(50.0, 110.0)), None, &rows),
+            Target::Grid,
+            "a hidden sidebar takes nothing"
+        );
         assert_eq!(target(None, Some(side), &rows), Target::Grid);
     }
 
     #[test]
     fn screen_to_window_points() {
-        assert_eq!(to_window(Pos2::new(300.0, 200.0), Pos2::new(100.0, 50.0), 1.0), Pos2::new(200.0, 150.0));
+        assert_eq!(
+            to_window(Pos2::new(300.0, 200.0), Pos2::new(100.0, 50.0), 1.0),
+            Pos2::new(200.0, 150.0)
+        );
         // At 2× zoom egui points are twice as large.
-        assert_eq!(to_window(Pos2::new(300.0, 200.0), Pos2::new(50.0, 25.0), 2.0), Pos2::new(100.0, 75.0));
+        assert_eq!(
+            to_window(Pos2::new(300.0, 200.0), Pos2::new(50.0, 25.0), 2.0),
+            Pos2::new(100.0, 75.0)
+        );
     }
 }

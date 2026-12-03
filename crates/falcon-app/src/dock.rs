@@ -95,10 +95,14 @@ mod platform {
 
     pub fn on_hidden(f: fn()) {
         let center = NSNotificationCenter::defaultCenter();
-        for name in [unsafe { NSApplicationDidHideNotification }, unsafe { NSWindowDidMiniaturizeNotification }] {
+        for name in [unsafe { NSApplicationDidHideNotification }, unsafe {
+            NSWindowDidMiniaturizeNotification
+        }] {
             let block = RcBlock::new(move |_: NonNull<NSNotification>| f());
             // The observer lives as long as the app.
-            let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) };
+            let observer = unsafe {
+                center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
+            };
             std::mem::forget(observer);
         }
     }
@@ -107,13 +111,17 @@ mod platform {
     use objc2_app_kit::NSApplication;
 
     pub fn hide() -> bool {
-        let Some(mtm) = MainThreadMarker::new() else { return false };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
         NSApplication::sharedApplication(mtm).hide(None);
         true
     }
 
     pub fn bring_to_front() {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let app = NSApplication::sharedApplication(mtm);
         app.unhide(None);
         #[allow(deprecated)]
@@ -121,18 +129,24 @@ mod platform {
     }
 
     pub fn is_hidden() -> bool {
-        let Some(mtm) = MainThreadMarker::new() else { return false };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
         NSApplication::sharedApplication(mtm).isHidden()
     }
 
     pub fn quit() {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         NSApplication::sharedApplication(mtm).terminate(None);
     }
 
     /// `setActivationPolicy:` with Regular (0) or Accessory (1).
     pub fn set_in_dock(shown: bool) -> bool {
-        let Some(mtm) = MainThreadMarker::new() else { return false };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
         let app = NSApplication::sharedApplication(mtm);
         let policy: isize = if shown { 0 } else { 1 };
         // SAFETY: NSApplication's setActivationPolicy: takes an NSInteger

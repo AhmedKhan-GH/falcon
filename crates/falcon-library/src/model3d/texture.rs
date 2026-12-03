@@ -67,7 +67,12 @@ impl Image {
     /// The pixel at (`x`, `y`), which must be inside.
     fn texel(&self, x: u32, y: u32) -> [u8; 4] {
         let i = (y as usize * self.width as usize + x as usize) * 4;
-        [self.rgba[i], self.rgba[i + 1], self.rgba[i + 2], self.rgba[i + 3]]
+        [
+            self.rgba[i],
+            self.rgba[i + 1],
+            self.rgba[i + 2],
+            self.rgba[i + 3],
+        ]
     }
 
     /// The average colour, weighted by alpha, over at most 64 x 64 evenly
@@ -105,7 +110,11 @@ pub struct Texture {
 impl Texture {
     /// `image` tiled, untinted, opaque.
     pub fn new(image: Arc<Image>) -> Texture {
-        Texture { image, tint: [1.0; 3], alpha_cutoff: None }
+        Texture {
+            image,
+            tint: [1.0; 3],
+            alpha_cutoff: None,
+        }
     }
 
     /// The four pixels around `uv` and the weight of each.
@@ -121,7 +130,12 @@ impl Texture {
         let (x0, y0) = (x0 as i64, y0 as i64);
         let xs = [pick(x0, w), pick(x0 + 1, w)];
         let ys = [pick(y0, h), pick(y0 + 1, h)];
-        [(xs[0], ys[0], (1.0 - tx) * (1.0 - ty)), (xs[1], ys[0], tx * (1.0 - ty)), (xs[0], ys[1], (1.0 - tx) * ty), (xs[1], ys[1], tx * ty)]
+        [
+            (xs[0], ys[0], (1.0 - tx) * (1.0 - ty)),
+            (xs[1], ys[0], tx * (1.0 - ty)),
+            (xs[0], ys[1], (1.0 - tx) * ty),
+            (xs[1], ys[1], tx * ty),
+        ]
     }
 
     /// The picture at `uv` (picture space, 0..1 across it), filtered
@@ -143,7 +157,12 @@ impl Texture {
         if acc[3] <= 0.0 {
             return [0.0; 4];
         }
-        [linear_to_srgb(acc[0] / acc[3]), linear_to_srgb(acc[1] / acc[3]), linear_to_srgb(acc[2] / acc[3]), acc[3]]
+        [
+            linear_to_srgb(acc[0] / acc[3]),
+            linear_to_srgb(acc[1] / acc[3]),
+            linear_to_srgb(acc[2] / acc[3]),
+            acc[3],
+        ]
     }
 
     /// The map's stored values at `uv`, 0..1, filtered bilinearly as they
@@ -178,12 +197,20 @@ pub fn wrap_coord(t: f32) -> f32 {
 
 pub fn srgb_to_linear(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 pub fn linear_to_srgb(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
-    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 /// Linear light of each 8-bit sRGB value.
@@ -200,7 +227,10 @@ pub fn fit_size(w: u32, h: u32, max_side: u32, max_bytes: usize) -> Option<(u32,
         return None;
     }
     let s = (f64::from(max_side) / f64::from(w.max(h))).min(1.0);
-    let (mut tw, mut th) = (((f64::from(w) * s).round() as u32).max(1), ((f64::from(h) * s).round() as u32).max(1));
+    let (mut tw, mut th) = (
+        ((f64::from(w) * s).round() as u32).max(1),
+        ((f64::from(h) * s).round() as u32).max(1),
+    );
     while tw as usize * th as usize * 4 > max_bytes {
         tw = (tw / 2).max(1);
         th = (th / 2).max(1);
@@ -213,7 +243,10 @@ pub fn fit_size(w: u32, h: u32, max_side: u32, max_bytes: usize) -> Option<(u32,
 /// JPEG, TGA, BMP, TIFF, DDS, …) go through it; anything else, and pictures
 /// to be scaled down, through ImageIO on macOS.
 pub fn decode(data: &[u8], max_side: u32, max_bytes: usize) -> Option<RgbaImage> {
-    let size = ImageReader::new(Cursor::new(data)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok());
+    let size = ImageReader::new(Cursor::new(data))
+        .with_guessed_format()
+        .ok()
+        .and_then(|r| r.into_dimensions().ok());
     let img = match size {
         Some((w, h)) => {
             let (tw, th) = fit_size(w, h, max_side, max_bytes)?;
@@ -229,11 +262,17 @@ pub fn decode(data: &[u8], max_side: u32, max_bytes: usize) -> Option<RgbaImage>
         None => crate::imageio::decode_bytes_within(data, max_side).ok()?,
     };
     let (tw, th) = fit_size(img.width(), img.height(), max_side, max_bytes)?;
-    Some(if (tw, th) == img.dimensions() { img } else { image::imageops::resize(&img, tw, th, FilterType::Triangle) })
+    Some(if (tw, th) == img.dimensions() {
+        img
+    } else {
+        image::imageops::resize(&img, tw, th, FilterType::Triangle)
+    })
 }
 
 fn decode_full(data: &[u8]) -> Option<RgbaImage> {
-    let mut reader = ImageReader::new(Cursor::new(data)).with_guessed_format().ok()?;
+    let mut reader = ImageReader::new(Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(DECODE_LIMIT);
     reader.limits(limits);
@@ -246,12 +285,23 @@ fn decode_full(data: &[u8]) -> Option<RgbaImage> {
 /// Backslashes count as separators and a `file://` prefix is dropped.
 pub fn candidates(path: &str) -> Vec<String> {
     let p = path.trim().replace('\\', "/");
-    let p = p.strip_prefix("file://").map_or(p.as_str(), |r| r.strip_prefix("localhost").unwrap_or(r));
+    let p = p
+        .strip_prefix("file://")
+        .map_or(p.as_str(), |r| r.strip_prefix("localhost").unwrap_or(r));
     let drive = p.len() >= 2 && p.as_bytes()[1] == b':' && p.as_bytes()[0].is_ascii_alphabetic();
     let absolute = p.starts_with('/') || drive;
-    let parts: Vec<&str> = p.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
-    let Some(&name) = parts.last() else { return Vec::new() };
-    let name = if drive && parts.len() == 1 { &name[2..] } else { name };
+    let parts: Vec<&str> = p
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    let Some(&name) = parts.last() else {
+        return Vec::new();
+    };
+    let name = if drive && parts.len() == 1 {
+        &name[2..]
+    } else {
+        name
+    };
     if name.is_empty() || name == ".." {
         return Vec::new();
     }
@@ -288,7 +338,13 @@ impl<'a> Loader<'a> {
 
     /// A loader with its own byte budget.
     pub fn with_budget(side: Side<'a>, budget: usize) -> Loader<'a> {
-        Loader { side, left: budget, share: 1, by_path: HashMap::new(), by_hash: HashMap::new() }
+        Loader {
+            side,
+            left: budget,
+            share: 1,
+            by_path: HashMap::new(),
+            by_hash: HashMap::new(),
+        }
     }
 
     /// Runs `read`, a read of a normal, bump or emissive map: it may take
@@ -352,7 +408,12 @@ impl<'a> Loader<'a> {
         }
         let img = decode(data, MAX_SIDE, self.left / self.share).map(|img| {
             let (width, height) = img.dimensions();
-            Arc::new(Image { name: name.to_string(), width, height, rgba: img.into_raw() })
+            Arc::new(Image {
+                name: name.to_string(),
+                width,
+                height,
+                rgba: img.into_raw(),
+            })
         });
         if let Some(i) = &img {
             self.left -= i.rgba.len();
@@ -391,7 +452,11 @@ pub fn mip_chain(img: &Image) -> Vec<(u32, u32, Vec<u8>)> {
                 }
                 let o = (y as usize * nw as usize + x as usize) * 4;
                 for k in 0..3 {
-                    let v = if acc[3] > 0.0 { linear_to_srgb(acc[k] / acc[3]) } else { 0.0 };
+                    let v = if acc[3] > 0.0 {
+                        linear_to_srgb(acc[k] / acc[3])
+                    } else {
+                        0.0
+                    };
                     level[o + k] = (v * 255.0).round() as u8;
                 }
                 level[o + 3] = (acc[3] / n * 255.0).round() as u8;
@@ -441,7 +506,9 @@ pub(crate) mod tests {
     /// A PNG of `w` x `h` pixels of one colour.
     pub(crate) fn png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
         let mut out = Vec::new();
-        RgbaImage::from_pixel(w, h, image::Rgba(rgba)).write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        RgbaImage::from_pixel(w, h, image::Rgba(rgba))
+            .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
         out
     }
 
@@ -453,7 +520,8 @@ pub(crate) mod tests {
         img.put_pixel(0, 1, image::Rgba([0, 0, 255, 255]));
         img.put_pixel(1, 1, image::Rgba([255, 255, 255, 255]));
         let mut out = Vec::new();
-        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
         out
     }
 
@@ -475,7 +543,11 @@ pub(crate) mod tests {
             for &x in b {
                 c ^= u32::from(x);
                 for _ in 0..8 {
-                    c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+                    c = if c & 1 != 0 {
+                        0xEDB8_8320 ^ (c >> 1)
+                    } else {
+                        c >> 1
+                    };
                 }
             }
             !c
@@ -503,7 +575,11 @@ pub(crate) mod tests {
         }
         let total = u64::from(h) * (u64::from(w) + 1);
         let mut z = vec![0x78, 0x01];
-        let mut bits = Bits { out: Vec::new(), acc: 0, n: 0 };
+        let mut bits = Bits {
+            out: Vec::new(),
+            acc: 0,
+            n: 0,
+        };
         bits.put(1, 1); // final block
         bits.put(1, 2); // fixed Huffman
         bits.code(0x30, 8); // literal 0
@@ -511,7 +587,11 @@ pub(crate) mod tests {
         while left >= 3 {
             let len = left.min(258);
             // Leave at least 3 for the last match, or finish with literals.
-            let len = if left - len > 0 && left - len < 3 { len - 3 } else { len };
+            let len = if left - len > 0 && left - len < 3 {
+                len - 3
+            } else {
+                len
+            };
             match len {
                 258 => bits.code(0b1100_0101, 8), // code 285
                 l => {
@@ -552,14 +632,24 @@ pub(crate) mod tests {
     }
 
     fn length_code(l: u32) -> (u32, u32, u32) {
-        const BASE: [u32; 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-        const EXTRA: [u32; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+        const BASE: [u32; 29] = [
+            3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99,
+            115, 131, 163, 195, 227, 258,
+        ];
+        const EXTRA: [u32; 29] = [
+            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+        ];
         let i = BASE.iter().rposition(|&b| b <= l).unwrap();
         (257 + i as u32, BASE[i], EXTRA[i])
     }
 
     fn image(w: u32, h: u32, px: &[[u8; 4]]) -> Arc<Image> {
-        Arc::new(Image { name: "t".into(), width: w, height: h, rgba: px.iter().flatten().copied().collect() })
+        Arc::new(Image {
+            name: "t".into(),
+            width: w,
+            height: h,
+            rgba: px.iter().flatten().copied().collect(),
+        })
     }
 
     #[test]
@@ -574,7 +664,9 @@ pub(crate) mod tests {
         assert_eq!(candidates("C:\\work\\x.png"), ["x.png"]);
         assert_eq!(candidates("C:x.png"), ["x.png"]);
         assert_eq!(candidates("file:///C:/work/g.png"), ["g.png"]);
-        assert!(candidates("..").is_empty() && candidates("").is_empty() && candidates("/").is_empty());
+        assert!(
+            candidates("..").is_empty() && candidates("").is_empty() && candidates("/").is_empty()
+        );
     }
 
     #[test]
@@ -592,8 +684,15 @@ pub(crate) mod tests {
         };
         let mut l = Loader::new(&side);
         assert!(l.file("../x.png").is_none(), "above the model");
-        assert!(l.file(dir.path().join("x.png").to_str().unwrap()).is_none(), "absolute");
-        assert!(asked.borrow().iter().all(|n| n == "x.png"), "only the bare name was asked for: {:?}", asked.borrow());
+        assert!(
+            l.file(dir.path().join("x.png").to_str().unwrap()).is_none(),
+            "absolute"
+        );
+        assert!(
+            asked.borrow().iter().all(|n| n == "x.png"),
+            "only the bare name was asked for: {:?}",
+            asked.borrow()
+        );
         // Below the model, by its path or by name from a subfolder file.
         assert_eq!(l.file("sub/y.png").unwrap().texel(0, 0), [0, 255, 0, 255]);
         assert!(l.file_in("sub", "y.png").is_some());
@@ -629,7 +728,10 @@ pub(crate) mod tests {
         // 4096² RGBA is the whole budget: a second, different picture has
         // nothing left and is not decoded.
         assert_eq!(l.left(), 0);
-        assert!(l.embedded("other", &huge_png(5000, 5000, [1, 2, 3])).is_none());
+        assert!(
+            l.embedded("other", &huge_png(5000, 5000, [1, 2, 3]))
+                .is_none()
+        );
         // With half the budget used, the next is halved to fit.
         let mut l = Loader::with_budget(&side, BUDGET);
         let a = l.embedded("a", &huge_png(4096, 2048, [1, 1, 1])).unwrap();
@@ -661,15 +763,30 @@ pub(crate) mod tests {
 
     #[test]
     fn sampling_is_bilinear_and_wraps() {
-        let t = Texture::new(image(2, 2, &[[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]]));
+        let t = Texture::new(image(
+            2,
+            2,
+            &[
+                [255, 0, 0, 255],
+                [0, 255, 0, 255],
+                [0, 0, 255, 255],
+                [255, 255, 255, 255],
+            ],
+        ));
         // Texel centres give the texels.
         assert!(close(t.sample([0.25, 0.25]), [1.0, 0.0, 0.0, 1.0]));
         assert!(close(t.sample([0.75, 0.75]), [1.0; 4]));
-        assert!(close(t.sample([0.25, 0.75]), [0.0, 0.0, 1.0, 1.0]), "v runs down the picture");
+        assert!(
+            close(t.sample([0.25, 0.75]), [0.0, 0.0, 1.0, 1.0]),
+            "v runs down the picture"
+        );
         // Between red and green: half of each in linear light, brighter
         // than 0.5 in display values.
         let mid = t.sample([0.5, 0.25]);
-        assert!((mid[0] - mid[1]).abs() < 1e-5 && mid[0] > 0.7 && mid[2] == 0.0, "{mid:?}");
+        assert!(
+            (mid[0] - mid[1]).abs() < 1e-5 && mid[0] > 0.7 && mid[2] == 0.0,
+            "{mid:?}"
+        );
         // Repeat: one past the right edge is the left column again.
         assert!(close(t.sample([1.25, 0.25]), t.sample([0.25, 0.25])));
         // At the corner the sample blends with the opposite side.
@@ -681,37 +798,75 @@ pub(crate) mod tests {
 
     #[test]
     fn modulating_multiplies_in_linear_light() {
-        assert_eq!(modulate([1.0; 3], [0.2, 0.4, 0.6, 1.0]).map(|c| (c * 1000.0).round()), [200.0, 400.0, 600.0]);
+        assert_eq!(
+            modulate([1.0; 3], [0.2, 0.4, 0.6, 1.0]).map(|c| (c * 1000.0).round()),
+            [200.0, 400.0, 600.0]
+        );
         let half = modulate([0.5; 3], [0.5, 0.5, 0.5, 1.0]);
         assert!(half[0] < 0.25 + 0.2 && half[0] > 0.2, "{half:?}");
     }
 
     #[test]
     fn mipmaps_halve_to_one_pixel() {
-        let img = Image { name: String::new(), width: 4, height: 2, rgba: [[255u8, 0, 0, 255], [0, 0, 255, 255]].repeat(4).concat() };
+        let img = Image {
+            name: String::new(),
+            width: 4,
+            height: 2,
+            rgba: [[255u8, 0, 0, 255], [0, 0, 255, 255]].repeat(4).concat(),
+        };
         let chain = mip_chain(&img);
-        assert_eq!(chain.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(), [(2, 1), (1, 1)]);
+        assert_eq!(
+            chain.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>(),
+            [(2, 1), (1, 1)]
+        );
         // Red and blue columns average in linear light.
         let p = &chain[1].2;
-        assert!(p[0] > 180 && p[0] == p[2] && p[1] == 0 && p[3] == 255, "{p:?}");
-        assert!(mip_chain(&Image { name: String::new(), width: 1, height: 1, rgba: vec![0; 4] }).is_empty());
+        assert!(
+            p[0] > 180 && p[0] == p[2] && p[1] == 0 && p[3] == 255,
+            "{p:?}"
+        );
+        assert!(
+            mip_chain(&Image {
+                name: String::new(),
+                width: 1,
+                height: 1,
+                rgba: vec![0; 4]
+            })
+            .is_empty()
+        );
     }
 
     #[test]
     fn data_mipmaps_average_the_stored_values() {
-        let img = Image { name: String::new(), width: 2, height: 1, rgba: vec![0, 100, 200, 0, 100, 100, 100, 255] };
+        let img = Image {
+            name: String::new(),
+            width: 2,
+            height: 1,
+            rgba: vec![0, 100, 200, 0, 100, 100, 100, 255],
+        };
         let chain = mip_chain_data(&img);
         assert_eq!(chain.len(), 1);
         // Plain averages with the row repeated: no linear light, no alpha weight.
         assert_eq!(chain[0].2, [50, 100, 150, 128]);
-        assert!(mip_chain_data(&Image { name: String::new(), width: 1, height: 1, rgba: vec![0; 4] }).is_empty());
+        assert!(
+            mip_chain_data(&Image {
+                name: String::new(),
+                width: 1,
+                height: 1,
+                rgba: vec![0; 4]
+            })
+            .is_empty()
+        );
     }
 
     #[test]
     fn data_sampling_keeps_the_stored_values() {
         let t = Texture::new(image(2, 1, &[[0, 0, 0, 0], [255, 51, 255, 255]]));
         let mid = t.sample_data([0.5, 0.5]);
-        assert!((mid[0] - 0.5).abs() < 1e-5 && (mid[1] - 0.1).abs() < 1e-5, "{mid:?}");
+        assert!(
+            (mid[0] - 0.5).abs() < 1e-5 && (mid[1] - 0.1).abs() < 1e-5,
+            "{mid:?}"
+        );
     }
 
     #[test]
@@ -720,7 +875,11 @@ pub(crate) mod tests {
         let mut l = Loader::with_budget(&side, 64 * 64 * 4);
         let big = png(64, 64, [1, 2, 3, 255]);
         let map = l.for_map(|l| l.embedded("n", &big)).unwrap();
-        assert_eq!((map.width, map.height), (32, 32), "halved to fit half the budget");
+        assert_eq!(
+            (map.width, map.height),
+            (32, 32),
+            "halved to fit half the budget"
+        );
         // Pictures read afterwards have the rest.
         let rest = l.embedded("b", &png(64, 32, [4, 5, 6, 255])).unwrap();
         assert_eq!((rest.width, rest.height), (64, 32));

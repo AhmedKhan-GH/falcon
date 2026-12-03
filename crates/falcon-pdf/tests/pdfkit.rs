@@ -9,7 +9,13 @@ use std::path::{Path, PathBuf};
 use falcon_pdf::{Document, LinkTarget, SearchOptions};
 
 const WORDS: [&str; 5] = ["alpha", "bravo", "charlie", "delta", "echo"];
-const COLORS: [[u8; 3]; 5] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255]];
+const COLORS: [[u8; 3]; 5] = [
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 255, 0],
+    [255, 0, 255],
+];
 
 /// One page: its `/Rotate` value and its content stream.
 struct Page {
@@ -26,20 +32,33 @@ fn write_pdf(path: &Path, pages: &[Page], title: &str) {
     let page_obj = |i: usize| 7 + 2 * i;
     let mut objs: Vec<String> = Vec::new();
     let outlines = n >= 3;
-    objs.push(format!("<< /Type /Catalog /Pages 2 0 R{} >>", if outlines { " /Outlines 5 0 R" } else { "" }));
+    objs.push(format!(
+        "<< /Type /Catalog /Pages 2 0 R{} >>",
+        if outlines { " /Outlines 5 0 R" } else { "" }
+    ));
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", page_obj(i))).collect();
-    objs.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")));
+    objs.push(format!(
+        "<< /Type /Pages /Kids [{}] /Count {n} >>",
+        kids.join(" ")
+    ));
     objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into());
     objs.push(format!("<< /Title ({title}) >>"));
     objs.push("<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>".into());
-    objs.push(format!("<< /Title (Chapter Three) /Parent 5 0 R /Dest [{} 0 R /Fit] >>", page_obj(2.min(n.saturating_sub(1)))));
+    objs.push(format!(
+        "<< /Title (Chapter Three) /Parent 5 0 R /Dest [{} 0 R /Fit] >>",
+        page_obj(2.min(n.saturating_sub(1)))
+    ));
     for (i, p) in pages.iter().enumerate() {
         objs.push(format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate {} /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
             p.rotate,
             page_obj(i) + 1
         ));
-        objs.push(format!("<< /Length {} >>\nstream\n{}\nendstream", p.content.len(), p.content));
+        objs.push(format!(
+            "<< /Length {} >>\nstream\n{}\nendstream",
+            p.content.len(),
+            p.content
+        ));
     }
     let mut out = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
@@ -52,7 +71,13 @@ fn write_pdf(path: &Path, pages: &[Page], title: &str) {
     for o in offsets {
         out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
     }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R /Info 4 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R /Info 4 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
     std::fs::write(path, out).unwrap();
 }
 
@@ -91,7 +116,11 @@ fn renders_the_page_colour_inside_white_margins() {
     let doc = Document::open(&five_pages(dir.path())).unwrap();
     let b = doc.render(2, 0.5, 4096).unwrap();
     assert_eq!((b.width, b.height), (306, 396));
-    assert!(close(b.pixel(153, 198), COLORS[2]), "centre {:?}", b.pixel(153, 198));
+    assert!(
+        close(b.pixel(153, 198), COLORS[2]),
+        "centre {:?}",
+        b.pixel(153, 198)
+    );
     assert_eq!(b.pixel(5, 5), [255, 255, 255, 255]);
     assert_eq!(b.pixel(300, 390), [255, 255, 255, 255]);
     // The cap shrinks the picture, keeping its shape.
@@ -107,13 +136,28 @@ fn rotated_pages_render_turned() {
     // Top half red, bottom half blue, turned a quarter clockwise: red ends
     // up on the right.
     let content = "1 0 0 rg 0 396 612 396 re f 0 0 1 rg 0 0 612 396 re f".to_string();
-    write_pdf(&path, &[Page { rotate: 90, content }], "Rotated");
+    write_pdf(
+        &path,
+        &[Page {
+            rotate: 90,
+            content,
+        }],
+        "Rotated",
+    );
     let doc = Document::open(&path).unwrap();
     assert_eq!(doc.page_size(0), Some((792.0, 612.0)));
     let b = doc.render(0, 0.25, 4096).unwrap();
     assert_eq!((b.width, b.height), (198, 153));
-    assert!(close(b.pixel(170, 76), [255, 0, 0]), "right {:?}", b.pixel(170, 76));
-    assert!(close(b.pixel(28, 76), [0, 0, 255]), "left {:?}", b.pixel(28, 76));
+    assert!(
+        close(b.pixel(170, 76), [255, 0, 0]),
+        "right {:?}",
+        b.pixel(170, 76)
+    );
+    assert!(
+        close(b.pixel(28, 76), [0, 0, 255]),
+        "left {:?}",
+        b.pixel(28, 76)
+    );
 }
 
 #[test]
@@ -132,20 +176,42 @@ fn searches_text_and_selections() {
     // The text sits 680 points up a 792-point page: about 112 down from the top.
     assert!(r.y > 80.0 && r.y < 115.0 && r.x > 100.0, "{r:?}");
     assert_eq!(doc.search("BRAVO", SearchOptions::default()).len(), 1);
-    assert!(doc.search("BRAVO", SearchOptions { match_case: true, ..Default::default() }).is_empty());
+    assert!(
+        doc.search(
+            "BRAVO",
+            SearchOptions {
+                match_case: true,
+                ..Default::default()
+            }
+        )
+        .is_empty()
+    );
     // Whole words: "rav" is inside "bravo"; "bravo" stands alone.
-    let whole = SearchOptions { whole_words: true, ..Default::default() };
+    let whole = SearchOptions {
+        whole_words: true,
+        ..Default::default()
+    };
     assert_eq!(doc.search("rav", SearchOptions::default()).len(), 1);
     assert!(doc.search("rav", whole).is_empty());
     assert_eq!(doc.search("bravo", whole).len(), 1);
-    assert_eq!(doc.search("Page", SearchOptions::default()).iter().map(|h| h.page).collect::<Vec<_>>(), vec![0, 1, 2, 3, 4]);
+    assert_eq!(
+        doc.search("Page", SearchOptions::default())
+            .iter()
+            .map(|h| h.page)
+            .collect::<Vec<_>>(),
+        vec![0, 1, 2, 3, 4]
+    );
     assert!(doc.search("", SearchOptions::default()).is_empty());
 
     // Dragging across the line selects it.
     let sel = doc.selection(0, (90.0, 100.0), (500.0, 118.0));
     assert!(sel.text.contains("alpha"), "{sel:?}");
     assert!(!sel.rects.is_empty());
-    assert!(doc.selection(0, (10.0, 700.0), (20.0, 710.0)).text.is_empty());
+    assert!(
+        doc.selection(0, (10.0, 700.0), (20.0, 710.0))
+            .text
+            .is_empty()
+    );
 }
 
 #[test]
@@ -174,7 +240,13 @@ fn write_objects(path: &Path, objs: &[String]) {
     for o in offsets {
         out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
     }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
     std::fs::write(path, out).unwrap();
 }
 
@@ -199,13 +271,29 @@ fn reads_links() {
     assert_eq!(links.len(), 3, "{links:?}");
     // Display points: 720 up a 792-point page is 72 down from the top.
     let r = links[0].rect;
-    assert!((r.x - 72.0).abs() < 0.5 && (r.y - 72.0).abs() < 0.5 && (r.w - 200.0).abs() < 0.5 && (r.h - 20.0).abs() < 0.5, "{r:?}");
+    assert!(
+        (r.x - 72.0).abs() < 0.5
+            && (r.y - 72.0).abs() < 0.5
+            && (r.w - 200.0).abs() < 0.5
+            && (r.h - 20.0).abs() < 0.5,
+        "{r:?}"
+    );
     match &links[0].target {
-        LinkTarget::Page { page: 1, point: Some((_, y)) } => assert!((y - 100.0).abs() < 0.5, "{y}"),
+        LinkTarget::Page {
+            page: 1,
+            point: Some((_, y)),
+        } => assert!((y - 100.0).abs() < 0.5, "{y}"),
         other => panic!("{other:?}"),
     }
-    assert!(matches!(links[1].target, LinkTarget::Page { page: 1, .. }), "{:?}", links[1].target);
-    assert_eq!(links[2].target, LinkTarget::Url("https://example.com/a".into()));
+    assert!(
+        matches!(links[1].target, LinkTarget::Page { page: 1, .. }),
+        "{:?}",
+        links[1].target
+    );
+    assert_eq!(
+        links[2].target,
+        LinkTarget::Url("https://example.com/a".into())
+    );
     assert!(doc.links(1).is_empty());
     assert!(doc.links(9).is_empty());
 }
@@ -233,7 +321,10 @@ fn works_on_a_spawned_thread() {
             std::thread::spawn(move || {
                 let doc = Document::open(&path).unwrap();
                 let b = doc.render(k, 0.25, 1000).unwrap();
-                (b.pixel(b.width / 2, b.height / 2), doc.search(WORDS[k], SearchOptions::default())[0].page)
+                (
+                    b.pixel(b.width / 2, b.height / 2),
+                    doc.search(WORDS[k], SearchOptions::default())[0].page,
+                )
             })
         })
         .collect::<Vec<_>>()
@@ -250,7 +341,9 @@ fn works_on_a_spawned_thread() {
 /// a download).
 fn dataless(path: &Path) -> bool {
     use std::os::macos::fs::MetadataExt;
-    std::fs::metadata(path).map(|m| m.st_flags() & 0x4000_0000 != 0).unwrap_or(true)
+    std::fs::metadata(path)
+        .map(|m| m.st_flags() & 0x4000_0000 != 0)
+        .unwrap_or(true)
 }
 
 /// A real PDF from the fixture library, opened read-only. Skips when the
@@ -289,13 +382,18 @@ fn reads_a_real_pdf_from_the_fixture() {
 /// downloaded). Times the open and a render of a middle page.
 #[test]
 fn reads_a_downloaded_books_pdf() {
-    let Some(home) = std::env::var_os("HOME") else { return };
+    let Some(home) = std::env::var_os("HOME") else {
+        return;
+    };
     let books = Path::new(&home).join("Library/Mobile Documents/iCloud~com~apple~iBooks/Documents");
     let Ok(entries) = std::fs::read_dir(&books) else {
         eprintln!("skipped: no Books library");
         return;
     };
-    let pdf = entries.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) && !dataless(p));
+    let pdf = entries
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) && !dataless(p));
     let Some(pdf) = pdf else {
         eprintln!("skipped: no downloaded PDF in Books");
         return;
@@ -305,7 +403,15 @@ fn reads_a_downloaded_books_pdf() {
     let opened = start.elapsed();
     let mid = doc.page_count() / 2;
     let b = doc.render(mid, 2.0, 4096).unwrap();
-    eprintln!("{}: {} pages, opened in {opened:?}, page {} rendered {}×{} in {:?}", pdf.display(), doc.page_count(), mid + 1, b.width, b.height, start.elapsed() - opened);
+    eprintln!(
+        "{}: {} pages, opened in {opened:?}, page {} rendered {}×{} in {:?}",
+        pdf.display(),
+        doc.page_count(),
+        mid + 1,
+        b.width,
+        b.height,
+        start.elapsed() - opened
+    );
     assert!(doc.page_count() > 0);
 }
 
@@ -344,8 +450,18 @@ fn attachments_and_layers_are_listed() {
     assert_eq!(doc.attachment_data(0).unwrap(), notes.as_bytes());
     assert_eq!(doc.attachment_data(1).unwrap(), data.as_bytes());
     assert!(doc.attachment_data(2).is_err());
-    let layers: Vec<(String, bool)> = doc.layers().into_iter().map(|l| (l.name, l.visible)).collect();
-    assert_eq!(layers, [("Background".to_string(), true), ("Draft marks".to_string(), false)]);
+    let layers: Vec<(String, bool)> = doc
+        .layers()
+        .into_iter()
+        .map(|l| (l.name, l.visible))
+        .collect();
+    assert_eq!(
+        layers,
+        [
+            ("Background".to_string(), true),
+            ("Draft marks".to_string(), false)
+        ]
+    );
 }
 
 #[test]

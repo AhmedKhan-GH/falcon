@@ -11,14 +11,20 @@ use crate::{Error, Frame, Info, Result};
 /// The facts of a file with a video stream FFmpeg can decode.
 pub fn probe(path: &Path) -> Result<Info> {
     let input = Input::open(path)?;
-    let (index, codec) = input.best(ffi::AVMEDIA_TYPE_VIDEO).ok_or_else(|| Error("no video stream FFmpeg can decode".into()))?;
+    let (index, codec) = input
+        .best(ffi::AVMEDIA_TYPE_VIDEO)
+        .ok_or_else(|| Error("no video stream FFmpeg can decode".into()))?;
     let video = Decoder::open(&input, index, codec)?;
     Ok(info(&input, &video))
 }
 
 pub(crate) fn info(input: &Input, video: &Decoder) -> Info {
     let s = &video.info;
-    let (width, height) = if s.turns % 2 == 1 { (s.height, s.width) } else { (s.width, s.height) };
+    let (width, height) = if s.turns % 2 == 1 {
+        (s.height, s.width)
+    } else {
+        (s.width, s.height)
+    };
     Info {
         duration: input.duration(Some(s.index)),
         width: width.max(0) as u32,
@@ -55,11 +61,21 @@ impl Grabber {
     /// `max_side` pixels.
     pub fn open(path: &Path, max_side: u32) -> Result<Grabber> {
         let input = Input::open(path)?;
-        let (index, codec) = input.best(ffi::AVMEDIA_TYPE_VIDEO).ok_or_else(|| Error("no video stream FFmpeg can decode".into()))?;
+        let (index, codec) = input
+            .best(ffi::AVMEDIA_TYPE_VIDEO)
+            .ok_or_else(|| Error("no video stream FFmpeg can decode".into()))?;
         let video = Decoder::open(&input, index, codec)?;
         let info = info(&input, &video);
         let (scaler, packet) = (Scaler::new(input.api()), Packet::new(input.api())?);
-        Ok(Grabber { input, video, scaler, packet, max_side, info, last: None })
+        Ok(Grabber {
+            input,
+            video,
+            scaler,
+            packet,
+            max_side,
+            info,
+            last: None,
+        })
     }
 
     pub fn info(&self) -> &Info {
@@ -103,7 +119,10 @@ impl Grabber {
                     held = true;
                     continue;
                 }
-                let frame = self.scaler.convert(f, &self.video.info, self.max_side).ok_or_else(|| Error("could not convert the picture".into()))?;
+                let frame = self
+                    .scaler
+                    .convert(f, &self.video.info, self.max_side)
+                    .ok_or_else(|| Error("could not convert the picture".into()))?;
                 self.last = pts;
                 return Ok(frame);
             }
@@ -115,7 +134,10 @@ impl Grabber {
         // the next request seeks.
         self.last = None;
         if held && let Some(f) = self.video.held() {
-            return self.scaler.convert(f, &self.video.info, self.max_side).ok_or_else(|| Error("could not convert the picture".into()));
+            return self
+                .scaler
+                .convert(f, &self.video.info, self.max_side)
+                .ok_or_else(|| Error("could not convert the picture".into()));
         }
         Err(Error(format!("no picture at {secs:.2} s")))
     }

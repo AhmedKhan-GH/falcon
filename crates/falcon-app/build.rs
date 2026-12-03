@@ -15,6 +15,7 @@ fn main() {
             .set("LegalCopyright", "Copyright (c) 2026 Ahmed Khan")
             .set("OriginalFilename", "falcon-app.exe");
         // Only the app: the test programs in this crate have no use for it.
-        res.compile_for("falcon-app").expect("the resource compiler runs (it comes with the Windows SDK)");
+        res.compile_for("falcon-app")
+            .expect("the resource compiler runs (it comes with the Windows SDK)");
     }
 }

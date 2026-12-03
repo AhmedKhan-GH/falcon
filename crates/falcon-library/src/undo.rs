@@ -38,17 +38,32 @@ pub struct Transaction {
 
 impl Transaction {
     fn new(label: String) -> Transaction {
-        Transaction { label, items: Vec::new(), created: Vec::new(), metadata: None, tags: None, saved_filters: None, irreversible: false }
+        Transaction {
+            label,
+            items: Vec::new(),
+            created: Vec::new(),
+            metadata: None,
+            tags: None,
+            saved_filters: None,
+            irreversible: false,
+        }
     }
 
     /// True when nothing was recorded.
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.created.is_empty() && self.metadata.is_none() && self.tags.is_none() && self.saved_filters.is_none()
+        self.items.is_empty()
+            && self.created.is_empty()
+            && self.metadata.is_none()
+            && self.tags.is_none()
+            && self.saved_filters.is_none()
     }
 
     /// Ids of items the transaction changed or created.
     pub fn item_ids(&self) -> impl Iterator<Item = &str> {
-        self.items.iter().map(|i| i.id.as_str()).chain(self.created.iter().map(String::as_str))
+        self.items
+            .iter()
+            .map(|i| i.id.as_str())
+            .chain(self.created.iter().map(String::as_str))
     }
 
     /// The item `id` as it was before the transaction changed it.
@@ -131,7 +146,9 @@ impl Library {
     /// Stops recording and returns what was recorded, or `None` when
     /// nothing changed.
     pub fn end_transaction(&mut self) -> Option<Transaction> {
-        self.journal.take().filter(|t| !t.is_empty() || t.irreversible)
+        self.journal
+            .take()
+            .filter(|t| !t.is_empty() || t.irreversible)
     }
 
     /// Puts back the state `tx` recorded and returns the inverse
@@ -147,7 +164,10 @@ impl Library {
         let outer = self.journal.take();
         self.begin_transaction(tx.label.clone());
         let result = self.apply(&tx);
-        let inverse = self.journal.take().unwrap_or_else(|| Transaction::new(tx.label.clone()));
+        let inverse = self
+            .journal
+            .take()
+            .unwrap_or_else(|| Transaction::new(tx.label.clone()));
         self.journal = outer;
         result.map(|()| inverse)
     }
@@ -170,7 +190,12 @@ impl Library {
                 self.update_item(old.clone())?;
             }
         }
-        let created: Vec<String> = tx.created.iter().filter(|id| self.item(id).is_some_and(|i| !i.is_deleted)).cloned().collect();
+        let created: Vec<String> = tx
+            .created
+            .iter()
+            .filter(|id| self.item(id).is_some_and(|i| !i.is_deleted))
+            .cloned()
+            .collect();
         self.set_trashed(&created, true)
     }
 
@@ -206,7 +231,10 @@ impl Library {
     }
 
     pub(crate) fn journal_saved_filters(&mut self) {
-        let prev = std::mem::replace(&mut self.committed.saved_filters, self.saved_filters.clone());
+        let prev = std::mem::replace(
+            &mut self.committed.saved_filters,
+            self.saved_filters.clone(),
+        );
         if let Some(j) = &mut self.journal {
             j.saved_filters.get_or_insert(prev);
         }
@@ -270,7 +298,10 @@ impl Library {
             if let Err(e) = self.write_metadata_file() {
                 // A refused write (sync conflict, newer Eagle) is not
                 // retried: the caller reloads the library from disk.
-                if matches!(e, crate::Error::SyncConflict(_) | crate::Error::NewerLibrary { .. }) {
+                if matches!(
+                    e,
+                    crate::Error::SyncConflict(_) | crate::Error::NewerLibrary { .. }
+                ) {
                     self.dirty.metadata = false;
                 }
                 return Err(e);
@@ -318,7 +349,9 @@ mod tests {
         let mut ids = Vec::new();
         for (name, rgb) in [("a", [200, 30, 30]), ("b", [30, 30, 200])] {
             let path = dir.join(format!("{name}.png"));
-            image::RgbImage::from_pixel(8, 6, image::Rgb(rgb)).save(&path).unwrap();
+            image::RgbImage::from_pixel(8, 6, image::Rgb(rgb))
+                .save(&path)
+                .unwrap();
             ids.push(lib.import_file(&path, &ImportOptions::default()).unwrap());
         }
         let b = ids.pop().unwrap();
@@ -355,7 +388,10 @@ mod tests {
                         stack.push(p);
                     }
                 } else {
-                    out.insert(p.strip_prefix(root).unwrap().to_path_buf(), fs::read(&p).unwrap());
+                    out.insert(
+                        p.strip_prefix(root).unwrap().to_path_buf(),
+                        fs::read(&p).unwrap(),
+                    );
                 }
             }
         }
@@ -377,7 +413,11 @@ mod tests {
         let redo = lib.revert(t).unwrap();
         assert_eq!(content(&lib, &a), before);
         assert!(root.join(format!("images/{a}.info/a.png")).is_file());
-        assert!(!root.join(format!("images/{a}.info/renamed_thumbnail.png")).exists());
+        assert!(
+            !root
+                .join(format!("images/{a}.info/renamed_thumbnail.png"))
+                .exists()
+        );
         assert!(!root.join(format!("images/{a}.info/renamed.png")).exists());
         // Disk matches memory after an undo.
         let on_disk = Library::open(&root).unwrap();
@@ -394,7 +434,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (mut lib, a, b) = setup(tmp.path());
         let before = (content(&lib, &a), content(&lib, &b));
-        let t = tx(&mut lib, |lib| lib.set_trashed(&[a.clone(), b.clone()], true).unwrap());
+        let t = tx(&mut lib, |lib| {
+            lib.set_trashed(&[a.clone(), b.clone()], true).unwrap()
+        });
         assert!(item(&lib, &a).is_deleted);
         let redo = lib.revert(t).unwrap();
         assert_eq!((content(&lib, &a), content(&lib, &b)), before);
@@ -476,21 +518,39 @@ mod tests {
         let meta = lib.root().join("metadata.json");
         // The file without its top-level save time.
         let read = || {
-            let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&meta).unwrap()).unwrap();
-            v.as_object_mut().unwrap().shift_remove("modificationTime").expect("save time");
+            let mut v: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&meta).unwrap()).unwrap();
+            v.as_object_mut()
+                .unwrap()
+                .shift_remove("modificationTime")
+                .expect("save time");
             v.to_string()
         };
         let before = read();
-        assert_eq!(before.matches(r#""name":"One","description":"""#).count(), 1, "{before}");
+        assert_eq!(
+            before.matches(r#""name":"One","description":"""#).count(),
+            1,
+            "{before}"
+        );
         let t = tx(&mut lib, |lib| {
             lib.rename_folder(&f, "Uno").unwrap();
-            lib.set_folder_description(&f, "Line one\nline \"two\"").unwrap();
+            lib.set_folder_description(&f, "Line one\nline \"two\"")
+                .unwrap();
         });
         let after = read();
-        assert_eq!(after, before.replace(r#""name":"One","description":"""#, r#""name":"Uno","description":"Line one\nline \"two\"""#));
+        assert_eq!(
+            after,
+            before.replace(
+                r#""name":"One","description":"""#,
+                r#""name":"Uno","description":"Line one\nline \"two\"""#
+            )
+        );
         let reopened = Library::open(lib.root()).unwrap();
         let folder = &reopened.all_folders()[0];
-        assert_eq!((folder.name.as_str(), folder.description.as_str()), ("Uno", "Line one\nline \"two\""));
+        assert_eq!(
+            (folder.name.as_str(), folder.description.as_str()),
+            ("Uno", "Line one\nline \"two\"")
+        );
         let redo = lib.revert(t).unwrap();
         assert_eq!(read(), before);
         lib.revert(redo).unwrap();
@@ -503,11 +563,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (mut lib, _, _) = setup(tmp.path());
         let t = tx(&mut lib, |lib| {
-            lib.create_tag_group("Colours", &["red".into()], None).unwrap();
+            lib.create_tag_group("Colours", &["red".into()], None)
+                .unwrap();
         });
         lib.revert(t).unwrap();
         assert!(lib.metadata.tags_groups.is_empty());
-        let id = lib.create_tag_group("Colours", &["red".into()], None).unwrap();
+        let id = lib
+            .create_tag_group("Colours", &["red".into()], None)
+            .unwrap();
         let before = lib.metadata.tags_groups.clone();
         let t = tx(&mut lib, |lib| {
             lib.rename_tag_group(&id, "Hues").unwrap();
@@ -527,12 +590,17 @@ mod tests {
         let rule = serde_json::json!({"conditions": [{"match": "AND", "rules": [{"property": "name", "method": "contain", "value": "a"}]}]});
         let conditions = rule["conditions"].as_array().unwrap().clone();
         let t = tx(&mut lib, |lib| {
-            lib.create_smart_folder("Smart", conditions.clone()).unwrap();
+            lib.create_smart_folder("Smart", conditions.clone())
+                .unwrap();
         });
         lib.revert(t).unwrap();
         assert!(lib.smart_folders().is_empty());
-        let id = lib.create_smart_folder("Smart", conditions.clone()).unwrap();
-        let t = tx(&mut lib, |lib| lib.update_smart_folder(&id, "Clever", Vec::new()).unwrap());
+        let id = lib
+            .create_smart_folder("Smart", conditions.clone())
+            .unwrap();
+        let t = tx(&mut lib, |lib| {
+            lib.update_smart_folder(&id, "Clever", Vec::new()).unwrap()
+        });
         lib.revert(t).unwrap();
         let sf: Vec<smart::SmartFolder> = lib.smart_folders();
         assert_eq!(sf[0].name, "Smart");
@@ -545,7 +613,10 @@ mod tests {
         });
         lib.revert(t).unwrap();
         assert!(lib.saved_filters.is_empty());
-        assert_eq!(fs::read(lib.root().join("saved-filters.json")).unwrap(), b"[]");
+        assert_eq!(
+            fs::read(lib.root().join("saved-filters.json")).unwrap(),
+            b"[]"
+        );
     }
 
     #[test]
@@ -553,9 +624,13 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (mut lib, _, _) = setup(tmp.path());
         let path = tmp.path().join("c.png");
-        image::RgbImage::from_pixel(4, 4, image::Rgb([0, 200, 0])).save(&path).unwrap();
+        image::RgbImage::from_pixel(4, 4, image::Rgb([0, 200, 0]))
+            .save(&path)
+            .unwrap();
         let mut c = String::new();
-        let t = tx(&mut lib, |lib| c = lib.import_file(&path, &ImportOptions::default()).unwrap());
+        let t = tx(&mut lib, |lib| {
+            c = lib.import_file(&path, &ImportOptions::default()).unwrap()
+        });
         assert_eq!(t.item_ids().collect::<Vec<_>>(), [c.as_str()]);
         let redo = lib.revert(t).unwrap();
         assert!(item(&lib, &c).is_deleted);
@@ -579,7 +654,9 @@ mod tests {
     fn revert_inside_an_open_transaction_is_not_recorded_in_it() {
         let tmp = tempfile::tempdir().unwrap();
         let (mut lib, a, _) = setup(tmp.path());
-        let t = tx(&mut lib, |lib| lib.set_trashed(std::slice::from_ref(&a), true).unwrap());
+        let t = tx(&mut lib, |lib| {
+            lib.set_trashed(std::slice::from_ref(&a), true).unwrap()
+        });
         lib.begin_transaction("frame");
         lib.revert(t).unwrap();
         assert_eq!(lib.end_transaction(), None);
@@ -632,7 +709,12 @@ mod tests {
         assert!(bat.has_pending_writes());
         // Only the rename touched the disk: the files moved, no JSON changed.
         let mid = snapshot(bat.root());
-        let json = |s: &BTreeMap<PathBuf, Vec<u8>>| s.iter().filter(|(p, _)| p.extension().is_some_and(|e| e == "json")).map(|(p, v)| (p.clone(), v.clone())).collect::<BTreeMap<_, _>>();
+        let json = |s: &BTreeMap<PathBuf, Vec<u8>>| {
+            s.iter()
+                .filter(|(p, _)| p.extension().is_some_and(|e| e == "json"))
+                .map(|(p, v)| (p.clone(), v.clone()))
+                .collect::<BTreeMap<_, _>>()
+        };
         assert_eq!(json(&mid), json(&before));
         let report = bat.flush().unwrap();
         assert_eq!(report.items, 2);
@@ -647,16 +729,34 @@ mod tests {
         // same as after immediate writes.
         for lib in [&imm, &bat] {
             let root = lib.root();
-            assert_eq!(fs::read(root.join("metadata.json")).unwrap(), serde_json::to_vec(&lib.metadata).unwrap());
-            assert_eq!(fs::read(root.join("mtime.json")).unwrap(), serde_json::to_vec(&lib.mtime).unwrap());
-            assert_eq!(fs::read(root.join("tags.json")).unwrap(), serde_json::to_vec(&lib.tags).unwrap());
-            assert_eq!(fs::read(root.join("saved-filters.json")).unwrap(), serde_json::to_vec(&lib.saved_filters).unwrap());
+            assert_eq!(
+                fs::read(root.join("metadata.json")).unwrap(),
+                serde_json::to_vec(&lib.metadata).unwrap()
+            );
+            assert_eq!(
+                fs::read(root.join("mtime.json")).unwrap(),
+                serde_json::to_vec(&lib.mtime).unwrap()
+            );
+            assert_eq!(
+                fs::read(root.join("tags.json")).unwrap(),
+                serde_json::to_vec(&lib.tags).unwrap()
+            );
+            assert_eq!(
+                fs::read(root.join("saved-filters.json")).unwrap(),
+                serde_json::to_vec(&lib.saved_filters).unwrap()
+            );
             for i in lib.items() {
-                assert_eq!(fs::read(i.info_dir(root).join("metadata.json")).unwrap(), serde_json::to_vec(i).unwrap());
+                assert_eq!(
+                    fs::read(i.info_dir(root).join("metadata.json")).unwrap(),
+                    serde_json::to_vec(i).unwrap()
+                );
             }
         }
         // And the two libraries agree once ids and clocks are set aside.
-        let (mut x, mut y) = (Library::open(imm.root()).unwrap(), Library::open(bat.root()).unwrap());
+        let (mut x, mut y) = (
+            Library::open(imm.root()).unwrap(),
+            Library::open(bat.root()).unwrap(),
+        );
         normalise(&mut x);
         normalise(&mut y);
         let strip = |l: &Library| {
@@ -671,7 +771,12 @@ mod tests {
         assert_eq!(strip(&x), strip(&y));
         assert_eq!(x.tags, y.tags);
         assert_eq!(x.saved_filters, y.saved_filters);
-        let names = |l: &Library| l.items().iter().map(|i| (i.name.clone(), i.tags.clone(), i.is_deleted)).collect::<std::collections::BTreeSet<_>>();
+        let names = |l: &Library| {
+            l.items()
+                .iter()
+                .map(|i| (i.name.clone(), i.tags.clone(), i.is_deleted))
+                .collect::<std::collections::BTreeSet<_>>()
+        };
         assert_eq!(names(&x), names(&y));
     }
 
@@ -684,9 +789,19 @@ mod tests {
         let mut i = item(&lib, &a);
         i.tags.push("kept".into());
         lib.update_item(i).unwrap();
-        assert!(Library::open(&root).unwrap().item(&a).unwrap().tags.is_empty());
+        assert!(
+            Library::open(&root)
+                .unwrap()
+                .item(&a)
+                .unwrap()
+                .tags
+                .is_empty()
+        );
         drop(lib);
-        assert_eq!(Library::open(&root).unwrap().item(&a).unwrap().tags, ["kept"]);
+        assert_eq!(
+            Library::open(&root).unwrap().item(&a).unwrap().tags,
+            ["kept"]
+        );
     }
 
     #[test]

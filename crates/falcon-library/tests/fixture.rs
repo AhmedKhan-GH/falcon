@@ -23,11 +23,19 @@ fn opens_fixture() {
     assert_eq!(lib.all_folders().len(), 15);
     for item in lib.items() {
         for f in &item.folders {
-            assert!(ids.contains(f.as_str()), "{} -> missing folder {f}", item.id);
+            assert!(
+                ids.contains(f.as_str()),
+                "{} -> missing folder {f}",
+                item.id
+            );
         }
         assert!(item.original_path(lib.root()).is_file(), "{}", item.id);
     }
-    assert!(lib.items().iter().any(|i| i.thumbnail_path(lib.root()).is_some()));
+    assert!(
+        lib.items()
+            .iter()
+            .any(|i| i.thumbnail_path(lib.root()).is_some())
+    );
 }
 
 #[test]
@@ -38,16 +46,30 @@ fn round_trips_byte_identically() {
     let out = tmp.path().join("Out.library");
     lib.save_to(&out).unwrap();
 
-    let mut files = vec!["metadata.json".to_string(), "mtime.json".into(), "tags.json".into(), "saved-filters.json".into()];
+    let mut files = vec![
+        "metadata.json".to_string(),
+        "mtime.json".into(),
+        "tags.json".into(),
+        "saved-filters.json".into(),
+    ];
     for item in lib.items() {
         files.push(format!("images/{}.info/metadata.json", item.id));
         // Payload files are copied unchanged too.
         let orig = item.original_path(lib.root());
-        let rel = orig.strip_prefix(lib.root()).unwrap().to_str().unwrap().to_string();
+        let rel = orig
+            .strip_prefix(lib.root())
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
         files.push(rel);
     }
     for f in &files {
-        assert_eq!(fs::read(p.join(f)).unwrap(), fs::read(out.join(f)).unwrap(), "{f}");
+        assert_eq!(
+            fs::read(p.join(f)).unwrap(),
+            fs::read(out.join(f)).unwrap(),
+            "{f}"
+        );
     }
     // Backups are carried over.
     let backup = fs::read_dir(p.join("backup")).unwrap().count();
@@ -85,7 +107,10 @@ fn refuses_to_save_onto_itself() {
     let before = fs::read(copy.join("metadata.json")).unwrap();
 
     let lib = Library::open(&copy).unwrap();
-    assert!(matches!(lib.save_to(&copy), Err(falcon_library::Error::SaveOntoSelf(_))));
+    assert!(matches!(
+        lib.save_to(&copy),
+        Err(falcon_library::Error::SaveOntoSelf(_))
+    ));
     assert_eq!(fs::read(copy.join("metadata.json")).unwrap(), before);
 }
 
@@ -95,9 +120,18 @@ fn creates_an_empty_library() {
     let path = tmp.path().join("New.library");
     let mut lib = Library::create(&path).unwrap();
     assert!(lib.items().is_empty());
-    assert_eq!(fs::read_to_string(path.join("tags.json")).unwrap(), r#"{"historyTags":[],"starredTags":[]}"#);
-    assert_eq!(fs::read_to_string(path.join("mtime.json")).unwrap(), r#"{"all":0}"#);
+    assert_eq!(
+        fs::read_to_string(path.join("tags.json")).unwrap(),
+        r#"{"historyTags":[],"starredTags":[]}"#
+    );
+    assert_eq!(
+        fs::read_to_string(path.join("mtime.json")).unwrap(),
+        r#"{"all":0}"#
+    );
     lib.create_folder(None, "First").unwrap();
     assert_eq!(Library::open(&path).unwrap().all_folders().len(), 1);
-    assert!(Library::create(&path).is_err(), "refuses an existing folder");
+    assert!(
+        Library::create(&path).is_err(),
+        "refuses an existing folder"
+    );
 }

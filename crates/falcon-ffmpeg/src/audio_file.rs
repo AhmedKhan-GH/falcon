@@ -29,11 +29,24 @@ impl AudioFile {
 
     pub fn open(path: &Path) -> Result<AudioFile> {
         let input = Input::open(path)?;
-        let (index, codec) = input.best(ffi::AVMEDIA_TYPE_AUDIO).ok_or_else(|| Error("no sound FFmpeg can decode".into()))?;
+        let (index, codec) = input
+            .best(ffi::AVMEDIA_TYPE_AUDIO)
+            .ok_or_else(|| Error("no sound FFmpeg can decode".into()))?;
         let decoder = Decoder::open(&input, index, codec)?;
         let duration = input.duration(Some(index));
         let (resampler, packet) = (Resampler::new(input.api()), Packet::new(input.api())?);
-        Ok(AudioFile { input, decoder, resampler, packet, buf: Vec::new(), pos: 0, skip_to: None, drained: false, duration, position: 0.0 })
+        Ok(AudioFile {
+            input,
+            decoder,
+            resampler,
+            packet,
+            buf: Vec::new(),
+            pos: 0,
+            skip_to: None,
+            drained: false,
+            duration,
+            position: 0.0,
+        })
     }
 
     /// Length in seconds (0 when unknown).
@@ -109,10 +122,13 @@ impl AudioFile {
             while self.decoder.receive() {
                 let f = self.decoder.frame();
                 let pts = self.decoder.pts(f);
-                let Ok(mut samples) = self.resampler.convert(f, 1.0) else { continue };
+                let Ok(mut samples) = self.resampler.convert(f, 1.0) else {
+                    continue;
+                };
                 if let (Some(target), Some(t)) = (self.skip_to, pts) {
                     if t < target {
-                        let skip = (((target - t) * f64::from(OUT_RATE)) as usize * OUT_CHANNELS).min(samples.len());
+                        let skip = (((target - t) * f64::from(OUT_RATE)) as usize * OUT_CHANNELS)
+                            .min(samples.len());
                         samples.drain(..skip);
                     }
                     if !samples.is_empty() {

@@ -48,16 +48,29 @@ pub fn decode_page(path: &Path, page: usize, max_side: u32) -> Option<RgbaImage>
     let rgba = to_rgba(color, &data, (w * h) as usize)?;
     let img = RgbaImage::from_raw(w, h, rgba)?;
     let img = match icc {
-        Some(icc) => falcon_library::color::to_srgb(image::DynamicImage::ImageRgba8(img), &icc).into_rgba8(),
+        Some(icc) => {
+            falcon_library::color::to_srgb(image::DynamicImage::ImageRgba8(img), &icc).into_rgba8()
+        }
         None => img,
     };
     if w > max_side || h > max_side {
         let (nw, nh) = if w >= h {
-            (max_side, ((h as u64 * max_side as u64) / w as u64).max(1) as u32)
+            (
+                max_side,
+                ((h as u64 * max_side as u64) / w as u64).max(1) as u32,
+            )
         } else {
-            (((w as u64 * max_side as u64) / h as u64).max(1) as u32, max_side)
+            (
+                ((w as u64 * max_side as u64) / h as u64).max(1) as u32,
+                max_side,
+            )
         };
-        return Some(imageops::resize(&img, nw, nh, imageops::FilterType::Triangle));
+        return Some(imageops::resize(
+            &img,
+            nw,
+            nh,
+            imageops::FilterType::Triangle,
+        ));
     }
     Some(img)
 }
@@ -72,7 +85,10 @@ fn to_rgba(color: ColorType, d: &[u8], pixels: usize) -> Option<Vec<u8>> {
         ColorType::CMYK(b) => (4, b),
         _ => return None,
     };
-    if !matches!(bits, 8 | 16) || (matches!(color, ColorType::CMYK(_)) && bits != 8) || d.len() < pixels * channels {
+    if !matches!(bits, 8 | 16)
+        || (matches!(color, ColorType::CMYK(_)) && bits != 8)
+        || d.len() < pixels * channels
+    {
         return None;
     }
     let mut out = Vec::with_capacity(pixels * 4);
@@ -112,7 +128,10 @@ impl TiffPages {
     /// Starts over for item `id`: page 0, the count asked for on a worker
     /// (`path` is read there, so a slow disk never blocks the UI).
     pub fn open(&mut self, id: &str, path: std::path::PathBuf, ctx: &eframe::egui::Context) {
-        *self = TiffPages { id: id.to_string(), ..Default::default() };
+        *self = TiffPages {
+            id: id.to_string(),
+            ..Default::default()
+        };
         let (tx, rx) = channel();
         self.counting = Some(rx);
         let ctx = ctx.clone();
@@ -158,9 +177,13 @@ mod tests {
         let mut enc = TiffEncoder::new(&mut f).unwrap();
         for &(w, h, gray) in pages {
             match gray {
-                Some(g) => enc.write_image::<colortype::Gray8>(w, h, &vec![g; (w * h) as usize]).unwrap(),
+                Some(g) => enc
+                    .write_image::<colortype::Gray8>(w, h, &vec![g; (w * h) as usize])
+                    .unwrap(),
                 None => {
-                    let data: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, 7]).collect();
+                    let data: Vec<u8> = (0..w * h)
+                        .flat_map(|i| [(i % w) as u8, (i / w) as u8, 7])
+                        .collect();
                     enc.write_image::<colortype::RGB8>(w, h, &data).unwrap()
                 }
             }
@@ -211,20 +234,35 @@ mod tests {
 
     #[test]
     fn converts_colour_types() {
-        assert_eq!(to_rgba(ColorType::GrayA(8), &[10, 20], 1), Some(vec![10, 10, 10, 20]));
-        assert_eq!(to_rgba(ColorType::CMYK(8), &[0, 0, 0, 0], 1), Some(vec![255, 255, 255, 255]));
-        assert_eq!(to_rgba(ColorType::CMYK(8), &[0, 0, 0, 255], 1), Some(vec![0, 0, 0, 255]));
+        assert_eq!(
+            to_rgba(ColorType::GrayA(8), &[10, 20], 1),
+            Some(vec![10, 10, 10, 20])
+        );
+        assert_eq!(
+            to_rgba(ColorType::CMYK(8), &[0, 0, 0, 0], 1),
+            Some(vec![255, 255, 255, 255])
+        );
+        assert_eq!(
+            to_rgba(ColorType::CMYK(8), &[0, 0, 0, 255], 1),
+            Some(vec![0, 0, 0, 255])
+        );
         assert!(to_rgba(ColorType::Gray(1), &[1], 1).is_none());
     }
 
     #[test]
     fn steps_stay_in_range() {
-        let mut t = TiffPages { count: Some(3), ..Default::default() };
+        let mut t = TiffPages {
+            count: Some(3),
+            ..Default::default()
+        };
         assert!(!t.step(-1));
         assert!(t.step(1) && t.step(1));
         assert!(!t.step(1));
         assert_eq!(t.page, 2);
-        let mut single = TiffPages { count: Some(1), ..Default::default() };
+        let mut single = TiffPages {
+            count: Some(1),
+            ..Default::default()
+        };
         assert!(!single.step(1));
     }
 }

@@ -23,7 +23,11 @@ impl PsdStatus {
     /// Starts over for item `id`; `path` is read on a thread.
     pub fn open(&mut self, id: &str, path: PathBuf, ctx: &eframe::egui::Context) {
         let (tx, rx) = channel();
-        *self = PsdStatus { id: id.to_string(), result: None, probing: Some(rx) };
+        *self = PsdStatus {
+            id: id.to_string(),
+            result: None,
+            probing: Some(rx),
+        };
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(Composite::open(&path).map(|c| c.size()));
@@ -57,7 +61,10 @@ impl PsdStatus {
 
     /// Why the viewer shows QuickLook's render of `id`, if it does.
     pub fn fallback_reason(&self, id: &str) -> Option<String> {
-        self.result(id)?.as_ref().err().map(|e| reason(e).to_string())
+        self.result(id)?
+            .as_ref()
+            .err()
+            .map(|e| reason(e).to_string())
     }
 }
 
@@ -76,7 +83,11 @@ mod tests {
 
     #[test]
     fn answers_only_for_the_item_it_was_opened_for() {
-        let mut s = PsdStatus { id: "a".into(), result: Some(Err(PsdError::NoComposite)), probing: None };
+        let mut s = PsdStatus {
+            id: "a".into(),
+            result: Some(Err(PsdError::NoComposite)),
+            probing: None,
+        };
         assert_eq!(s.composite("a"), Some(false));
         assert_eq!(s.composite("b"), None);
         assert_eq!(s.fallback_reason("b"), None);

@@ -44,7 +44,16 @@ pub enum Lang {
 
 impl Lang {
     /// Every language, in the order the preference lists them.
-    pub const ALL: [Lang; 8] = [Lang::En, Lang::ZhCn, Lang::ZhTw, Lang::Ja, Lang::Ko, Lang::De, Lang::Es, Lang::Ru];
+    pub const ALL: [Lang; 8] = [
+        Lang::En,
+        Lang::ZhCn,
+        Lang::ZhTw,
+        Lang::Ja,
+        Lang::Ko,
+        Lang::De,
+        Lang::Es,
+        Lang::Ru,
+    ];
 
     /// The file name (without `.json`) and the saved value.
     pub fn code(self) -> &'static str {
@@ -93,9 +102,15 @@ impl Lang {
             "ru" => Lang::Ru,
             "zh" => {
                 let rest: Vec<&str> = parts.collect();
-                let traditional = rest.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo"));
+                let traditional = rest
+                    .iter()
+                    .any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo"));
                 let simplified = rest.contains(&"hans");
-                return Some(if traditional && !simplified { Lang::ZhTw } else { Lang::ZhCn });
+                return Some(if traditional && !simplified {
+                    Lang::ZhTw
+                } else {
+                    Lang::ZhCn
+                });
             }
             _ => return None,
         };
@@ -197,7 +212,10 @@ impl Language {
     /// How the preference lists it.
     pub fn label(self) -> String {
         match self {
-            Language::Auto => trf("Automatic ({language})", &[("language", &system_lang().native_name())]),
+            Language::Auto => trf(
+                "Automatic ({language})",
+                &[("language", &system_lang().native_name())],
+            ),
             Language::Fixed(l) => l.native_name().to_string(),
         }
     }
@@ -221,7 +239,10 @@ pub fn set(lang: Lang) {
 }
 
 pub fn current() -> Lang {
-    Lang::ALL.get(usize::from(CURRENT.load(Ordering::Relaxed))).copied().unwrap_or_default()
+    Lang::ALL
+        .get(usize::from(CURRENT.load(Ordering::Relaxed)))
+        .copied()
+        .unwrap_or_default()
 }
 
 /// One translation: a text, or a plural key's forms.
@@ -269,13 +290,20 @@ fn native_names(text: &str) -> &str {
 fn native_names(text: &str) -> &str {
     use std::collections::HashMap;
     use std::sync::{LazyLock, Mutex};
-    static RENAMED: LazyLock<Mutex<HashMap<String, &'static str>>> = LazyLock::new(Default::default);
+    static RENAMED: LazyLock<Mutex<HashMap<String, &'static str>>> =
+        LazyLock::new(Default::default);
     if !text.contains("Finder") {
         return text;
     }
     let mut renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner());
-    let word = if cfg!(windows) { "File Explorer" } else { "File Manager" };
-    renamed.entry(text.to_string()).or_insert_with(|| Box::leak(text.replace("Finder", word).into_boxed_str()))
+    let word = if cfg!(windows) {
+        "File Explorer"
+    } else {
+        "File Manager"
+    };
+    renamed
+        .entry(text.to_string())
+        .or_insert_with(|| Box::leak(text.replace("Finder", word).into_boxed_str()))
 }
 
 /// The English text of a key: the key itself, without a `context::`
@@ -284,7 +312,11 @@ fn native_names(text: &str) -> &str {
 /// (tags in no group) beside "Uncategorized" (items in no folder).
 pub fn english(key: &str) -> &str {
     match key.split_once("::") {
-        Some((ctx, text)) if !ctx.is_empty() && ctx.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => text,
+        Some((ctx, text))
+            if !ctx.is_empty() && ctx.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') =>
+        {
+            text
+        }
         _ => key,
     }
 }
@@ -311,7 +343,10 @@ pub fn tr_nf(n: usize, one: &str, other: &str, args: &[(&str, &dyn Display)]) ->
     let lang = current();
     let count = n as u64;
     let text = match lookup(lang, other) {
-        Some(Entry::Plural(forms)) => forms.get(lang.plural(count)).or_else(|| forms.get("other")).map_or(other, |s| s.as_str()),
+        Some(Entry::Plural(forms)) => forms
+            .get(lang.plural(count))
+            .or_else(|| forms.get("other"))
+            .map_or(other, |s| s.as_str()),
         Some(Entry::Text(t)) => t.as_str(),
         None if Lang::En.plural(count) == "one" => english(one),
         None => english(other),
@@ -362,7 +397,9 @@ pub fn placeholders(text: &str) -> Vec<String> {
             continue;
         }
         match tail.find('}') {
-            Some(end) if tail[..end].chars().all(|c| c.is_alphanumeric() || c == '_') && end > 0 => {
+            Some(end)
+                if tail[..end].chars().all(|c| c.is_alphanumeric() || c == '_') && end > 0 =>
+            {
                 found.push(tail[..end].to_string());
                 rest = &tail[end + 1..];
             }

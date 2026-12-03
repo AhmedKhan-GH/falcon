@@ -17,7 +17,10 @@ pub fn home_dir() -> Option<PathBuf> {
 /// `%LOCALAPPDATA%`, for what belongs to this machine and user.
 #[cfg(windows)]
 pub fn local_data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()).map(PathBuf::from).or_else(|| Some(home_dir()?.join("AppData").join("Local")))
+    std::env::var_os("LOCALAPPDATA")
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| Some(home_dir()?.join("AppData").join("Local")))
 }
 
 /// `path` without the `\\?\` prefix `canonicalize` gives it on Windows, which
@@ -26,7 +29,10 @@ pub fn shown(path: &Path) -> PathBuf {
     let text = path.as_os_str().to_string_lossy();
     if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
         PathBuf::from(format!(r"\\{unc}"))
-    } else if let Some(disk) = text.strip_prefix(r"\\?\").filter(|p| p.as_bytes().get(1) == Some(&b':')) {
+    } else if let Some(disk) = text
+        .strip_prefix(r"\\?\")
+        .filter(|p| p.as_bytes().get(1) == Some(&b':'))
+    {
         PathBuf::from(disk)
     } else {
         path.to_path_buf()
@@ -42,8 +48,14 @@ pub(crate) mod tests {
         assert_eq!(shown(Path::new("/home/me/a b")), Path::new("/home/me/a b"));
         assert_eq!(shown(Path::new(r"C:\me")), Path::new(r"C:\me"));
         assert_eq!(shown(Path::new(r"\\?\C:\me\a")), Path::new(r"C:\me\a"));
-        assert_eq!(shown(Path::new(r"\\?\UNC\host\share\a")), Path::new(r"\\host\share\a"));
-        assert_eq!(shown(Path::new(r"\\?\Volume{1}\a")), Path::new(r"\\?\Volume{1}\a"));
+        assert_eq!(
+            shown(Path::new(r"\\?\UNC\host\share\a")),
+            Path::new(r"\\host\share\a")
+        );
+        assert_eq!(
+            shown(Path::new(r"\\?\Volume{1}\a")),
+            Path::new(r"\\?\Volume{1}\a")
+        );
     }
 
     /// `HOME` is what Git Bash sets and a normal launch doesn't, so it must
@@ -51,13 +63,23 @@ pub(crate) mod tests {
     #[cfg(windows)]
     #[test]
     fn the_windows_home_folder_is_the_user_profile() {
-        assert_eq!(super::home_dir().map(std::path::PathBuf::into_os_string), std::env::var_os("USERPROFILE"));
+        assert_eq!(
+            super::home_dir().map(std::path::PathBuf::into_os_string),
+            std::env::var_os("USERPROFILE")
+        );
     }
 
     /// A junction, the link to a folder Windows lets anyone make.
     #[cfg(windows)]
     pub(crate) fn junction(target: &std::path::Path, link: &std::path::Path) {
-        let made = std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(super::shown(link)).arg(super::shown(target)).output().unwrap();
+        let made = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(super::shown(link))
+            .arg(super::shown(target))
+            .output()
+            .unwrap();
         assert!(made.status.success(), "{made:?}");
     }
 }

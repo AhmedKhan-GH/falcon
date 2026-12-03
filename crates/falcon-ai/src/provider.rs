@@ -123,7 +123,10 @@ impl ModelRef {
         if model.is_empty() {
             return None;
         }
-        Some(ModelRef { provider: ProviderId::from_id(provider.trim())?, model: model.to_string() })
+        Some(ModelRef {
+            provider: ProviderId::from_id(provider.trim())?,
+            model: model.to_string(),
+        })
     }
 
     pub fn name(&self) -> String {
@@ -163,7 +166,11 @@ impl Settings {
     /// Adds a provider with its default base URL. A second add changes nothing.
     pub fn add(&mut self, id: ProviderId) {
         if self.provider(id).is_none() {
-            self.providers.push(ProviderSettings { id, base_url: String::new(), models: Vec::new() });
+            self.providers.push(ProviderSettings {
+                id,
+                base_url: String::new(),
+                models: Vec::new(),
+            });
         }
     }
 
@@ -194,13 +201,20 @@ impl Settings {
 
     /// Every fetched model as `provider::model`, in provider order.
     pub fn all_models(&self) -> Vec<String> {
-        self.providers.iter().flat_map(|p| p.models.iter().map(|m| format!("{}::{m}", p.id.id()))).collect()
+        self.providers
+            .iter()
+            .flat_map(|p| p.models.iter().map(|m| format!("{}::{m}", p.id.id())))
+            .collect()
     }
 
     /// The base URL requests to `id` use, checked with [`check_base`].
     pub fn base_url(&self, id: ProviderId) -> Result<String, BaseError> {
         let typed = self.provider(id).map_or("", |p| p.base_url.trim());
-        let base = if typed.is_empty() { id.default_base().ok_or(BaseError::Missing)? } else { typed };
+        let base = if typed.is_empty() {
+            id.default_base().ok_or(BaseError::Missing)?
+        } else {
+            typed
+        };
         check_base(base)
     }
 }
@@ -219,7 +233,10 @@ pub enum BaseError {
 /// without trailing slashes.
 pub fn check_base(base: &str) -> Result<String, BaseError> {
     let base = base.trim().trim_end_matches('/');
-    let rest = base.strip_prefix("https://").or_else(|| base.strip_prefix("http://")).ok_or(BaseError::Invalid)?;
+    let rest = base
+        .strip_prefix("https://")
+        .or_else(|| base.strip_prefix("http://"))
+        .ok_or(BaseError::Invalid)?;
     let host = rest.split('/').next().unwrap_or("");
     if host.is_empty() || rest.contains(['@', '?', '#']) || rest.contains(char::is_whitespace) {
         return Err(BaseError::Invalid);
@@ -229,7 +246,10 @@ pub fn check_base(base: &str) -> Result<String, BaseError> {
 
 /// The host and port of a checked base URL, for saying where items go.
 pub fn host_of(base: &str) -> &str {
-    let rest = base.strip_prefix("https://").or_else(|| base.strip_prefix("http://")).unwrap_or(base);
+    let rest = base
+        .strip_prefix("https://")
+        .or_else(|| base.strip_prefix("http://"))
+        .unwrap_or(base);
     rest.split('/').next().unwrap_or(rest)
 }
 
@@ -240,7 +260,9 @@ pub fn is_loopback(base: &str) -> bool {
         Some(v6) => v6.split(']').next().unwrap_or(""),
         None => host.split(':').next().unwrap_or(""),
     };
-    let dotted_127 = name.starts_with("127.") && name.split('.').count() == 4 && name.split('.').all(|p| p.parse::<u8>().is_ok());
+    let dotted_127 = name.starts_with("127.")
+        && name.split('.').count() == 4
+        && name.split('.').all(|p| p.parse::<u8>().is_ok());
     name.eq_ignore_ascii_case("localhost") || name == "::1" || dotted_127
 }
 
@@ -252,7 +274,10 @@ mod tests {
     fn ids_match_the_saved_names() {
         for p in ProviderId::ALL {
             assert_eq!(ProviderId::from_id(p.id()), Some(p));
-            assert_eq!(serde_json::to_string(&p).unwrap(), format!("\"{}\"", p.id()));
+            assert_eq!(
+                serde_json::to_string(&p).unwrap(),
+                format!("\"{}\"", p.id())
+            );
         }
         assert_eq!(ProviderId::from_id("nope"), None);
     }
@@ -260,15 +285,24 @@ mod tests {
     #[test]
     fn only_the_custom_provider_lacks_a_default_base() {
         for p in ProviderId::ALL {
-            assert_eq!(p.default_base().is_none(), p == ProviderId::OpenAiCompatible);
+            assert_eq!(
+                p.default_base().is_none(),
+                p == ProviderId::OpenAiCompatible
+            );
         }
-        assert_eq!(ProviderId::Ollama.default_base(), Some("http://localhost:11434/v1"));
+        assert_eq!(
+            ProviderId::Ollama.default_base(),
+            Some("http://localhost:11434/v1")
+        );
     }
 
     #[test]
     fn model_names_split_at_the_first_double_colon() {
         let m = ModelRef::parse("ollama::qwen3.8:27b").unwrap();
-        assert_eq!((m.provider, m.model.as_str()), (ProviderId::Ollama, "qwen3.8:27b"));
+        assert_eq!(
+            (m.provider, m.model.as_str()),
+            (ProviderId::Ollama, "qwen3.8:27b")
+        );
         assert_eq!(m.name(), "ollama::qwen3.8:27b");
         let c = ModelRef::parse("openai-compatible::a::b").unwrap();
         assert_eq!(c.model, "a::b");
@@ -279,7 +313,11 @@ mod tests {
 
     #[test]
     fn defaults_need_their_provider_added() {
-        let mut s = Settings { default_vision: "ollama::m".into(), default_chat: "google::g".into(), ..Default::default() };
+        let mut s = Settings {
+            default_vision: "ollama::m".into(),
+            default_chat: "google::g".into(),
+            ..Default::default()
+        };
         assert_eq!(s.vision_model(), None);
         s.add(ProviderId::Ollama);
         s.add(ProviderId::Ollama);
@@ -288,7 +326,10 @@ mod tests {
         assert_eq!(s.chat_model(), None);
         s.remove(ProviderId::Ollama);
         assert_eq!(s.default_vision, "");
-        assert_eq!(s.default_chat, "google::g", "another provider's default stays");
+        assert_eq!(
+            s.default_chat, "google::g",
+            "another provider's default stays"
+        );
     }
 
     #[test]
@@ -299,28 +340,58 @@ mod tests {
         let text = serde_json::to_string(&s).unwrap();
         assert!(!text.to_lowercase().contains("key"), "{text}");
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), s);
-        assert_eq!(serde_json::from_str::<Settings>("{}").unwrap(), Settings::default());
+        assert_eq!(
+            serde_json::from_str::<Settings>("{}").unwrap(),
+            Settings::default()
+        );
     }
 
     #[test]
     fn base_urls_are_checked() {
         let mut s = Settings::default();
         s.add(ProviderId::Ollama);
-        assert_eq!(s.base_url(ProviderId::Ollama).unwrap(), "http://localhost:11434/v1");
+        assert_eq!(
+            s.base_url(ProviderId::Ollama).unwrap(),
+            "http://localhost:11434/v1"
+        );
         s.providers[0].base_url = " http://127.0.0.1:9/v1/ ".into();
-        assert_eq!(s.base_url(ProviderId::Ollama).unwrap(), "http://127.0.0.1:9/v1");
-        assert_eq!(s.base_url(ProviderId::OpenAiCompatible), Err(BaseError::Missing));
-        for bad in ["ftp://x", "http://", "https://u:p@x/v1", "https://x/v1?key=1", "https://x/#a", "x.com", "https://a b/"] {
+        assert_eq!(
+            s.base_url(ProviderId::Ollama).unwrap(),
+            "http://127.0.0.1:9/v1"
+        );
+        assert_eq!(
+            s.base_url(ProviderId::OpenAiCompatible),
+            Err(BaseError::Missing)
+        );
+        for bad in [
+            "ftp://x",
+            "http://",
+            "https://u:p@x/v1",
+            "https://x/v1?key=1",
+            "https://x/#a",
+            "x.com",
+            "https://a b/",
+        ] {
             assert_eq!(check_base(bad), Err(BaseError::Invalid), "{bad}");
         }
     }
 
     #[test]
     fn loopback_hosts() {
-        for b in ["http://localhost:11434/v1", "http://127.0.0.1/v1", "http://[::1]:80/v1", "https://LOCALHOST"] {
+        for b in [
+            "http://localhost:11434/v1",
+            "http://127.0.0.1/v1",
+            "http://[::1]:80/v1",
+            "https://LOCALHOST",
+        ] {
             assert!(is_loopback(b), "{b}");
         }
-        for b in ["http://192.168.1.2:1/v1", "https://api.openai.com/v1", "http://localhost.evil.example/v1", "http://127.example.com/"] {
+        for b in [
+            "http://192.168.1.2:1/v1",
+            "https://api.openai.com/v1",
+            "http://localhost.evil.example/v1",
+            "http://127.example.com/",
+        ] {
             assert!(!is_loopback(b), "{b}");
         }
         assert_eq!(host_of("http://localhost:11434/v1"), "localhost:11434");

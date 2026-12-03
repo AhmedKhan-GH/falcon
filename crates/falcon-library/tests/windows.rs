@@ -11,16 +11,23 @@ use falcon_library::import::ImportOptions;
 use image::{ImageFormat, Rgb, RgbImage};
 
 fn make_png(path: &Path) {
-    RgbImage::from_fn(8, 8, |x, y| Rgb([x as u8 * 30, y as u8 * 30, 90])).save_with_format(path, ImageFormat::Png).unwrap();
+    RgbImage::from_fn(8, 8, |x, y| Rgb([x as u8 * 30, y as u8 * 30, 90]))
+        .save_with_format(path, ImageFormat::Png)
+        .unwrap();
 }
 
 /// Large enough to be given a thumbnail.
 fn make_large_png(path: &Path) {
-    RgbImage::from_fn(2000, 1000, |x, y| Rgb([x as u8, y as u8, 90])).save_with_format(path, ImageFormat::Png).unwrap();
+    RgbImage::from_fn(2000, 1000, |x, y| Rgb([x as u8, y as u8, 90]))
+        .save_with_format(path, ImageFormat::Png)
+        .unwrap();
 }
 
 fn opts() -> ImportOptions {
-    ImportOptions { palette: false, ..Default::default() }
+    ImportOptions {
+        palette: false,
+        ..Default::default()
+    }
 }
 
 /// Every JSON file in a library.
@@ -60,7 +67,11 @@ fn mac_library(root: &Path) -> Vec<(&'static str, &'static str, &'static str)> {
             "tags": ["t"], "folders": ["F1"], "isDeleted": false, "url": "https://a.b/c", "annotation": "note",
             "modificationTime": 1, "height": 8, "width": 8, "lastModified": 1, "palettes": [],
         });
-        fs::write(dir.join("metadata.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
+        fs::write(
+            dir.join("metadata.json"),
+            serde_json::to_vec(&meta).unwrap(),
+        )
+        .unwrap();
     }
     items
 }
@@ -85,11 +96,17 @@ fn a_mac_library_opens_and_keeps_its_names_byte_for_byte() {
     lib.save_to(&out).unwrap();
     for (id, _, file) in &items {
         let rel = format!("images/{id}.info/metadata.json");
-        assert_eq!(fs::read_to_string(root.join(&rel)).unwrap(), fs::read_to_string(out.join(&rel)).unwrap(), "{rel}");
+        assert_eq!(
+            fs::read_to_string(root.join(&rel)).unwrap(),
+            fs::read_to_string(out.join(&rel)).unwrap(),
+            "{rel}"
+        );
         assert!(out.join(format!("images/{id}.info/{file}")).is_file());
     }
-    let (before, after): (serde_json::Value, serde_json::Value) =
-        (serde_json::from_slice(&fs::read(root.join("metadata.json")).unwrap()).unwrap(), serde_json::from_slice(&fs::read(out.join("metadata.json")).unwrap()).unwrap());
+    let (before, after): (serde_json::Value, serde_json::Value) = (
+        serde_json::from_slice(&fs::read(root.join("metadata.json")).unwrap()).unwrap(),
+        serde_json::from_slice(&fs::read(out.join("metadata.json")).unwrap()).unwrap(),
+    );
     assert_eq!(before["folders"], after["folders"]);
     assert_eq!(Library::open(&out).unwrap().items(), lib.items());
 }
@@ -105,9 +122,18 @@ fn saving_an_edit_to_a_mac_name_does_not_write_outside_its_folder() {
     lib.refresh_thumbnail("M3KVWXDQ2B7CA").unwrap();
     let item = lib.item("M3KVWXDQ2B7CA").unwrap();
     assert_eq!(item.name, "a:b");
-    assert_eq!(item.thumbnail_path(lib.root()), Some(item.info_dir(lib.root()).join("a_b_thumbnail.png")));
-    let names: Vec<_> = fs::read_dir(item.info_dir(lib.root())).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
-    assert!(!names.iter().any(|n| n == "a"), "a stream of a file called a: {names:?}");
+    assert_eq!(
+        item.thumbnail_path(lib.root()),
+        Some(item.info_dir(lib.root()).join("a_b_thumbnail.png"))
+    );
+    let names: Vec<_> = fs::read_dir(item.info_dir(lib.root()))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(
+        !names.iter().any(|n| n == "a"),
+        "a stream of a file called a: {names:?}"
+    );
     // Renaming from it moves the real file.
     let mut renamed = item.clone();
     renamed.name = "Renamed: Now?".into();
@@ -159,11 +185,18 @@ fn a_pack_from_a_mac_unpacks_to_files_windows_can_keep() {
     let plain = SimpleFileOptions::default();
     zip.start_file("pack.json", plain).unwrap();
     let record: serde_json::Value = serde_json::from_slice(&item).unwrap();
-    zip.write_all(serde_json::json!({"images": [record], "folder": {"name": "Pack", "children": []}}).to_string().as_bytes()).unwrap();
-    zip.start_file(format!("{id}.info/metadata.json"), plain).unwrap();
+    zip.write_all(
+        serde_json::json!({"images": [record], "folder": {"name": "Pack", "children": []}})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    zip.start_file(format!("{id}.info/metadata.json"), plain)
+        .unwrap();
     zip.write_all(&item).unwrap();
     zip.start_file(format!("{id}.info/a:b.png"), plain).unwrap();
-    zip.write_all(&fs::read(source.join(format!("images/{id}.info/a_b.png"))).unwrap()).unwrap();
+    zip.write_all(&fs::read(source.join(format!("images/{id}.info/a_b.png"))).unwrap())
+        .unwrap();
     zip.finish().unwrap();
 
     let mut lib = Library::create(tmp.path().join("New.library")).unwrap();
@@ -171,7 +204,11 @@ fn a_pack_from_a_mac_unpacks_to_files_windows_can_keep() {
     assert_eq!(ids.len(), 1);
     let item = lib.item(&ids[0]).unwrap();
     assert_eq!(item.name, "a:b");
-    assert!(item.original_path(lib.root()).is_file(), "{:?}", item.original_path(lib.root()));
+    assert!(
+        item.original_path(lib.root()).is_file(),
+        "{:?}",
+        item.original_path(lib.root())
+    );
 }
 
 /// Unlike the names from a Mac, these are out to get somewhere else.
@@ -183,9 +220,15 @@ fn a_hostile_pack_stays_in_its_folder() {
     let pack = tmp.path().join("hostile.eaglepack");
     let target = tmp.path().join("escaped.txt");
     let mut zip = zip::ZipWriter::new(fs::File::create(&pack).unwrap());
-    zip.start_file("pack.json", SimpleFileOptions::default()).unwrap();
+    zip.start_file("pack.json", SimpleFileOptions::default())
+        .unwrap();
     zip.write_all(br#"{"images":[]}"#).unwrap();
-    for name in ["../escaped.txt".to_string(), r"..\escaped.txt".to_string(), format!("{}", target.display()), format!("//?/{}", target.display())] {
+    for name in [
+        "../escaped.txt".to_string(),
+        r"..\escaped.txt".to_string(),
+        format!("{}", target.display()),
+        format!("//?/{}", target.display()),
+    ] {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
         zip.write_all(b"x").unwrap();
     }
@@ -221,7 +264,15 @@ fn a_device_name_imports_under_a_name_windows_can_keep() {
     let mut lib = Library::create(tmp.path().join("New.library")).unwrap();
     let src = tmp.path().join("picture.png");
     make_png(&src);
-    let id = lib.import_file(&src, &ImportOptions { name: Some("NUL".into()), ..opts() }).unwrap();
+    let id = lib
+        .import_file(
+            &src,
+            &ImportOptions {
+                name: Some("NUL".into()),
+                ..opts()
+            },
+        )
+        .unwrap();
     let item = lib.item(&id).unwrap();
     assert_eq!(item.name, "NUL_");
     assert!(item.original_path(lib.root()).is_file());
@@ -279,7 +330,10 @@ fn saving_works_while_the_files_are_being_read() {
     fs::write(&src, "first").unwrap();
     let id = lib.import_file(&src, &opts()).unwrap();
     let raw = lib.item(&id).unwrap().original_path(lib.root());
-    let _open = [fs::File::open(root.join("metadata.json")).unwrap(), fs::File::open(&raw).unwrap()];
+    let _open = [
+        fs::File::open(root.join("metadata.json")).unwrap(),
+        fs::File::open(&raw).unwrap(),
+    ];
     lib.save_metadata().unwrap();
     lib.save_text(&id, "second").unwrap();
     assert_eq!(fs::read_to_string(&raw).unwrap(), "second");

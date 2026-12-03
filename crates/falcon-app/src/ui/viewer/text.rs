@@ -11,18 +11,21 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use eframe::egui::{self, Galley, Key, Margin, Modifiers, Pos2, Rect, RichText, Sense, TextBuffer, TextEdit, Ui, text::LayoutJob, vec2};
+use eframe::egui::{
+    self, Galley, Key, Margin, Modifiers, Pos2, Rect, RichText, Sense, TextBuffer, TextEdit, Ui,
+    text::LayoutJob, vec2,
+};
 use falcon_library::Library;
 use falcon_library::model::Item;
 
 use crate::app::App;
-use crate::ui::viewer::audio::{bar_name, bar_shell};
 use crate::icons as ic;
 use crate::locale::{tr, trf};
 use crate::logic::ViewZoom;
 use crate::textdoc::{self, Autosave};
-use falcon_library::templates::Template;
 use crate::theme::{self as t, font};
+use crate::ui::viewer::audio::{bar_name, bar_shell};
+use falcon_library::templates::Template;
 
 /// Eagle's page: at most 920 points wide, 30 points of padding.
 const PAGE_WIDTH: f32 = 920.0;
@@ -100,17 +103,24 @@ impl TextView {
 
     /// The text to write, if it differs from the file and may be saved.
     fn unsaved(&self) -> Option<&str> {
-        (self.read_only.is_none() && self.error.is_none() && textdoc::needs_save(&self.text, &self.saved)).then_some(self.text.as_str())
+        (self.read_only.is_none()
+            && self.error.is_none()
+            && textdoc::needs_save(&self.text, &self.saved))
+        .then_some(self.text.as_str())
     }
 
     /// Writes the unsaved text, if any, and forgets the waiting edit.
     pub fn save(&mut self, lib: &mut Library) -> falcon_library::Result<()> {
         self.autosave.clear();
         self.save_now = false;
-        let Some(text) = self.unsaved().map(str::to_string) else { return Ok(()) };
+        let Some(text) = self.unsaved().map(str::to_string) else {
+            return Ok(());
+        };
         lib.save_text(&self.id, &text)?;
         self.saved = text;
-        self.stamp = lib.item(&self.id).and_then(|i| modified(&i.original_path(lib.root())));
+        self.stamp = lib
+            .item(&self.id)
+            .and_then(|i| modified(&i.original_path(lib.root())));
         Ok(())
     }
 }
@@ -120,8 +130,17 @@ impl TextView {
 fn body_job(text: &str, size: f32, wrap: f32) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap;
-    let plain = egui::TextFormat { font_id: font(size), color: t::p().text, line_height: Some(size * LINE), ..Default::default() };
-    let link = egui::TextFormat { color: t::p().primary, underline: egui::Stroke::new(1.0, t::p().primary), ..plain.clone() };
+    let plain = egui::TextFormat {
+        font_id: font(size),
+        color: t::p().text,
+        line_height: Some(size * LINE),
+        ..Default::default()
+    };
+    let link = egui::TextFormat {
+        color: t::p().primary,
+        underline: egui::Stroke::new(1.0, t::p().primary),
+        ..plain.clone()
+    };
     let mut at = 0;
     for r in textdoc::find_links(text) {
         job.append(&text[at..r.start], 0.0, plain.clone());
@@ -142,13 +161,22 @@ fn link_at(galley: &Galley, text: &str, pos: egui::Vec2) -> Option<String> {
         a.y_range().contains(pos.y) && b.min.y == a.min.y && (a.min.x..=b.min.x).contains(&pos.x)
     })?;
     let byte = text.char_indices().nth(hit).map(|(b, _)| b)?;
-    textdoc::find_links(text).into_iter().find(|r| r.contains(&byte)).map(|r| textdoc::link_target(&text[r]))
+    textdoc::find_links(text)
+        .into_iter()
+        .find(|r| r.contains(&byte))
+        .map(|r| textdoc::link_target(&text[r]))
 }
 
 impl App {
     /// Draws the viewer for a text item and returns true; false for any
     /// other item.
-    pub(crate) fn text_viewer(&mut self, parent: &mut Ui, lib: &Library, item: &Item, screen: Rect) -> bool {
+    pub(crate) fn text_viewer(
+        &mut self,
+        parent: &mut Ui,
+        lib: &Library,
+        item: &Item,
+        screen: Rect,
+    ) -> bool {
         if !item.ext.eq_ignore_ascii_case("txt") {
             return false;
         }
@@ -168,7 +196,9 @@ impl App {
         let view = self.ws.text.as_mut().expect("opened above");
         // ⌘S saves at once, as in Eagle; F5 reads the file again while
         // nothing is being typed.
-        if ctx.memory(|m| m.has_focus(editor_id)) && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
+        if ctx.memory(|m| m.has_focus(editor_id))
+            && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S))
+        {
             view.save_now = true;
         }
         let reload = !editing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F5));
@@ -178,7 +208,14 @@ impl App {
             view.polled = now;
             let changed = modified(&path) != view.stamp;
             let disk_empty = std::fs::metadata(&path).is_ok_and(|m| m.len() == 0);
-            if reload || textdoc::should_reload(changed, view.autosave.wait(now).is_some(), disk_empty, view.text.is_empty()) {
+            if reload
+                || textdoc::should_reload(
+                    changed,
+                    view.autosave.wait(now).is_some(),
+                    disk_empty,
+                    view.text.is_empty(),
+                )
+            {
                 view.read(&path);
             } else if changed {
                 view.stamp = modified(&path);
@@ -197,8 +234,15 @@ impl App {
             _ => {}
         }
         if ui.rect_contains_pointer(area) {
-            let (pinch, alt, wheel) = ctx.input(|i| (i.zoom_delta(), i.modifiers.alt, i.smooth_scroll_delta.y));
-            let dir = if pinch != 1.0 { Some(pinch > 1.0) } else if alt && wheel != 0.0 { Some(wheel > 0.0) } else { None };
+            let (pinch, alt, wheel) =
+                ctx.input(|i| (i.zoom_delta(), i.modifiers.alt, i.smooth_scroll_delta.y));
+            let dir = if pinch != 1.0 {
+                Some(pinch > 1.0)
+            } else if alt && wheel != 0.0 {
+                Some(wheel > 0.0)
+            } else {
+                None
+            };
             if alt {
                 // The page must not scroll while ⌥ zooms it.
                 ctx.input_mut(|i| {
@@ -224,82 +268,93 @@ impl App {
         page.set_clip_rect(area.intersect(ui.clip_rect()));
         let mut rename = None;
         let mut open_link = None;
-        egui::ScrollArea::vertical().id_salt(("text-scroll", &item.id)).auto_shrink(false).show(&mut page, |ui| {
-            let side = ((ui.available_width() - PAGE_WIDTH) / 2.0).max(0.0) + PAD;
-            let width = (ui.available_width() - 2.0 * side).max(40.0);
-            ui.add_space(PAD);
-            ui.horizontal(|ui| {
-                ui.add_space(side);
-                ui.vertical(|ui| {
-                    ui.set_width(width);
-                    // The title renames the item when it loses focus;
-                    // emptied, it goes back to the name.
-                    if !ctx.memory(|m| m.has_focus(title_id)) {
-                        view.title.clone_from(&item.name);
-                    }
-                    let title = TextEdit::singleline(&mut view.title)
-                        .id(title_id)
-                        .frame(egui::Frame::NONE)
-                        .margin(Margin::ZERO)
-                        .font(font(TITLE * scale))
-                        .text_color(t::p().text)
-                        .desired_width(width)
-                        .show(ui);
-                    if title.response.response.lost_focus() {
-                        let name = view.title.trim();
-                        if !name.is_empty() && name != item.name {
-                            rename = Some(name.to_string());
+        egui::ScrollArea::vertical()
+            .id_salt(("text-scroll", &item.id))
+            .auto_shrink(false)
+            .show(&mut page, |ui| {
+                let side = ((ui.available_width() - PAGE_WIDTH) / 2.0).max(0.0) + PAD;
+                let width = (ui.available_width() - 2.0 * side).max(40.0);
+                ui.add_space(PAD);
+                ui.horizontal(|ui| {
+                    ui.add_space(side);
+                    ui.vertical(|ui| {
+                        ui.set_width(width);
+                        // The title renames the item when it loses focus;
+                        // emptied, it goes back to the name.
+                        if !ctx.memory(|m| m.has_focus(title_id)) {
+                            view.title.clone_from(&item.name);
                         }
-                        view.title.clone_from(&item.name);
-                    }
-                    if let Some(why) = view.error.as_deref().or(view.read_only.map(tr)) {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new(why).size(12.0).color(t::p().text_muted));
-                    }
-                    ui.add_space(12.0 * scale);
-                    let size = BODY * scale;
-                    let mut layouter = |ui: &Ui, buf: &dyn TextBuffer, wrap: f32| -> Arc<Galley> { ui.fonts_mut(|f| f.layout_job(body_job(buf.as_str(), size, wrap))) };
-                    let editable = view.read_only.is_none() && view.error.is_none();
-                    let out = TextEdit::multiline(&mut view.text)
-                        .id(editor_id)
-                        .frame(egui::Frame::NONE)
-                        .margin(Margin::ZERO)
-                        .desired_width(width)
-                        .min_size(vec2(width, (area.height() - 160.0).max(size * LINE)))
-                        .lock_focus(true)
-                        .interactive(editable)
-                        .layouter(&mut layouter)
-                        .show(ui);
-                    let r = &out.response.response;
-                    if std::mem::take(&mut view.focus) {
-                        r.request_focus();
-                    }
-                    if r.changed() {
-                        view.autosave.edited(now);
-                    }
-                    if r.lost_focus() {
-                        view.save_now = true;
-                    }
-                    // Links open in the browser with ⌘-click (a plain
-                    // click when the text can't be edited).
-                    if let Some(p) = r.hover_pos()
-                        && let Some(url) = link_at(&out.galley, &view.text, p - out.galley_pos)
-                    {
-                        let cmd = ctx.input(|i| i.modifiers.command);
-                        if cmd || !editable {
-                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                        let title = TextEdit::singleline(&mut view.title)
+                            .id(title_id)
+                            .frame(egui::Frame::NONE)
+                            .margin(Margin::ZERO)
+                            .font(font(TITLE * scale))
+                            .text_color(t::p().text)
+                            .desired_width(width)
+                            .show(ui);
+                        if title.response.response.lost_focus() {
+                            let name = view.title.trim();
+                            if !name.is_empty() && name != item.name {
+                                rename = Some(name.to_string());
+                            }
+                            view.title.clone_from(&item.name);
                         }
-                        // A read-only editor senses no clicks of its own.
-                        let clicked = r.clicked() || (!editable && ctx.input(|i| i.pointer.primary_clicked()));
-                        if clicked && (cmd || !editable) {
-                            open_link = Some(url.clone());
+                        if let Some(why) = view.error.as_deref().or(view.read_only.map(tr)) {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(why).size(12.0).color(t::p().text_muted));
                         }
-                        r.clone().on_hover_text_at_pointer(if editable { trf("⌘-click to open {url}", &[("url", &url)]) } else { trf("Click to open {url}", &[("url", &url)]) });
-                    }
+                        ui.add_space(12.0 * scale);
+                        let size = BODY * scale;
+                        let mut layouter =
+                            |ui: &Ui, buf: &dyn TextBuffer, wrap: f32| -> Arc<Galley> {
+                                ui.fonts_mut(|f| f.layout_job(body_job(buf.as_str(), size, wrap)))
+                            };
+                        let editable = view.read_only.is_none() && view.error.is_none();
+                        let out = TextEdit::multiline(&mut view.text)
+                            .id(editor_id)
+                            .frame(egui::Frame::NONE)
+                            .margin(Margin::ZERO)
+                            .desired_width(width)
+                            .min_size(vec2(width, (area.height() - 160.0).max(size * LINE)))
+                            .lock_focus(true)
+                            .interactive(editable)
+                            .layouter(&mut layouter)
+                            .show(ui);
+                        let r = &out.response.response;
+                        if std::mem::take(&mut view.focus) {
+                            r.request_focus();
+                        }
+                        if r.changed() {
+                            view.autosave.edited(now);
+                        }
+                        if r.lost_focus() {
+                            view.save_now = true;
+                        }
+                        // Links open in the browser with ⌘-click (a plain
+                        // click when the text can't be edited).
+                        if let Some(p) = r.hover_pos()
+                            && let Some(url) = link_at(&out.galley, &view.text, p - out.galley_pos)
+                        {
+                            let cmd = ctx.input(|i| i.modifiers.command);
+                            if cmd || !editable {
+                                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                            // A read-only editor senses no clicks of its own.
+                            let clicked = r.clicked()
+                                || (!editable && ctx.input(|i| i.pointer.primary_clicked()));
+                            if clicked && (cmd || !editable) {
+                                open_link = Some(url.clone());
+                            }
+                            r.clone().on_hover_text_at_pointer(if editable {
+                                trf("⌘-click to open {url}", &[("url", &url)])
+                            } else {
+                                trf("Click to open {url}", &[("url", &url)])
+                            });
+                        }
+                    });
                 });
+                ui.add_space(PAD);
             });
-            ui.add_space(PAD);
-        });
         bg.context_menu(|ui| {
             self.item_menu(ui, lib, item, std::slice::from_ref(&item.id));
         });
@@ -307,7 +362,9 @@ impl App {
             crate::open_with::open_url(&url);
         }
         if let Some(name) = rename {
-            self.ws.actions.push(crate::app::Action::RenameItem(item.id.clone(), name));
+            self.ws
+                .actions
+                .push(crate::app::Action::RenameItem(item.id.clone(), name));
         }
         if let Some(wait) = self.ws.text.as_ref().and_then(|v| v.autosave.wait(now)) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
@@ -316,18 +373,43 @@ impl App {
         // The bar: the shared buttons, then the text size at the right.
         let (left, mut right) = bar_shell(self, ui, item, bar);
         let cy = bar.center().y;
-        if crate::ui::widgets::icon_button(ui, Pos2::new(right - 12.0, cy), ic::PLUS, 15.0, zoom + 1 < textdoc::ZOOM_LEVELS, tr("Larger text (⌘=)")).clicked() {
+        if crate::ui::widgets::icon_button(
+            ui,
+            Pos2::new(right - 12.0, cy),
+            ic::PLUS,
+            15.0,
+            zoom + 1 < textdoc::ZOOM_LEVELS,
+            tr("Larger text (⌘=)"),
+        )
+        .clicked()
+        {
             zoom = textdoc::zoom_step(zoom, true);
         }
         let label = format!("{}%", (scale * 100.0).round());
-        let g = ui.painter().layout_no_wrap(label, font(12.0), t::p().text_value);
+        let g = ui
+            .painter()
+            .layout_no_wrap(label, font(12.0), t::p().text_value);
         let lx = right - 26.0 - g.size().x;
-        let reset = ui.interact(Rect::from_min_size(Pos2::new(lx, cy - 10.0), vec2(g.size().x, 20.0)), ui.scope_id().with("text-zoom-reset"), Sense::click());
-        ui.painter().galley(Pos2::new(lx, cy - g.size().y / 2.0), g, t::p().text_value);
+        let reset = ui.interact(
+            Rect::from_min_size(Pos2::new(lx, cy - 10.0), vec2(g.size().x, 20.0)),
+            ui.scope_id().with("text-zoom-reset"),
+            Sense::click(),
+        );
+        ui.painter()
+            .galley(Pos2::new(lx, cy - g.size().y / 2.0), g, t::p().text_value);
         if reset.on_hover_text(tr("Smallest text (⌘0)")).clicked() {
             zoom = 0;
         }
-        if crate::ui::widgets::icon_button(ui, Pos2::new(lx - 14.0, cy), ic::MINUS, 15.0, zoom > 0, tr("Smaller text (⌘−)")).clicked() {
+        if crate::ui::widgets::icon_button(
+            ui,
+            Pos2::new(lx - 14.0, cy),
+            ic::MINUS,
+            15.0,
+            zoom > 0,
+            tr("Smaller text (⌘−)"),
+        )
+        .clicked()
+        {
             zoom = textdoc::zoom_step(zoom, false);
         }
         right = lx - 30.0;
@@ -340,7 +422,9 @@ impl App {
     /// viewer has moved off the item (its state is then dropped). Runs
     /// each frame with the library locked.
     pub(crate) fn text_saves(&mut self, lib: &mut Library, now: f64) {
-        let Some(view) = self.ws.text.as_mut() else { return };
+        let Some(view) = self.ws.text.as_mut() else {
+            return;
+        };
         let gone = self.ws.viewer.as_deref() != Some(view.id.as_str());
         if (gone || view.save_now || view.autosave.due(now))
             && let Err(e) = view.save(lib)
@@ -358,19 +442,37 @@ impl App {
     /// cursor in the text; the other documents are selected in the grid. The
     /// blank file is made in a temporary folder of its own and removed once
     /// imported.
-    pub(crate) fn new_document(&mut self, lib: &mut Library, template: Template, folders: Vec<String>) -> falcon_library::Result<()> {
+    pub(crate) fn new_document(
+        &mut self,
+        lib: &mut Library,
+        template: Template,
+        folders: Vec<String>,
+    ) -> falcon_library::Result<()> {
         // Typing in the text open now is saved before it is replaced.
         if let Some(open) = &mut self.ws.text {
             open.save(lib)?;
         }
-        let dir = std::env::temp_dir().join("falcon-new").join(falcon_library::ids::new_id());
+        let dir = std::env::temp_dir()
+            .join("falcon-new")
+            .join(falcon_library::ids::new_id());
         let file = dir.join(template.file_name());
-        let made = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, template.bytes()));
-        let id = made.map_err(|source| falcon_library::Error::Io { path: file.clone(), source }).and_then(|()| lib.import_file(&file, &self.prefs.import_options(folders)));
+        let made =
+            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, template.bytes()));
+        let id = made
+            .map_err(|source| falcon_library::Error::Io {
+                path: file.clone(),
+                source,
+            })
+            .and_then(|()| lib.import_file(&file, &self.prefs.import_options(folders)));
         let _ = std::fs::remove_dir_all(&dir);
         let id = id?;
         if template == Template::Text {
-            let mut view = TextView::open(&id, &lib.item(&id).map(|i| i.original_path(lib.root())).unwrap_or_default());
+            let mut view = TextView::open(
+                &id,
+                &lib.item(&id)
+                    .map(|i| i.original_path(lib.root()))
+                    .unwrap_or_default(),
+            );
             view.focus = true;
             self.ws.text = Some(view);
             self.ws.viewer = Some(id.clone());

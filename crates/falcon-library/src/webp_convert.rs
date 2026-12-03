@@ -70,7 +70,8 @@ pub fn encode(img: &image::DynamicImage, format: Format) -> std::result::Result<
     let mut out = Vec::new();
     match format {
         Format::Png => {
-            img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+            img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                .map_err(|e| e.to_string())?;
         }
         Format::Jpg => {
             let rgba = img.to_rgba8();
@@ -82,7 +83,12 @@ pub fn encode(img: &image::DynamicImage, format: Format) -> std::result::Result<
                 }
             }
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 100)
-                .write_image(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8)
+                .write_image(
+                    rgb.as_raw(),
+                    rgb.width(),
+                    rgb.height(),
+                    image::ExtendedColorType::Rgb8,
+                )
                 .map_err(|e| e.to_string())?;
         }
     }
@@ -92,8 +98,16 @@ pub fn encode(img: &image::DynamicImage, format: Format) -> std::result::Result<
 impl Library {
     /// Converts WebP item `id` to `format` (see the module docs). `discard`
     /// receives the old WebP once the item is saved.
-    pub fn convert_webp(&mut self, id: &str, format: Format, discard: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<Converted> {
-        let mut item = self.item(id).cloned().ok_or_else(|| self.invalid(format!("no item {id}")))?;
+    pub fn convert_webp(
+        &mut self,
+        id: &str,
+        format: Format,
+        discard: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<Converted> {
+        let mut item = self
+            .item(id)
+            .cloned()
+            .ok_or_else(|| self.invalid(format!("no item {id}")))?;
         if !item.ext.eq_ignore_ascii_case("webp") {
             return Ok(Converted::NotWebp);
         }
@@ -102,17 +116,23 @@ impl Library {
         if is_animated(&bytes) {
             return Ok(Converted::Animated);
         }
-        let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::WebP).map_err(|e| self.invalid(format!("can't read the WebP: {e}")))?;
-        let encoded = encode(&img, format).map_err(|e| self.invalid(format!("can't write the {}: {e}", format.ext())))?;
+        let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::WebP)
+            .map_err(|e| self.invalid(format!("can't read the WebP: {e}")))?;
+        let encoded = encode(&img, format)
+            .map_err(|e| self.invalid(format!("can't write the {}: {e}", format.ext())))?;
         let dir = item.info_dir(self.root());
         let name = crate::disk_name::on_disk(&item.name);
-        let new = dir.join(&*crate::disk_name::on_disk(&format!("{name}.{}", format.ext())));
+        let new = dir.join(&*crate::disk_name::on_disk(&format!(
+            "{name}.{}",
+            format.ext()
+        )));
         if new.exists() {
             return Err(self.invalid(format!("{} already exists", new.display())));
         }
         let staged = dir.join(format!(".{name}.{}.falcon-convert", format.ext()));
         let kept = dir.join(format!(".{name}.webp.falcon-old"));
-        let written = fs::File::create(&staged).and_then(|mut f| f.write_all(&encoded).and_then(|()| f.sync_all()));
+        let written = fs::File::create(&staged)
+            .and_then(|mut f| f.write_all(&encoded).and_then(|()| f.sync_all()));
         if let Err(e) = written {
             let _ = fs::remove_file(&staged);
             return Err(Error::io(&staged, e));
@@ -143,7 +163,12 @@ impl Library {
             j.irreversible = true;
         }
         // Eagle drops a small image's thumbnail; the original stands in.
-        if small && let Some(t) = thumb.filter(|t| t.file_name().is_some_and(|n| n.to_string_lossy().ends_with("_thumbnail.png"))) {
+        if small
+            && let Some(t) = thumb.filter(|t| {
+                t.file_name()
+                    .is_some_and(|n| n.to_string_lossy().ends_with("_thumbnail.png"))
+            })
+        {
             let _ = fs::remove_file(t);
         }
         Ok(match discard(&kept) {
@@ -189,9 +214,17 @@ mod tests {
         assert_eq!(item.size, fs::metadata(&path).unwrap().len());
         assert_eq!(image::open(&path).unwrap().width(), 40);
         assert_eq!(item.width, 40);
-        assert!(handed.unwrap().to_string_lossy().ends_with(".pic.webp.falcon-old"));
+        assert!(
+            handed
+                .unwrap()
+                .to_string_lossy()
+                .ends_with(".pic.webp.falcon-old")
+        );
         // Only the new original and metadata.json are left (small: no thumbnail).
-        let mut names: Vec<String> = fs::read_dir(item.info_dir(lib.root())).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut names: Vec<String> = fs::read_dir(item.info_dir(lib.root()))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         names.sort();
         assert_eq!(names, ["metadata.json", "pic.png"]);
         assert_eq!(item.no_thumbnail, Some(true));
@@ -203,18 +236,27 @@ mod tests {
     #[test]
     fn jpg_lays_transparency_on_white() {
         let (_d, mut lib, id) = setup(8, 8, 0);
-        lib.convert_webp(&id, Format::Jpg, |p| fs::remove_file(p)).unwrap();
+        lib.convert_webp(&id, Format::Jpg, |p| fs::remove_file(p))
+            .unwrap();
         let item = lib.item(&id).unwrap().clone();
         assert_eq!(item.ext, "jpg");
-        let px = image::open(item.original_path(lib.root())).unwrap().to_rgb8().get_pixel(4, 4).0;
+        let px = image::open(item.original_path(lib.root()))
+            .unwrap()
+            .to_rgb8()
+            .get_pixel(4, 4)
+            .0;
         assert!(px.iter().all(|&c| c > 245), "{px:?}");
     }
 
     #[test]
     fn a_failed_discard_keeps_the_old_file() {
         let (_d, mut lib, id) = setup(8, 8, 255);
-        let got = lib.convert_webp(&id, Format::Png, |_| Err(std::io::Error::other("no Trash"))).unwrap();
-        let Converted::KeptOld(p) = got else { panic!("{got:?}") };
+        let got = lib
+            .convert_webp(&id, Format::Png, |_| Err(std::io::Error::other("no Trash")))
+            .unwrap();
+        let Converted::KeptOld(p) = got else {
+            panic!("{got:?}")
+        };
         assert!(p.exists());
     }
 
@@ -223,7 +265,8 @@ mod tests {
         let (_d, mut lib, id) = setup(1200, 20, 255);
         let thumb = lib.item(&id).unwrap().thumbnail_path(lib.root()).unwrap();
         assert!(thumb.exists());
-        lib.convert_webp(&id, Format::Png, |p| fs::remove_file(p)).unwrap();
+        lib.convert_webp(&id, Format::Png, |p| fs::remove_file(p))
+            .unwrap();
         assert!(thumb.exists());
         assert_ne!(lib.item(&id).unwrap().no_thumbnail, Some(true));
     }
@@ -233,13 +276,20 @@ mod tests {
         let (d, mut lib, id) = setup(8, 8, 255);
         let item = lib.item(&id).unwrap().clone();
         fs::write(item.info_dir(lib.root()).join("pic.png"), b"x").unwrap();
-        assert!(lib.convert_webp(&id, Format::Png, |p| fs::remove_file(p)).is_err());
+        assert!(
+            lib.convert_webp(&id, Format::Png, |p| fs::remove_file(p))
+                .is_err()
+        );
         assert_eq!(lib.item(&id).unwrap().ext, "webp");
         assert!(item.original_path(lib.root()).exists());
         let txt = d.path().join("a.txt");
         fs::write(&txt, b"hi").unwrap();
         let tid = lib.import_file(&txt, &ImportOptions::default()).unwrap();
-        assert_eq!(lib.convert_webp(&tid, Format::Png, |p| fs::remove_file(p)).unwrap(), Converted::NotWebp);
+        assert_eq!(
+            lib.convert_webp(&tid, Format::Png, |p| fs::remove_file(p))
+                .unwrap(),
+            Converted::NotWebp
+        );
         assert!(is_animated(b"RIFF....WEBPVP8XANIM....ANMF"));
         assert!(!is_animated(b"RIFF....WEBPVP8 "));
     }
@@ -248,7 +298,8 @@ mod tests {
     fn the_undo_step_is_irreversible() {
         let (_d, mut lib, id) = setup(8, 8, 255);
         lib.begin_transaction("Convert");
-        lib.convert_webp(&id, Format::Png, |p| fs::remove_file(p)).unwrap();
+        lib.convert_webp(&id, Format::Png, |p| fs::remove_file(p))
+            .unwrap();
         assert!(lib.end_transaction().unwrap().irreversible);
     }
 }

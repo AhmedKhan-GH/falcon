@@ -36,7 +36,9 @@ fn obus(tu: &[u8]) -> Vec<(u8, &[u8], &[u8])> {
         let header = tu[p];
         let kind = (header >> 3) & 0x0f;
         let ext = usize::from(header >> 2 & 1);
-        let Some((size, n)) = leb128(&tu[p + 1 + ext..]) else { break };
+        let Some((size, n)) = leb128(&tu[p + 1 + ext..]) else {
+            break;
+        };
         let start = p + 1 + ext + n;
         let end = (start + size).min(tu.len());
         out.push((kind, &tu[p..end], &tu[start..end]));
@@ -63,13 +65,20 @@ impl Av1Clip {
             frames.push(b.get(p + 12..p + 12 + size)?.to_vec());
             p += 12 + size;
         }
-        Some(Av1Clip { width, height, fps: rate / scale, frames })
+        Some(Av1Clip {
+            width,
+            height,
+            fps: rate / scale,
+            frames,
+        })
     }
 
     /// Whether frame `i` starts a new sequence: it carries a sequence
     /// header, which encoders (rav1e among them) repeat at each keyframe.
     pub fn is_key(&self, i: usize) -> bool {
-        obus(&self.frames[i]).iter().any(|(kind, _, _)| *kind == OBU_SEQUENCE_HEADER)
+        obus(&self.frames[i])
+            .iter()
+            .any(|(kind, _, _)| *kind == OBU_SEQUENCE_HEADER)
     }
 
     /// The `av1C` record (AV1 codec configuration) that MP4 and Matroska
@@ -82,7 +91,8 @@ impl Av1Clip {
             .map(|(_, obu, payload)| (obu, payload))
             .expect("the first frame carries the sequence header");
         let bit = |n: usize| payload[n / 8] >> (7 - n % 8) & 1;
-        let bits = |from: usize, count: usize| (from..from + count).fold(0u8, |v, n| v << 1 | bit(n));
+        let bits =
+            |from: usize, count: usize| (from..from + count).fold(0u8, |v, n| v << 1 | bit(n));
         let profile = bits(0, 3);
         // Without timing info: one bit for the display delay flag, five for
         // the operating point count, twelve for the first one's idc.
@@ -113,15 +123,35 @@ impl Av1Clip {
         let doc: &[u8] = if webm { b"webm" } else { b"matroska" };
         let header = el(
             0x1A45DFA3,
-            &[uint(0x4286, 1), uint(0x42F7, 1), uint(0x42F2, 4), uint(0x42F3, 8), el(0x4282, doc), uint(0x4287, 4), uint(0x4285, 2)]
-                .concat(),
+            &[
+                uint(0x4286, 1),
+                uint(0x42F7, 1),
+                uint(0x42F2, 4),
+                uint(0x42F3, 8),
+                el(0x4282, doc),
+                uint(0x4287, 4),
+                uint(0x4285, 2),
+            ]
+            .concat(),
         );
         let info = el(
             0x1549A966,
-            &[uint(0x2AD7B1, 1_000_000), el(0x4489, &self.duration_ms().to_be_bytes()), el(0x4D80, b"falcon tests"), el(0x5741, b"falcon tests")]
-                .concat(),
+            &[
+                uint(0x2AD7B1, 1_000_000),
+                el(0x4489, &self.duration_ms().to_be_bytes()),
+                el(0x4D80, b"falcon tests"),
+                el(0x5741, b"falcon tests"),
+            ]
+            .concat(),
         );
-        let video = el(0xE0, &[uint(0xB0, u64::from(self.width)), uint(0xBA, u64::from(self.height))].concat());
+        let video = el(
+            0xE0,
+            &[
+                uint(0xB0, u64::from(self.width)),
+                uint(0xBA, u64::from(self.height)),
+            ]
+            .concat(),
+        );
         let track = el(
             0xAE,
             &[
@@ -161,10 +191,25 @@ impl Av1Clip {
         let before = info.len() + tracks.len();
         let cues: Vec<u8> = starts
             .iter()
-            .map(|&(ms, at)| el(0xBB, &[uint(0xB3, ms), el(0xB7, &[uint(0xF7, 1), uint(0xF1, (before + at) as u64)].concat())].concat()))
+            .map(|&(ms, at)| {
+                el(
+                    0xBB,
+                    &[
+                        uint(0xB3, ms),
+                        el(
+                            0xB7,
+                            &[uint(0xF7, 1), uint(0xF1, (before + at) as u64)].concat(),
+                        ),
+                    ]
+                    .concat(),
+                )
+            })
             .collect::<Vec<_>>()
             .concat();
-        let segment = el(0x18538067, &[info, tracks, clusters, el(0x1C53BB6B, &cues)].concat());
+        let segment = el(
+            0x18538067,
+            &[info, tracks, clusters, el(0x1C53BB6B, &cues)].concat(),
+        );
         [header, segment].concat()
     }
 
@@ -175,14 +220,40 @@ impl Av1Clip {
         let delta = TIMESCALE / self.fps;
         let n = self.frames.len() as u32;
         let ms = self.duration_ms() as u32;
-        let ftyp = mp4_box(b"ftyp", &[&b"isom"[..], &be32(0x200), b"isom", b"iso6", b"av01", b"mp41"].concat());
-        let matrix: Vec<u8> = [0x0001_0000u32, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000].iter().flat_map(|v| v.to_be_bytes()).collect();
+        let ftyp = mp4_box(
+            b"ftyp",
+            &[
+                &b"isom"[..],
+                &be32(0x200),
+                b"isom",
+                b"iso6",
+                b"av01",
+                b"mp41",
+            ]
+            .concat(),
+        );
+        let matrix: Vec<u8> = [0x0001_0000u32, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000]
+            .iter()
+            .flat_map(|v| v.to_be_bytes())
+            .collect();
 
         let moov = |chunk_offset: u32| {
             let mvhd = full_box(
                 b"mvhd",
                 0,
-                &[&be32(0)[..], &be32(0), &be32(1000), &be32(ms), &be32(0x0001_0000), &[1, 0], &[0; 10], &matrix, &[0; 24], &be32(2)].concat(),
+                &[
+                    &be32(0)[..],
+                    &be32(0),
+                    &be32(1000),
+                    &be32(ms),
+                    &be32(0x0001_0000),
+                    &[1, 0],
+                    &[0; 10],
+                    &matrix,
+                    &[0; 24],
+                    &be32(2),
+                ]
+                .concat(),
             );
             let tkhd = full_box(
                 b"tkhd",
@@ -201,10 +272,32 @@ impl Av1Clip {
                 ]
                 .concat(),
             );
-            let mdhd = full_box(b"mdhd", 0, &[&be32(0)[..], &be32(0), &be32(TIMESCALE), &be32(n * delta), &[0x55, 0xC4, 0, 0]].concat());
-            let hdlr = full_box(b"hdlr", 0, &[&be32(0)[..], b"vide", &[0; 12], b"VideoHandler\0"].concat());
+            let mdhd = full_box(
+                b"mdhd",
+                0,
+                &[
+                    &be32(0)[..],
+                    &be32(0),
+                    &be32(TIMESCALE),
+                    &be32(n * delta),
+                    &[0x55, 0xC4, 0, 0],
+                ]
+                .concat(),
+            );
+            let hdlr = full_box(
+                b"hdlr",
+                0,
+                &[&be32(0)[..], b"vide", &[0; 12], b"VideoHandler\0"].concat(),
+            );
             let vmhd = full_box(b"vmhd", 1, &[0; 8]);
-            let dinf = mp4_box(b"dinf", &full_box(b"dref", 0, &[&be32(1)[..], &full_box(b"url ", 1, &[])].concat()));
+            let dinf = mp4_box(
+                b"dinf",
+                &full_box(
+                    b"dref",
+                    0,
+                    &[&be32(1)[..], &full_box(b"url ", 1, &[])].concat(),
+                ),
+            );
             let entry = mp4_box(
                 b"av01",
                 &[
@@ -225,10 +318,25 @@ impl Av1Clip {
             );
             let stsd = full_box(b"stsd", 0, &[&be32(1)[..], &entry].concat());
             let stts = full_box(b"stts", 0, &[be32(1), be32(n), be32(delta)].concat());
-            let keys: Vec<u32> = (0..self.frames.len()).filter(|&i| self.is_key(i)).map(|i| i as u32 + 1).collect();
-            let stss = full_box(b"stss", 0, &[be32(keys.len() as u32), keys.iter().flat_map(|k| k.to_be_bytes()).collect()].concat());
+            let keys: Vec<u32> = (0..self.frames.len())
+                .filter(|&i| self.is_key(i))
+                .map(|i| i as u32 + 1)
+                .collect();
+            let stss = full_box(
+                b"stss",
+                0,
+                &[
+                    be32(keys.len() as u32),
+                    keys.iter().flat_map(|k| k.to_be_bytes()).collect(),
+                ]
+                .concat(),
+            );
             let stsc = full_box(b"stsc", 0, &[be32(1), be32(1), be32(n), be32(1)].concat());
-            let sizes: Vec<u8> = self.frames.iter().flat_map(|f| (f.len() as u32).to_be_bytes()).collect();
+            let sizes: Vec<u8> = self
+                .frames
+                .iter()
+                .flat_map(|f| (f.len() as u32).to_be_bytes())
+                .collect();
             let stsz = full_box(b"stsz", 0, &[be32(0), be32(n), sizes].concat());
             let stco = full_box(b"stco", 0, &[be32(1), be32(chunk_offset)].concat());
             let stbl = mp4_box(b"stbl", &[stsd, stts, stss, stsc, stsz, stco].concat());

@@ -105,12 +105,15 @@ impl App {
                 Pick::Duplicates(range) => self.find_duplicates_in(range),
                 Pick::Document(template) => {
                     let folders = self.scope_folders();
-                    self.ws.actions.push(crate::app::actions::Action::NewDocument(template, folders));
+                    self.ws
+                        .actions
+                        .push(crate::app::actions::Action::NewDocument(template, folders));
                 }
                 Pick::AutoImportSettings => {
                     self.open_preferences();
                     // After `show_with`, which resets the pane.
-                    self.prefs_window.set_pane(crate::prefs::Section::AutoImport);
+                    self.prefs_window
+                        .set_pane(crate::prefs::Section::AutoImport);
                 }
             }
         }
@@ -121,20 +124,77 @@ impl App {
         ui.set_min_width(230.0);
         let mut chosen = None;
         let in_folder = matches!(self.ws.scope, Scope::Folder(_));
-        let entry = |app: &App, ui: &mut Ui, chosen: &mut Option<Pick>, label: &str, cmd: Command, enabled: bool| {
+        let entry = |app: &App,
+                     ui: &mut Ui,
+                     chosen: &mut Option<Pick>,
+                     label: &str,
+                     cmd: Command,
+                     enabled: bool| {
             let keys = app.shortcut_text(ui.ctx(), cmd);
-            if ui.add_enabled(enabled, egui::Button::new(tr(label)).shortcut_text(keys)).clicked() {
+            if ui
+                .add_enabled(enabled, egui::Button::new(tr(label)).shortcut_text(keys))
+                .clicked()
+            {
                 *chosen = Some(Pick::Command(cmd));
             }
         };
-        entry(self, ui, &mut chosen, tr_key("New Folder"), Command::NewFolder, true);
-        entry(self, ui, &mut chosen, tr_key("New Subfolder"), Command::NewSubfolder, in_folder);
-        entry(self, ui, &mut chosen, tr_key("New Smart Folder…"), Command::NewSmartFolder, true);
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("New Folder"),
+            Command::NewFolder,
+            true,
+        );
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("New Subfolder"),
+            Command::NewSubfolder,
+            in_folder,
+        );
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("New Smart Folder…"),
+            Command::NewSmartFolder,
+            true,
+        );
         ui.separator();
-        entry(self, ui, &mut chosen, tr_key("Import Folders…"), Command::ImportFolders, true);
-        entry(self, ui, &mut chosen, tr_key("Import Links…"), Command::ImportLinks, true);
-        entry(self, ui, &mut chosen, tr_key("Import Files…"), Command::Import, true);
-        entry(self, ui, &mut chosen, tr_key("Import Eagle Package…"), Command::ImportPack, true);
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("Import Folders…"),
+            Command::ImportFolders,
+            true,
+        );
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("Import Links…"),
+            Command::ImportLinks,
+            true,
+        );
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("Import Files…"),
+            Command::Import,
+            true,
+        );
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("Import Eagle Package…"),
+            Command::ImportPack,
+            true,
+        );
         crate::ui::menus::search::submenu(ui, tr("Auto-Import"), |ui| {
             if ui.button(tr("Settings…")).clicked() {
                 chosen = Some(Pick::AutoImportSettings);
@@ -145,7 +205,11 @@ impl App {
         });
         let (list_on, selection_on) = duplicate_scopes(self.ws.order.len(), self.ws.selected.len());
         crate::ui::menus::search::submenu(ui, tr("Find Duplicates"), |ui| {
-            for (label, range, on) in [(tr_key("All Items"), Range::All, true), (tr_key("Current List"), Range::View, list_on), (tr_key("Selected"), Range::Selected, selection_on)] {
+            for (label, range, on) in [
+                (tr_key("All Items"), Range::All, true),
+                (tr_key("Current List"), Range::View, list_on),
+                (tr_key("Selected"), Range::Selected, selection_on),
+            ] {
                 if ui.add_enabled(on, egui::Button::new(tr(label))).clicked() {
                     chosen = Some(Pick::Duplicates(range));
                 }
@@ -155,13 +219,26 @@ impl App {
         for t in &TEMPLATES[..BEFORE_TEXT] {
             template_entry(ui, &mut chosen, *t);
         }
-        entry(self, ui, &mut chosen, tr_key("Text Document"), Command::NewTextFile, true);
+        entry(
+            self,
+            ui,
+            &mut chosen,
+            tr_key("Text Document"),
+            Command::NewTextFile,
+            true,
+        );
         for t in &TEMPLATES[BEFORE_TEXT..] {
             template_entry(ui, &mut chosen, *t);
         }
         crate::ui::menus::search::submenu(ui, tr("Other Documents"), |ui| {
             for app in NO_TEMPLATE {
-                ui.add_enabled(false, egui::Button::new(trf("{app} Document", &[("app", &app)]))).on_disabled_hover_text(tr("Not available: falcon has no template file for this format"));
+                ui.add_enabled(
+                    false,
+                    egui::Button::new(trf("{app} Document", &[("app", &app)])),
+                )
+                .on_disabled_hover_text(tr(
+                    "Not available: falcon has no template file for this format",
+                ));
             }
         });
         chosen
@@ -182,9 +259,20 @@ mod tests {
     #[test]
     fn the_templates_and_the_unavailable_ones_are_eagles_thirteen() {
         assert_eq!(NO_TEMPLATE.len(), 5);
-        assert_eq!(TEMPLATES.len() + NO_TEMPLATE.len() + 1, 13, "Eagle lists thirteen");
-        assert!(!NO_TEMPLATE.contains(&"Text"), "the text document is offered");
-        assert_eq!(TEMPLATES[0], (Template::Sketch, "Sketch"), "Eagle lists Sketch first");
+        assert_eq!(
+            TEMPLATES.len() + NO_TEMPLATE.len() + 1,
+            13,
+            "Eagle lists thirteen"
+        );
+        assert!(
+            !NO_TEMPLATE.contains(&"Text"),
+            "the text document is offered"
+        );
+        assert_eq!(
+            TEMPLATES[0],
+            (Template::Sketch, "Sketch"),
+            "Eagle lists Sketch first"
+        );
         assert!(!NO_TEMPLATE.contains(&"Sketch"));
     }
 }

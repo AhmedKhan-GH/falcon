@@ -53,7 +53,10 @@ pub fn smooth_normals(mesh: &Mesh) -> Vec<V3> {
             acc[w] = math::add(acc[w], n);
         }
     }
-    welded.iter().map(|&w| math::normalize(acc[w as usize])).collect()
+    welded
+        .iter()
+        .map(|&w| math::normalize(acc[w as usize]))
+        .collect()
 }
 
 /// The edges to draw for Eagle's "Show Edges": the segments where the
@@ -112,7 +115,10 @@ pub fn is_closed(mesh: &Mesh) -> bool {
             *directed.entry((p, q)).or_default() += 1;
         }
     }
-    !directed.is_empty() && directed.iter().all(|(&(p, q), &n)| n == 1 && directed.get(&(q, p)) == Some(&1))
+    !directed.is_empty()
+        && directed
+            .iter()
+            .all(|(&(p, q), &n)| n == 1 && directed.get(&(q, p)) == Some(&1))
 }
 
 /// What Eagle's model viewer lists under Details.
@@ -129,7 +135,9 @@ pub struct Stats {
 }
 
 pub fn stats(model: &Model) -> Stats {
-    let size = model.bounds().map_or([0.0; 3], |(lo, hi)| math::sub(hi, lo));
+    let size = model
+        .bounds()
+        .map_or([0.0; 3], |(lo, hi)| math::sub(hi, lo));
     let mut surface = 0.0f64;
     let mut volume = 0.0f64;
     let mut closed = !model.meshes.is_empty();
@@ -140,10 +148,18 @@ pub fn stats(model: &Model) -> Stats {
             surface += f64::from(double_area(a, b, c)) / 2.0;
             // The signed volume of the tetrahedron from the origin.
             let [a, b, c] = [a, b, c].map(|v| v.map(f64::from));
-            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0]))
+                / 6.0;
         }
     }
-    Stats { vertices: model.vertex_count(), triangles: model.triangle_count(), size, volume: closed.then_some(volume.abs()), surface }
+    Stats {
+        vertices: model.vertex_count(),
+        triangles: model.triangle_count(),
+        size,
+        volume: closed.then_some(volume.abs()),
+        surface,
+    }
 }
 
 /// The lighting of Eagle's viewer: a grey ambient light and a grey
@@ -174,9 +190,16 @@ pub fn normal_mapped(n: V3, q0: V3, q1: V3, st0: [f32; 2], st1: [f32; 2], texel:
         return n;
     }
     let k = det.sqrt().recip();
-    let (x, y, z) = (texel[0] * 2.0 - 1.0, texel[1] * 2.0 - 1.0, texel[2] * 2.0 - 1.0);
+    let (x, y, z) = (
+        texel[0] * 2.0 - 1.0,
+        texel[1] * 2.0 - 1.0,
+        texel[2] * 2.0 - 1.0,
+    );
     // v runs down the picture, the map's green up it.
-    let tilted = math::add(math::add(math::scale(t, x * k), math::scale(b, -y * k)), math::scale(n, z));
+    let tilted = math::add(
+        math::add(math::scale(t, x * k), math::scale(b, -y * k)),
+        math::scale(n, z),
+    );
     let out = math::normalize(tilted);
     if out == [0.0; 3] { n } else { out }
 }
@@ -196,7 +219,11 @@ pub fn bumped(n: V3, q0: V3, q1: V3, st0: [f32; 2], st1: [f32; 2], dh: [f32; 2])
     let dv = math::add(math::scale(p1, st0[1] / det), math::scale(p0, st1[1] / det));
     let slope = math::add(math::scale(du, dh[0]), math::scale(dv, dh[1]));
     let out = math::normalize(math::sub(n, slope));
-    if out == [0.0; 3] || !out.iter().all(|c| c.is_finite()) { n } else { out }
+    if out == [0.0; 3] || !out.iter().all(|c| c.is_finite()) {
+        n
+    } else {
+        out
+    }
 }
 
 /// `shade`'s result with the surface's own light added, in display values
@@ -264,10 +291,20 @@ pub(crate) mod tests {
         let up = normal_mapped(n, q0, q1, st0, st1, [0.5, 1.0, 0.5]);
         assert!(up[1] > 0.99 && up[0].abs() < 1e-5, "{up:?}");
         // The same result whatever two directions the frame is built from.
-        let other = normal_mapped(n, [1.0, 1.0, 0.0], [0.0, 3.0, 0.0], [0.5, -0.5], [0.0, -1.5], [1.0, 0.5, 0.5]);
+        let other = normal_mapped(
+            n,
+            [1.0, 1.0, 0.0],
+            [0.0, 3.0, 0.0],
+            [0.5, -0.5],
+            [0.0, -1.5],
+            [1.0, 0.5, 0.5],
+        );
         assert!(math::length(math::sub(other, right)) < 1e-5, "{other:?}");
         // Coordinates that don't change give no frame.
-        assert_eq!(normal_mapped(n, q0, q1, [0.0; 2], [0.0; 2], [1.0, 0.5, 0.5]), n);
+        assert_eq!(
+            normal_mapped(n, q0, q1, [0.0; 2], [0.0; 2], [1.0, 0.5, 0.5]),
+            n
+        );
     }
 
     /// Height rising to the right leans the surface to the left.
@@ -278,7 +315,10 @@ pub(crate) mod tests {
         assert_eq!(bumped(n, q0, q1, st0, st1, [0.0, 0.0]), n);
         // u goes 0..1 over 2 units, so dh/du = 2 is a slope of 1: 45 degrees.
         let b = bumped(n, q0, q1, st0, st1, [2.0, 0.0]);
-        assert!((b[0] + 0.5f32.sqrt()).abs() < 1e-5 && (b[2] - 0.5f32.sqrt()).abs() < 1e-5, "{b:?}");
+        assert!(
+            (b[0] + 0.5f32.sqrt()).abs() < 1e-5 && (b[2] - 0.5f32.sqrt()).abs() < 1e-5,
+            "{b:?}"
+        );
         // Height rising down the picture, so falling along +y: leans up.
         let b = bumped(n, q0, q1, st0, st1, [0.0, 2.0]);
         assert!(b[1] > 0.7, "{b:?}");
@@ -291,50 +331,104 @@ pub(crate) mod tests {
         let view = math::look_at([0.0, 0.0, 5.0], [0.0; 3], [0.0, 1.0, 0.0]);
         let proj = math::perspective(1.0, 1.0, 0.1, 100.0);
         let vp = math::mul(&proj, &view);
-        assert_eq!(back_to_front(&[[0.0, 0.0, 1.0], [0.0, 0.0, -3.0], [0.0, 0.0, 9.0], [0.0, 0.0, 0.0]], &vp), [1, 3, 0, 2]);
+        assert_eq!(
+            back_to_front(
+                &[
+                    [0.0, 0.0, 1.0],
+                    [0.0, 0.0, -3.0],
+                    [0.0, 0.0, 9.0],
+                    [0.0, 0.0, 0.0]
+                ],
+                &vp
+            ),
+            [1, 3, 0, 2]
+        );
     }
 
     #[test]
     fn centers_use_the_vertices_of_triangles() {
-        let m = Mesh { positions: vec![[0.0; 3], [2.0, 0.0, 0.0], [0.0, 4.0, 0.0], [100.0; 3]], indices: vec![0, 1, 2], ..Default::default() };
+        let m = Mesh {
+            positions: vec![[0.0; 3], [2.0, 0.0, 0.0], [0.0, 4.0, 0.0], [100.0; 3]],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
         assert_eq!(center(&m), Some([1.0, 2.0, 0.0]));
         assert_eq!(center(&Mesh::default()), None);
     }
 
     #[test]
     fn own_light_adds_and_clamps() {
-        assert_eq!(add_light([0.25, 0.5, 0.75], [0.25, 0.75, 0.0]), [0.5, 1.0, 0.75]);
+        assert_eq!(
+            add_light([0.25, 0.5, 0.75], [0.25, 0.75, 0.0]),
+            [0.5, 1.0, 0.75]
+        );
     }
 
     /// A unit cube from (0,0,0) to (1,1,1), wound outward, with its corners
     /// repeated per triangle the way STL stores them when `split` is true.
     pub(crate) fn cube(split: bool) -> Mesh {
-        let corners: [V3; 8] =
-            [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
-        let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]];
-        let tris: Vec<u32> = quads.iter().flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]]).collect();
+        let corners: [V3; 8] = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [1., 1., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [1., 0., 1.],
+            [1., 1., 1.],
+            [0., 1., 1.],
+        ];
+        let quads = [
+            [0, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [1, 2, 6, 5],
+            [0, 4, 7, 3],
+        ];
+        let tris: Vec<u32> = quads
+            .iter()
+            .flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]])
+            .collect();
         if split {
-            Mesh { positions: tris.iter().map(|&i| corners[i as usize]).collect(), indices: (0..36).collect(), ..Default::default() }
+            Mesh {
+                positions: tris.iter().map(|&i| corners[i as usize]).collect(),
+                indices: (0..36).collect(),
+                ..Default::default()
+            }
         } else {
-            Mesh { positions: corners.to_vec(), indices: tris, ..Default::default() }
+            Mesh {
+                positions: corners.to_vec(),
+                indices: tris,
+                ..Default::default()
+            }
         }
     }
 
     #[test]
     fn welding_joins_repeated_corners() {
-        let w = weld(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [-0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+        let w = weld(&[
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [-0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+        ]);
         assert_eq!(w, vec![0, 1, 0, 1]);
     }
 
     #[test]
     fn cube_measures() {
         for split in [false, true] {
-            let model = Model { meshes: vec![cube(split)] };
+            let model = Model {
+                meshes: vec![cube(split)],
+            };
             let s = stats(&model);
             assert_eq!(s.triangles, 12);
             assert_eq!(s.size, [1.0, 1.0, 1.0]);
             assert!((s.surface - 6.0).abs() < 1e-9);
-            assert!((s.volume.unwrap() - 1.0).abs() < 1e-9, "closed when split too");
+            assert!(
+                (s.volume.unwrap() - 1.0).abs() < 1e-9,
+                "closed when split too"
+            );
         }
         // Without one face it is open and has no volume.
         let mut open = cube(false);
@@ -389,7 +483,11 @@ pub(crate) mod tests {
         let mut bad = cube(false);
         bad.indices.extend([0, 1, 99]);
         bad.colors = Some(vec![[1.0; 3]; 3]);
-        let m = Model { meshes: vec![bad, Mesh::default()] }.finish().unwrap();
+        let m = Model {
+            meshes: vec![bad, Mesh::default()],
+        }
+        .finish()
+        .unwrap();
         assert_eq!(m.meshes.len(), 1);
         assert_eq!(m.triangle_count(), 12);
         assert_eq!(m.meshes[0].colors, None);

@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
     entries.sort();
     for p in entries {
@@ -74,13 +76,24 @@ fn main() {
     // runtime linked in, since a clean Windows may lack Visual C++'s DLLs.
     let msvc = b.get_compiler().is_like_msvc();
     if msvc {
-        b.flag("/EHsc").flag("/bigobj").flag("/utf-8").define("NOMINMAX", None).static_crt(true);
+        b.flag("/EHsc")
+            .flag("/bigobj")
+            .flag("/utf-8")
+            .define("NOMINMAX", None)
+            .static_crt(true);
     }
     let objects = b.compile_intermediates();
-    let exe = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join(if msvc { "falcon-ifc-worker.exe" } else { "falcon-ifc-worker" });
+    let exe = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join(if msvc {
+        "falcon-ifc-worker.exe"
+    } else {
+        "falcon-ifc-worker"
+    });
     let mut link: Command = b.get_compiler().to_command();
     if msvc {
-        link.args(&objects).arg(format!("/Fe:{}", exe.display())).arg("/link").arg("/OPT:REF");
+        link.args(&objects)
+            .arg(format!("/Fe:{}", exe.display()))
+            .arg("/link")
+            .arg("/OPT:REF");
     } else {
         link.args(&objects).arg("-pthread").arg("-o").arg(&exe);
     }

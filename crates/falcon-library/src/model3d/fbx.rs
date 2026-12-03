@@ -47,7 +47,10 @@ const MAX_VERTICES: usize = 50_000_000;
 const TARGET_UNIT_METERS: f64 = 0.01;
 
 fn limits(memory_limit: usize) -> ufbx::AllocatorOpts {
-    ufbx::AllocatorOpts { memory_limit, ..Default::default() }
+    ufbx::AllocatorOpts {
+        memory_limit,
+        ..Default::default()
+    }
 }
 
 pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Model> {
@@ -73,12 +76,15 @@ pub fn parse(bytes: &[u8], side: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Mod
         target_unit_meters: TARGET_UNIT_METERS,
         ..Default::default()
     };
-    let scene = ufbx::load_memory(bytes, opts).map_err(|e| ParseError(format!("not a readable FBX file: {}", e.description.trim())))?;
+    let scene = ufbx::load_memory(bytes, opts)
+        .map_err(|e| ParseError(format!("not a readable FBX file: {}", e.description.trim())))?;
     let mut model = Model::default();
     let mut vertices = 0usize;
     let mut loader = texture::Loader::new(side);
     for node in &scene.nodes {
-        let Some(mesh) = node.mesh.as_ref() else { continue };
+        let Some(mesh) = node.mesh.as_ref() else {
+            continue;
+        };
         for out in node_meshes(node, mesh, &mut loader) {
             vertices += out.positions.len();
             if vertices > MAX_VERTICES {
@@ -102,7 +108,11 @@ fn node_meshes(node: &ufbx::Node, mesh: &ufbx::Mesh, loader: &mut texture::Loade
     // keep the front counter-clockwise.
     let mirrored = ufbx::matrix_determinant(to_world) < 0.0;
     // A node may override the mesh's materials per instance.
-    let materials = if node.materials.is_empty() { &mesh.materials } else { &node.materials };
+    let materials = if node.materials.is_empty() {
+        &mesh.materials
+    } else {
+        &node.materials
+    };
     let positions = &mesh.vertex_position;
     let normals = &mesh.vertex_normal;
     let uvs = &mesh.vertex_uv;
@@ -112,7 +122,10 @@ fn node_meshes(node: &ufbx::Node, mesh: &ufbx::Mesh, loader: &mut texture::Loade
         if part.num_triangles == 0 {
             continue;
         }
-        let mut m = Mesh { name: node.element.name.to_string(), ..Default::default() };
+        let mut m = Mesh {
+            name: node.element.name.to_string(),
+            ..Default::default()
+        };
         let mat = materials.get(part.index as usize);
         let tex = mat.and_then(|mat| map_texture(mat, loader));
         // The normal and bump maps need the mesh's UVs, so are not decoded
@@ -120,18 +133,30 @@ fn node_meshes(node: &ufbx::Node, mesh: &ufbx::Mesh, loader: &mut texture::Loade
         let (normal, bump) = match mat {
             Some(mat) if uvs.exists => (
                 loader.for_map(|l| normal_texture(mat).and_then(|t| file_texture(t, l))),
-                loader.for_map(|l| mat.fbx.bump.texture.as_ref().and_then(|t| file_texture(t, l))),
+                loader.for_map(|l| {
+                    mat.fbx
+                        .bump
+                        .texture
+                        .as_ref()
+                        .and_then(|t| file_texture(t, l))
+                }),
             ),
             _ => (None, None),
         };
         // One transform for all the maps: the first map's that exists.
-        let transform = tex.as_ref().or(normal.as_ref()).or(bump.as_ref()).and_then(|t| t.1);
+        let transform = tex
+            .as_ref()
+            .or(normal.as_ref())
+            .or(bump.as_ref())
+            .and_then(|t| t.1);
         let mut ns: Vec<V3> = Vec::new();
         let mut uv_out: Vec<[f32; 2]> = Vec::new();
         // (position index, normal index, uv index) → output vertex.
         let mut seen: HashMap<(u32, u32, u32), u32> = HashMap::new();
         for &fi in part.face_indices.iter() {
-            let Some(&face) = mesh.faces.get(fi as usize) else { continue };
+            let Some(&face) = mesh.faces.get(fi as usize) else {
+                continue;
+            };
             if face.num_indices < 3 {
                 continue;
             }
@@ -142,14 +167,29 @@ fn node_meshes(node: &ufbx::Node, mesh: &ufbx::Mesh, loader: &mut texture::Loade
                     // ufbx keeps every index in range; a miss reads as 0.
                     let ix = ix as usize;
                     let pi = positions.indices.get(ix).copied().unwrap_or(0);
-                    let ni = if normals.exists { normals.indices.get(ix).copied().unwrap_or(0) } else { u32::MAX };
-                    let ui = if uvs.exists { uvs.indices.get(ix).copied().unwrap_or(0) } else { u32::MAX };
+                    let ni = if normals.exists {
+                        normals.indices.get(ix).copied().unwrap_or(0)
+                    } else {
+                        u32::MAX
+                    };
+                    let ui = if uvs.exists {
+                        uvs.indices.get(ix).copied().unwrap_or(0)
+                    } else {
+                        u32::MAX
+                    };
                     let next = m.positions.len() as u32;
                     let v = *seen.entry((pi, ni, ui)).or_insert_with(|| {
-                        let p = positions.values.get(pi as usize).copied().unwrap_or_default();
+                        let p = positions
+                            .values
+                            .get(pi as usize)
+                            .copied()
+                            .unwrap_or_default();
                         m.positions.push(v3(ufbx::transform_position(to_world, p)));
                         let nv = normals.values.get(ni as usize).copied().unwrap_or_default();
-                        ns.push(math::normalize(v3(ufbx::transform_direction(&normal_matrix, nv))));
+                        ns.push(math::normalize(v3(ufbx::transform_direction(
+                            &normal_matrix,
+                            nv,
+                        ))));
                         if uvs.exists {
                             let uv = uvs.values.get(ui as usize).copied().unwrap_or_default();
                             uv_out.push(picture_uv(uv, transform.as_ref()));
@@ -171,7 +211,8 @@ fn node_meshes(node: &ufbx::Node, mesh: &ufbx::Mesh, loader: &mut texture::Loade
         m.material = mat.map(|m| material(m));
         m.surface.normal_map = normal.map(|t| t.0);
         m.surface.bump_map = bump.map(|t| t.0);
-        m.surface.blend = mat.is_some_and(|mat| see_through(mat, m.material.as_ref().map_or(1.0, |m| m.opacity)));
+        m.surface.blend =
+            mat.is_some_and(|mat| see_through(mat, m.material.as_ref().map_or(1.0, |m| m.opacity)));
         out.push(m);
     }
     out
@@ -182,27 +223,50 @@ fn node_meshes(node: &ufbx::Node, mesh: &ufbx::Mesh, loader: &mut texture::Loade
 fn picture_uv(uv: ufbx::Vec2, transform: Option<&ufbx::Matrix>) -> [f32; 2] {
     let (mut u, mut v) = (uv.x, uv.y);
     if let Some(t) = transform {
-        (u, v) = (t.m00 * uv.x + t.m01 * uv.y + t.m03, t.m10 * uv.x + t.m11 * uv.y + t.m13);
+        (u, v) = (
+            t.m00 * uv.x + t.m01 * uv.y + t.m03,
+            t.m10 * uv.x + t.m11 * uv.y + t.m13,
+        );
     }
     [u as f32, 1.0 - v as f32]
 }
 
 /// The material's diffuse texture, decoded, with its UV transform if any.
-fn map_texture(mat: &ufbx::Material, loader: &mut texture::Loader) -> Option<(Texture, Option<ufbx::Matrix>)> {
-    let tex = mat.pbr.base_color.texture.as_ref().or(mat.fbx.diffuse_color.texture.as_ref())?;
+fn map_texture(
+    mat: &ufbx::Material,
+    loader: &mut texture::Loader,
+) -> Option<(Texture, Option<ufbx::Matrix>)> {
+    let tex = mat
+        .pbr
+        .base_color
+        .texture
+        .as_ref()
+        .or(mat.fbx.diffuse_color.texture.as_ref())?;
     file_texture(tex, loader)
 }
 
 /// The texture connected as the normal map (FBX `NormalMap`, Maya's
 /// `TEX_normal_map`).
 fn normal_texture(mat: &ufbx::Material) -> Option<&ufbx::Texture> {
-    mat.fbx.normal_map.texture.as_ref().or(mat.pbr.normal_map.texture.as_ref()).map(|t| &**t)
+    mat.fbx
+        .normal_map
+        .texture
+        .as_ref()
+        .or(mat.pbr.normal_map.texture.as_ref())
+        .map(|t| &**t)
 }
 
 /// The picture of a texture, decoded, with its UV transform if any.
-fn file_texture(tex: &ufbx::Texture, loader: &mut texture::Loader) -> Option<(Texture, Option<ufbx::Matrix>)> {
+fn file_texture(
+    tex: &ufbx::Texture,
+    loader: &mut texture::Loader,
+) -> Option<(Texture, Option<ufbx::Matrix>)> {
     // A layered or procedural texture: its first picture.
-    let file = if tex.type_ == ufbx::TextureType::File { Some(tex) } else { tex.file_textures.first().map(|t| &**t) }?;
+    let file = if tex.type_ == ufbx::TextureType::File {
+        Some(tex)
+    } else {
+        tex.file_textures.first().map(|t| &**t)
+    }?;
     let name = |p: &str| p.rsplit(['/', '\\']).next().unwrap_or(p).to_string();
     // An empty blob has a null pointer: test its size, not the slice.
     let image = if file.content.size > 0 {
@@ -213,27 +277,49 @@ fn file_texture(tex: &ufbx::Texture, loader: &mut texture::Loader) -> Option<(Te
             .filter(|p| !p.is_empty())
             .find_map(|p| loader.file(&p.replace('\\', "/")))
     }?;
-    Some((Texture::new(image), file.has_uv_transform.then_some(file.uv_to_texture)))
+    Some((
+        Texture::new(image),
+        file.has_uv_transform.then_some(file.uv_to_texture),
+    ))
 }
 
 /// Whether the material is drawn see-through: opacity below 1, or a
 /// texture on its transparency colour or factor.
 fn see_through(mat: &ufbx::Material, opacity: f32) -> bool {
-    opacity < 1.0 - 1e-6 || mat.fbx.transparency_color.texture.is_some() || mat.fbx.transparency_factor.texture.is_some()
+    opacity < 1.0 - 1e-6
+        || mat.fbx.transparency_color.texture.is_some()
+        || mat.fbx.transparency_factor.texture.is_some()
 }
 
 fn material(mat: &ufbx::Material) -> Material {
     let pbr = &mat.pbr;
     let c = pbr.base_color.value_vec4;
-    let factor = if pbr.base_factor.has_value { pbr.base_factor.value_vec4.x } else { 1.0 };
+    let factor = if pbr.base_factor.has_value {
+        pbr.base_factor.value_vec4.x
+    } else {
+        1.0
+    };
     let color = [c.x, c.y, c.z].map(|v| ((v * factor) as f32).clamp(0.0, 1.0));
-    let color = if pbr.base_color.has_value { color } else { super::DEFAULT_COLOR };
+    let color = if pbr.base_color.has_value {
+        color
+    } else {
+        super::DEFAULT_COLOR
+    };
     // Only the `Opacity` property, as in Eagle's viewer. `TransparencyFactor`
     // is no guide: exporters commonly write 1 on fully opaque materials.
-    let opacity = ufbx::find_prop(&mat.element.props, "Opacity").map_or(1.0f32, |p| p.value_vec4.x as f32);
+    let opacity =
+        ufbx::find_prop(&mat.element.props, "Opacity").map_or(1.0f32, |p| p.value_vec4.x as f32);
     // NaN counts as opaque.
-    let opacity = if opacity.is_nan() { 1.0 } else { opacity.clamp(0.0, 1.0) };
-    Material { name: mat.element.name.to_string(), color, opacity }
+    let opacity = if opacity.is_nan() {
+        1.0
+    } else {
+        opacity.clamp(0.0, 1.0)
+    };
+    Material {
+        name: mat.element.name.to_string(),
+        color,
+        opacity,
+    }
 }
 
 #[cfg(test)]
@@ -264,7 +350,11 @@ mod tests {
     }
 
     fn n(name: &'static str, props: Vec<P>, children: Vec<N>) -> N {
-        N { name, props, children }
+        N {
+            name,
+            props,
+            children,
+        }
     }
 
     /// `P: "name", "type", "", "", values...` of a Properties70 block.
@@ -289,12 +379,22 @@ mod tests {
                     P::S(s) => format!("\"{s}\""),
                     P::Name(class, name) => format!("\"{class}::{name}\""),
                     P::Ints(v) => {
-                        arrays.push(v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","));
+                        arrays.push(
+                            v.iter()
+                                .map(|x| x.to_string())
+                                .collect::<Vec<_>>()
+                                .join(","),
+                        );
                         format!("*{}", v.len())
                     }
                     P::Bytes(_) => unreachable!("raw bytes in an ASCII file"),
                     P::Doubles(v) => {
-                        arrays.push(v.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(","));
+                        arrays.push(
+                            v.iter()
+                                .map(|x| format!("{x:?}"))
+                                .collect::<Vec<_>>()
+                                .join(","),
+                        );
                         format!("*{}", v.len())
                     }
                 })
@@ -394,7 +494,14 @@ mod tests {
     }
 
     fn header() -> N {
-        n("FBXHeaderExtension", vec![], vec![n("FBXHeaderVersion", vec![P::Int(1003)], vec![]), n("FBXVersion", vec![P::Int(7400)], vec![])])
+        n(
+            "FBXHeaderExtension",
+            vec![],
+            vec![
+                n("FBXHeaderVersion", vec![P::Int(1003)], vec![]),
+                n("FBXVersion", vec![P::Int(7400)], vec![]),
+            ],
+        )
     }
 
     /// Global settings with `up` (0 X, 1 Y, 2 Z) as the up axis and the
@@ -428,11 +535,33 @@ mod tests {
     /// A file with one box from (0,0,0) to (1,1,depth) as six quads,
     /// moved by `tx` along X, in a red material, without normals.
     fn box_file(up: i32, unit_scale: f64, tx: f64, depth: f64) -> Vec<N> {
-        let corners = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
-        let verts: Vec<f64> = corners.iter().flat_map(|c: &[f64; 3]| [c[0], c[1], c[2] * depth]).collect();
-        let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]];
+        let corners = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [1., 1., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [1., 0., 1.],
+            [1., 1., 1.],
+            [0., 1., 1.],
+        ];
+        let verts: Vec<f64> = corners
+            .iter()
+            .flat_map(|c: &[f64; 3]| [c[0], c[1], c[2] * depth])
+            .collect();
+        let quads = [
+            [0, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [1, 2, 6, 5],
+            [0, 4, 7, 3],
+        ];
         // The last corner of each polygon is stored as -(index + 1).
-        let idx: Vec<i32> = quads.iter().flat_map(|q| [q[0], q[1], q[2], -q[3] - 1]).collect();
+        let idx: Vec<i32> = quads
+            .iter()
+            .flat_map(|q| [q[0], q[1], q[2], -q[3] - 1])
+            .collect();
         vec![
             header(),
             settings(up, unit_scale),
@@ -443,14 +572,25 @@ mod tests {
                     n(
                         "Geometry",
                         vec![P::Id(1000), P::Name("Geometry", "Box"), P::S("Mesh")],
-                        vec![n("Vertices", vec![P::Doubles(verts)], vec![]), n("PolygonVertexIndex", vec![P::Ints(idx)], vec![])],
+                        vec![
+                            n("Vertices", vec![P::Doubles(verts)], vec![]),
+                            n("PolygonVertexIndex", vec![P::Ints(idx)], vec![]),
+                        ],
                     ),
                     n(
                         "Model",
                         vec![P::Id(2000), P::Name("Model", "Box"), P::S("Mesh")],
                         vec![
                             n("Version", vec![P::Int(232)], vec![]),
-                            n("Properties70", vec![], vec![prop("Lcl Translation", "Lcl Translation", vec![P::D(tx), P::D(0.0), P::D(0.0)])]),
+                            n(
+                                "Properties70",
+                                vec![],
+                                vec![prop(
+                                    "Lcl Translation",
+                                    "Lcl Translation",
+                                    vec![P::D(tx), P::D(0.0), P::D(0.0)],
+                                )],
+                            ),
                         ],
                     ),
                     n(
@@ -459,7 +599,15 @@ mod tests {
                         vec![
                             n("Version", vec![P::Int(102)], vec![]),
                             n("ShadingModel", vec![P::S("phong")], vec![]),
-                            n("Properties70", vec![], vec![prop("DiffuseColor", "Color", vec![P::D(1.0), P::D(0.0), P::D(0.0)])]),
+                            n(
+                                "Properties70",
+                                vec![],
+                                vec![prop(
+                                    "DiffuseColor",
+                                    "Color",
+                                    vec![P::D(1.0), P::D(0.0), P::D(0.0)],
+                                )],
+                            ),
                         ],
                     ),
                 ],
@@ -487,23 +635,40 @@ mod tests {
 
     #[test]
     fn ascii_and_binary_boxes_read_the_same() {
-        for (kind, bytes) in [("ascii", ascii(&box_file(1, 1.0, 10.0, 1.0))), ("binary", binary(&box_file(1, 1.0, 10.0, 1.0)))] {
+        for (kind, bytes) in [
+            ("ascii", ascii(&box_file(1, 1.0, 10.0, 1.0))),
+            ("binary", binary(&box_file(1, 1.0, 10.0, 1.0))),
+        ] {
             let m = parse(&bytes, &|_| None).unwrap_or_else(|e| panic!("{kind}: {e}"));
             assert_eq!(m.meshes.len(), 1, "{kind}");
-            assert_eq!(m.triangle_count(), 12, "{kind}: six quads, two triangles each");
+            assert_eq!(
+                m.triangle_count(),
+                12,
+                "{kind}: six quads, two triangles each"
+            );
             let mesh = &m.meshes[0];
             assert_eq!(mesh.name, "Box");
             let mat = mesh.material.as_ref().unwrap();
-            assert_eq!((mat.name.as_str(), mat.color), ("Red", [1.0, 0.0, 0.0]), "{kind}");
+            assert_eq!(
+                (mat.name.as_str(), mat.color),
+                ("Red", [1.0, 0.0, 0.0]),
+                "{kind}"
+            );
             // The node's translation is applied.
             let (lo, hi) = m.bounds().unwrap();
-            assert!(close(lo, [10.0, 0.0, 0.0]) && close(hi, [11.0, 1.0, 1.0]), "{kind}: {lo:?} {hi:?}");
+            assert!(
+                close(lo, [10.0, 0.0, 0.0]) && close(hi, [11.0, 1.0, 1.0]),
+                "{kind}: {lo:?} {hi:?}"
+            );
             // Normals were generated, one per vertex, of unit length.
             let ns = mesh.normals.as_ref().expect("generated normals");
             assert_eq!(ns.len(), mesh.positions.len());
             assert!(ns.iter().all(|v| (math::length(*v) - 1.0).abs() < 1e-4));
             let s = super::super::geom::stats(&m);
-            assert!((s.volume.unwrap() - 1.0).abs() < 1e-4, "{kind}: a closed box");
+            assert!(
+                (s.volume.unwrap() - 1.0).abs() < 1e-4,
+                "{kind}: a closed box"
+            );
         }
     }
 
@@ -532,28 +697,54 @@ mod tests {
                 vec![P::Id(1000), P::Name("Geometry", "Quad"), P::S("Mesh")],
                 vec![
                     n("Vertices", vec![P::Doubles(verts)], vec![]),
-                    n("PolygonVertexIndex", vec![P::Ints(vec![0, 1, -3, 0, 2, -4])], vec![]),
+                    n(
+                        "PolygonVertexIndex",
+                        vec![P::Ints(vec![0, 1, -3, 0, 2, -4])],
+                        vec![],
+                    ),
                     n(
                         if uvs { "LayerElementUV" } else { "Unused" },
                         vec![P::Int(0)],
                         vec![
                             n("Version", vec![P::Int(101)], vec![]),
                             n("Name", vec![P::S("UVMap")], vec![]),
-                            n("MappingInformationType", vec![P::S("ByPolygonVertex")], vec![]),
-                            n("ReferenceInformationType", vec![P::S("IndexToDirect")], vec![]),
+                            n(
+                                "MappingInformationType",
+                                vec![P::S("ByPolygonVertex")],
+                                vec![],
+                            ),
+                            n(
+                                "ReferenceInformationType",
+                                vec![P::S("IndexToDirect")],
+                                vec![],
+                            ),
                             n("UV", vec![P::Doubles(uv)], vec![]),
                             n("UVIndex", vec![P::Ints(vec![0, 1, 2, 3, 2, 4])], vec![]),
                         ],
                     ),
                 ],
             ),
-            n("Model", vec![P::Id(2000), P::Name("Model", "Quad"), P::S("Mesh")], vec![n("Version", vec![P::Int(232)], vec![])]),
+            n(
+                "Model",
+                vec![P::Id(2000), P::Name("Model", "Quad"), P::S("Mesh")],
+                vec![n("Version", vec![P::Int(232)], vec![])],
+            ),
             n(
                 "Material",
                 vec![P::Id(3000), P::Name("Material", "Red"), P::S("")],
                 vec![
                     n("ShadingModel", vec![P::S("phong")], vec![]),
-                    n("Properties70", vec![], std::iter::once(prop("DiffuseColor", "Color", vec![P::D(1.0), P::D(0.0), P::D(0.0)])).chain(extra).collect()),
+                    n(
+                        "Properties70",
+                        vec![],
+                        std::iter::once(prop(
+                            "DiffuseColor",
+                            "Color",
+                            vec![P::D(1.0), P::D(0.0), P::D(0.0)],
+                        ))
+                        .chain(extra)
+                        .collect(),
+                    ),
                 ],
             ),
         ];
@@ -561,7 +752,11 @@ mod tests {
             n("C", vec![P::S("OO"), P::Id(1000), P::Id(2000)], vec![]),
             n("C", vec![P::S("OO"), P::Id(2000), P::Id(0)], vec![]),
             n("C", vec![P::S("OO"), P::Id(3000), P::Id(2000)], vec![]),
-            n("C", vec![P::S("OP"), P::Id(4000), P::Id(3000), P::S(on)], vec![]),
+            n(
+                "C",
+                vec![P::S("OP"), P::Id(4000), P::Id(3000), P::S(on)],
+                vec![],
+            ),
         ];
         if let Some(bytes) = content {
             // The embedded picture is not the sidecar file, so a test can
@@ -578,8 +773,17 @@ mod tests {
             connections.push(n("C", vec![P::S("OO"), P::Id(5000), P::Id(4000)], vec![]));
         }
         texture.push(n("Version", vec![P::Int(202)], vec![]));
-        objects.push(n("Texture", vec![P::Id(4000), P::Name("Texture", "Tex"), P::S("")], texture));
-        vec![header(), settings(1, 1.0), n("Objects", vec![], objects), n("Connections", vec![], connections)]
+        objects.push(n(
+            "Texture",
+            vec![P::Id(4000), P::Name("Texture", "Tex"), P::S("")],
+            texture,
+        ));
+        vec![
+            header(),
+            settings(1, 1.0),
+            n("Objects", vec![], objects),
+            n("Connections", vec![], connections),
+        ]
     }
 
     #[test]
@@ -594,10 +798,21 @@ mod tests {
         let uvs = mesh.uvs.as_ref().expect("uvs");
         assert_eq!(uvs.len(), 6);
         // Position 0 carries both its UVs, one per triangle.
-        let origin: Vec<[f32; 2]> = (0..6).filter(|&i| close(mesh.positions[i], [0.0; 3])).map(|i| uvs[i]).collect();
-        assert!(origin.contains(&[0.0, 1.0]) && origin.contains(&[0.25, 1.0]), "{origin:?}");
+        let origin: Vec<[f32; 2]> = (0..6)
+            .filter(|&i| close(mesh.positions[i], [0.0; 3]))
+            .map(|i| uvs[i])
+            .collect();
+        assert!(
+            origin.contains(&[0.0, 1.0]) && origin.contains(&[0.25, 1.0]),
+            "{origin:?}"
+        );
         // v is flipped to picture space.
-        let at = |p: V3| mesh.positions.iter().position(|q| close(*q, p)).map(|i| uvs[i]);
+        let at = |p: V3| {
+            mesh.positions
+                .iter()
+                .position(|q| close(*q, p))
+                .map(|i| uvs[i])
+        };
         assert_eq!(at([1.0, 1.0, 0.0]), Some([1.0, 0.0]));
         assert_eq!(at([1.0, 0.0, 0.0]), Some([1.0, 1.0]));
         assert!(uvs.contains(&[0.0, 0.0]));
@@ -619,7 +834,10 @@ mod tests {
         let m = parse(&ascii(&textured_file(None)), &|_| Some(b"nope".to_vec())).unwrap();
         assert!(m.meshes[0].texture.is_none());
         // A mesh without UVs has no texture to lay on.
-        let m = parse(&ascii(&box_file(1, 1.0, 0.0, 1.0)), &|_| Some(super::texture::tests::png_2x2())).unwrap();
+        let m = parse(&ascii(&box_file(1, 1.0, 0.0, 1.0)), &|_| {
+            Some(super::texture::tests::png_2x2())
+        })
+        .unwrap();
         assert!(m.meshes[0].uvs.is_none() && m.meshes[0].texture.is_none());
     }
 
@@ -632,10 +850,24 @@ mod tests {
             let mesh = &m.meshes[0];
             let s = &mesh.surface;
             assert!(mesh.texture.is_none(), "{on}: not the base map");
-            let got = if want_normal { &s.normal_map } else { &s.bump_map };
+            let got = if want_normal {
+                &s.normal_map
+            } else {
+                &s.bump_map
+            };
             assert_eq!(got.as_ref().map(|t| t.image.width), Some(2), "{on}");
-            assert!(if want_normal { s.bump_map.is_none() } else { s.normal_map.is_none() }, "{on}");
-            assert!(s.emissive_map.is_none() && s.emissive == [0.0; 3] && !s.blend, "{on}");
+            assert!(
+                if want_normal {
+                    s.bump_map.is_none()
+                } else {
+                    s.normal_map.is_none()
+                },
+                "{on}"
+            );
+            assert!(
+                s.emissive_map.is_none() && s.emissive == [0.0; 3] && !s.blend,
+                "{on}"
+            );
             assert!(mesh.uvs.is_some());
         }
     }
@@ -643,7 +875,11 @@ mod tests {
     #[test]
     fn an_embedded_normal_map_is_read_from_binary() {
         let embedded = super::texture::tests::png(3, 1, [9, 8, 7, 255]);
-        let m = parse(&binary(&textured_on("NormalMap", Some(embedded), true, vec![])), &|_| None).unwrap();
+        let m = parse(
+            &binary(&textured_on("NormalMap", Some(embedded), true, vec![])),
+            &|_| None,
+        )
+        .unwrap();
         let tex = m.meshes[0].surface.normal_map.as_ref().expect("normal map");
         assert_eq!((tex.image.width, tex.image.height), (3, 1));
     }
@@ -651,9 +887,18 @@ mod tests {
     #[test]
     fn opacity_and_transparency_textures_set_blend() {
         let opacity = |v: f64| vec![prop("Opacity", "double", vec![P::D(v)])];
-        let blend = |file: Vec<N>| parse(&ascii(&file), &|_| None).unwrap().meshes[0].surface.blend;
+        let blend = |file: Vec<N>| {
+            parse(&ascii(&file), &|_| None).unwrap().meshes[0]
+                .surface
+                .blend
+        };
         assert!(blend(textured_on("DiffuseColor", None, true, opacity(0.5))));
-        assert!(!blend(textured_on("DiffuseColor", None, true, opacity(1.0))));
+        assert!(!blend(textured_on(
+            "DiffuseColor",
+            None,
+            true,
+            opacity(1.0)
+        )));
         assert!(!blend(textured_on("DiffuseColor", None, true, vec![])));
         // A TransparencyFactor value alone is not opacity: exporters write 1
         // on opaque materials.
@@ -663,18 +908,31 @@ mod tests {
         assert!(blend(textured_on("TransparencyFactor", None, true, vec![])));
         assert!(blend(textured_on("TransparentColor", None, true, vec![])));
         let png = super::texture::tests::png_2x2();
-        let m = parse(&ascii(&textured_on("TransparencyFactor", None, true, vec![])), &|_| Some(png.clone())).unwrap();
-        assert!(m.meshes[0].surface.blend && m.meshes[0].texture.is_none(), "the transparency picture is not drawn");
+        let m = parse(
+            &ascii(&textured_on("TransparencyFactor", None, true, vec![])),
+            &|_| Some(png.clone()),
+        )
+        .unwrap();
+        assert!(
+            m.meshes[0].surface.blend && m.meshes[0].texture.is_none(),
+            "the transparency picture is not drawn"
+        );
         assert_eq!(m.meshes[0].material.as_ref().unwrap().opacity, 1.0);
     }
 
     #[test]
     fn a_missing_or_bad_map_stays_none() {
-        for side in [&(|_: &str| None) as &dyn Fn(&str) -> Option<Vec<u8>>, &|_: &str| Some(b"nope".to_vec())] {
+        for side in [
+            &(|_: &str| None) as &dyn Fn(&str) -> Option<Vec<u8>>,
+            &|_: &str| Some(b"nope".to_vec()),
+        ] {
             let m = parse(&ascii(&textured_on("Bump", None, true, vec![])), side).unwrap();
             assert_eq!(m.meshes.len(), 1);
             assert!(m.meshes[0].surface.bump_map.is_none() && m.meshes[0].uvs.is_some());
-            assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [1.0, 0.0, 0.0]);
+            assert_eq!(
+                m.meshes[0].material.as_ref().unwrap().color,
+                [1.0, 0.0, 0.0]
+            );
         }
     }
 
@@ -682,9 +940,17 @@ mod tests {
     fn maps_without_uvs_are_dropped() {
         let png = super::texture::tests::png_2x2();
         for on in ["Bump", "NormalMap"] {
-            let m = parse(&ascii(&textured_on(on, None, false, vec![])), &|_| Some(png.clone())).unwrap();
+            let m = parse(&ascii(&textured_on(on, None, false, vec![])), &|_| {
+                Some(png.clone())
+            })
+            .unwrap();
             let mesh = &m.meshes[0];
-            assert!(mesh.uvs.is_none() && mesh.surface.bump_map.is_none() && mesh.surface.normal_map.is_none(), "{on}");
+            assert!(
+                mesh.uvs.is_none()
+                    && mesh.surface.bump_map.is_none()
+                    && mesh.surface.normal_map.is_none(),
+                "{on}"
+            );
         }
     }
 
@@ -719,9 +985,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("Box.FBX");
         std::fs::write(&path, binary(&box_file(1, 1.0, 0.0, 1.0))).unwrap();
-        assert_eq!(super::super::load(&path, "FBX").unwrap().triangle_count(), 12);
+        assert_eq!(
+            super::super::load(&path, "FBX").unwrap().triangle_count(),
+            12
+        );
         let img = super::super::raster::thumbnail(&path, "fbx").expect("a drawn thumbnail");
-        assert!(img.pixels().any(|p| p[3] == 255 && p[0] > p[1]), "drawn in the red material");
+        assert!(
+            img.pixels().any(|p| p[3] == 255 && p[0] > p[1]),
+            "drawn in the red material"
+        );
     }
 
     #[test]

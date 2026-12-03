@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use falcon_library::Library;
 use falcon_library::import::ImportOptions;
 use falcon_library::thumbnail::{self, PageThumbnail};
-use falcon_library::Library;
 use image::{DynamicImage, Rgb, RgbImage};
 
 fn page(w: u32, h: u32) -> DynamicImage {
-    DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| Rgb([200, ((x * 255) / w) as u8, ((y * 255) / h) as u8])))
+    DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| {
+        Rgb([200, ((x * 255) / w) as u8, ((y * 255) / h) as u8])
+    }))
 }
 
 fn setup() -> (tempfile::TempDir, Library, String) {
@@ -34,7 +36,11 @@ fn listing(root: &Path, skip_dir: &Path) -> BTreeMap<String, Vec<u8>> {
             if path.is_dir() {
                 stack.push(path);
             } else {
-                let name = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
                 // The mtime index and the library record are rewritten by any item edit.
                 if name == "mtime.json" || name == "metadata.json" {
                     continue;
@@ -47,7 +53,10 @@ fn listing(root: &Path, skip_dir: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn names(dir: &Path) -> Vec<String> {
-    let mut v: Vec<String> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let mut v: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
     v.sort();
     v
 }
@@ -68,27 +77,39 @@ fn page_screenshot_becomes_the_thumbnail() {
 
     assert!(lib.set_page_thumbnail(&id, &shot, 1440, 900).unwrap());
     let item = lib.item(&id).unwrap().clone();
-    let thumb = item.info_dir(lib.root()).join(format!("{}_thumbnail.png", item.name));
+    let thumb = item
+        .info_dir(lib.root())
+        .join(format!("{}_thumbnail.png", item.name));
     assert!(thumb.is_file());
     let t = thumbnail::decode(&thumb).unwrap();
     assert_eq!(t.width().min(t.height()), 320);
     assert_eq!((t.width(), t.height()), (512, 320));
     assert_eq!((item.width, item.height), (1440, 900));
     assert!(!item.palettes.is_empty());
-    assert_eq!((&item.url, item.size, item.btime, item.mtime), (&before.url, before.size, before.btime, before.mtime));
+    assert_eq!(
+        (&item.url, item.size, item.btime, item.mtime),
+        (&before.url, before.size, before.btime, before.mtime)
+    );
     assert_eq!((item.no_thumbnail, item.remove_thumbnail), (None, None));
     assert!(!thumbnail::has_custom_thumbnail(&item));
     assert!(!metadata_keys(&lib, &id).contains(&"customThumbnail".to_string()));
     assert_eq!(item.tags, before.tags);
 
     let info = item.info_dir(lib.root());
-    assert!(names(&info).iter().all(|n| !n.starts_with(".falcon")), "{:?}", names(&info));
+    assert!(
+        names(&info).iter().all(|n| !n.starts_with(".falcon")),
+        "{:?}",
+        names(&info)
+    );
 
     let reopened = Library::open(lib.root()).unwrap();
     let again = reopened.item(&id).unwrap();
     assert_eq!((again.width, again.height), (1440, 900));
     assert_eq!(again.palettes, item.palettes);
-    assert_eq!(fs::read(again.thumbnail_path(reopened.root()).unwrap()).unwrap(), fs::read(&thumb).unwrap());
+    assert_eq!(
+        fs::read(again.thumbnail_path(reopened.root()).unwrap()).unwrap(),
+        fs::read(&thumb).unwrap()
+    );
 }
 
 #[test]
@@ -107,9 +128,15 @@ fn custom_thumbnail_and_unknown_id_are_left_alone() {
     assert!(!lib.set_page_thumbnail(&id, &shot, 1440, 900).unwrap());
     assert_eq!(fs::read(&thumb).unwrap(), bytes);
     assert_eq!(names(&info), files);
-    assert_eq!((lib.item(&id).unwrap().width, lib.item(&id).unwrap().height), (300, 200));
+    assert_eq!(
+        (lib.item(&id).unwrap().width, lib.item(&id).unwrap().height),
+        (300, 200)
+    );
 
-    assert!(!lib.set_page_thumbnail("NOSUCHID", &shot, 1440, 900).unwrap());
+    assert!(
+        !lib.set_page_thumbnail("NOSUCHID", &shot, 1440, 900)
+            .unwrap()
+    );
 }
 
 #[test]
@@ -149,6 +176,13 @@ fn only_the_items_own_folder_changes() {
 fn a_bookmark_imports_without_waiting_for_quicklook() {
     let start = std::time::Instant::now();
     let (_tmp, lib, id) = setup();
-    assert!(start.elapsed() < std::time::Duration::from_secs(10), "took {:?}", start.elapsed());
-    assert!(lib.item(&id).unwrap().thumbnail_path(lib.root()).is_none(), "the plain icon until its page is drawn");
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(10),
+        "took {:?}",
+        start.elapsed()
+    );
+    assert!(
+        lib.item(&id).unwrap().thumbnail_path(lib.root()).is_none(),
+        "the plain icon until its page is drawn"
+    );
 }

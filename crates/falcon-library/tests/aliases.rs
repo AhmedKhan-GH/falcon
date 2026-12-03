@@ -13,12 +13,16 @@ const W: u32 = 1200;
 const H: u32 = 800;
 
 fn ramp() -> RgbImage {
-    RgbImage::from_fn(W, H, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 40]))
+    RgbImage::from_fn(W, H, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, 40])
+    })
 }
 
 fn jpeg() -> Vec<u8> {
     let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&ramp()).unwrap();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80)
+        .encode_image(&ramp())
+        .unwrap();
     out
 }
 
@@ -54,7 +58,10 @@ fn import(name: &str, bytes: &[u8]) -> ((u64, u64), Option<(u32, u32)>) {
     std::fs::write(&src, bytes).unwrap();
     let id = lib.import_file(&src, &ImportOptions::default()).unwrap();
     let item = lib.item(&id).unwrap().clone();
-    let thumb = item.thumbnail_path(lib.root()).and_then(|p| thumbnail::decode(&p).ok()).map(|i| (i.width(), i.height()));
+    let thumb = item
+        .thumbnail_path(lib.root())
+        .and_then(|p| thumbnail::decode(&p).ok())
+        .map(|i| (i.width(), i.height()));
     ((item.width, item.height), thumb)
 }
 
@@ -62,7 +69,10 @@ fn check(name: &str, bytes: &[u8]) {
     let (size, thumb) = import(name, bytes);
     assert_eq!(size, (u64::from(W), u64::from(H)), "{name} dimensions");
     let thumb = thumb.unwrap_or_else(|| panic!("{name} has no thumbnail"));
-    assert!(thumb.0.max(thumb.1) > 0 && thumb.0 > thumb.1, "{name} thumbnail {thumb:?}");
+    assert!(
+        thumb.0.max(thumb.1) > 0 && thumb.0 > thumb.1,
+        "{name} thumbnail {thumb:?}"
+    );
 }
 
 #[test]
@@ -84,8 +94,15 @@ fn insp_is_a_jpeg() {
 /// QuickLook's render when Spotlight has none).
 fn same_as(alias: &str, main: &str, bytes: &[u8]) {
     let (size, thumb) = import(main, bytes);
-    assert!(size.0 > 0 && size.1 > 0 && thumb.is_some(), "{main} is the reference: {size:?} {thumb:?}");
-    assert_eq!(import(alias, bytes), (size, thumb), "{alias} against {main}");
+    assert!(
+        size.0 > 0 && size.1 > 0 && thumb.is_some(),
+        "{main} is the reference: {size:?} {thumb:?}"
+    );
+    assert_eq!(
+        import(alias, bytes),
+        (size, thumb),
+        "{alias} against {main}"
+    );
 }
 
 #[cfg(target_os = "macos")]
@@ -105,7 +122,16 @@ fn psdt_is_a_psd() {
 fn hif_is_a_heic() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.heic");
-    falcon_library::imageio::write(&path, "heic", &[falcon_library::imageio::WriteFrame { image: &image::DynamicImage::ImageRgb8(ramp()).to_rgba8(), orientation: 1, delay: None }]).unwrap();
+    falcon_library::imageio::write(
+        &path,
+        "heic",
+        &[falcon_library::imageio::WriteFrame {
+            image: &image::DynamicImage::ImageRgb8(ramp()).to_rgba8(),
+            orientation: 1,
+            delay: None,
+        }],
+    )
+    .unwrap();
     let bytes = std::fs::read(&path).unwrap();
     same_as("a.hif", "a.heic", &bytes);
 }
@@ -115,7 +141,13 @@ fn hif_is_a_heic() {
 #[test]
 fn ait_and_indt_reach_quicklook_under_their_main_names() {
     let tmp = tempfile::tempdir().unwrap();
-    for (alias, main) in [("a.ait", "a.ai"), ("a.indt", "a.indd"), ("a.psdt", "a.psd"), ("a.jfif", "a.jpg"), ("a.m2ts", "a.mts")] {
+    for (alias, main) in [
+        ("a.ait", "a.ai"),
+        ("a.indt", "a.indd"),
+        ("a.psdt", "a.psd"),
+        ("a.jfif", "a.jpg"),
+        ("a.m2ts", "a.mts"),
+    ] {
         let src: &Path = &tmp.path().join(alias);
         std::fs::write(src, b"x").unwrap();
         let named = falcon_library::alias::renamed(src).unwrap();
@@ -126,10 +158,15 @@ fn ait_and_indt_reach_quicklook_under_their_main_names() {
 /// A transport stream from `FALCON_M2TS_SAMPLE` imports under both names.
 #[test]
 fn m2ts_is_an_mts() {
-    let Ok(sample) = std::env::var("FALCON_M2TS_SAMPLE") else { return };
+    let Ok(sample) = std::env::var("FALCON_M2TS_SAMPLE") else {
+        return;
+    };
     let bytes = std::fs::read(sample).unwrap();
     for name in ["a.mts", "a.m2ts"] {
         let (size, thumb) = import(name, &bytes);
-        assert!(size.0 > 0 && size.1 > 0 && thumb.is_some(), "{name}: {size:?} {thumb:?}");
+        assert!(
+            size.0 > 0 && size.1 > 0 && thumb.is_some(),
+            "{name}: {size:?} {thumb:?}"
+        );
     }
 }

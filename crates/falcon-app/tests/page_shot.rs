@@ -73,20 +73,46 @@ mod mac {
             }
         }
         let mut lines = text.lines();
-        let path = lines.next().and_then(|l| l.split(' ').nth(1)).unwrap_or("").to_string();
-        log.lock().unwrap().push(Request { path: path.clone(), headers: lines.take_while(|l| !l.is_empty()).map(String::from).collect() });
+        let path = lines
+            .next()
+            .and_then(|l| l.split(' ').nth(1))
+            .unwrap_or("")
+            .to_string();
+        log.lock().unwrap().push(Request {
+            path: path.clone(),
+            headers: lines
+                .take_while(|l| !l.is_empty())
+                .map(String::from)
+                .collect(),
+        });
         let (head, body) = match path.as_str() {
             "/slow" => {
                 // Never answers; the connection stays open until the test ends.
                 std::thread::sleep(Duration::from_secs(600));
                 return;
             }
-            "/to-file" => ("302 Found\r\nLocation: file:///etc/hosts".to_string(), String::new()),
-            "/first.css" => ("200 OK\r\nContent-Type: text/css".to_string(), "html,body{background:rgb(0,160,0)}".to_string()),
-            "/one" | "/two" => ("200 OK\r\nContent-Type: text/html\r\nSet-Cookie: seen=1".to_string(), page(port)),
-            _ => ("404 Not Found\r\nContent-Type: text/plain".to_string(), String::new()),
+            "/to-file" => (
+                "302 Found\r\nLocation: file:///etc/hosts".to_string(),
+                String::new(),
+            ),
+            "/first.css" => (
+                "200 OK\r\nContent-Type: text/css".to_string(),
+                "html,body{background:rgb(0,160,0)}".to_string(),
+            ),
+            "/one" | "/two" => (
+                "200 OK\r\nContent-Type: text/html\r\nSet-Cookie: seen=1".to_string(),
+                page(port),
+            ),
+            _ => (
+                "404 Not Found\r\nContent-Type: text/plain".to_string(),
+                String::new(),
+            ),
         };
-        let _ = write!(s, "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        let _ = write!(
+            s,
+            "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
     }
 
     fn serve() -> (u16, Log) {
@@ -104,7 +130,10 @@ mod mac {
     }
 
     /// Ticks and pumps until the queue is empty, or `limit` passes.
-    fn drain(shots: &mut Shots<&'static str, WebKit>, limit: Duration) -> Vec<Finished<&'static str>> {
+    fn drain(
+        shots: &mut Shots<&'static str, WebKit>,
+        limit: Duration,
+    ) -> Vec<Finished<&'static str>> {
         let start = Instant::now();
         let mut out = Vec::new();
         while !shots.is_idle() && start.elapsed() < limit {
@@ -128,7 +157,11 @@ mod mac {
         let _: bool = unsafe { msg_send![&*app, setActivationPolicy: 2isize] };
 
         let (port, log) = serve();
-        let timing = Timing { load: Duration::from_secs(20), settle: Duration::from_millis(300), shot: Duration::from_secs(10) };
+        let timing = Timing {
+            load: Duration::from_secs(20),
+            settle: Duration::from_millis(300),
+            shot: Duration::from_secs(10),
+        };
         let mut shots = Shots::new(WebKit::new(|| {}), timing);
         let base = format!("http://127.0.0.1:{port}");
 
@@ -136,47 +169,106 @@ mod mac {
         assert!(shots.enqueue("two", &format!("{base}/two")));
         assert!(!shots.enqueue("file", "file:///etc/hosts"));
         let out = drain(&mut shots, Duration::from_secs(60));
-        if out.iter().any(|f| matches!(f.result, Err(Failure::Unavailable | Failure::TimedOut))) {
+        if out
+            .iter()
+            .any(|f| matches!(f.result, Err(Failure::Unavailable | Failure::TimedOut)))
+        {
             println!("skipped: WebKit can't load a local page here: {out:?}");
             return;
         }
         assert_eq!(out.len(), 2);
         for f in &out {
-            let data = f.result.as_ref().unwrap_or_else(|e| panic!("{}: {e:?}", f.key));
-            let img = decode_tiff(data).unwrap_or_else(|| panic!("{}: unreadable picture of {} bytes", f.key, data.len()));
+            let data = f
+                .result
+                .as_ref()
+                .unwrap_or_else(|e| panic!("{}: {e:?}", f.key));
+            let img = decode_tiff(data)
+                .unwrap_or_else(|| panic!("{}: unreadable picture of {} bytes", f.key, data.len()));
             println!("{}: picture {}x{}", f.key, img.width(), img.height());
-            assert_eq!(u64::from(img.width()) * 900, u64::from(img.height()) * 1440, "the page's shape");
+            assert_eq!(
+                u64::from(img.width()) * 900,
+                u64::from(img.height()) * 1440,
+                "the page's shape"
+            );
             let [r, g, b, a] = img.get_pixel(img.width() / 2, img.height() - 2).0;
-            assert!(g > 120 && r < 90 && b < 90 && a == 255, "the page's green, got {r},{g},{b},{a}");
+            assert!(
+                g > 120 && r < 90 && b < 90 && a == 255,
+                "the page's green, got {r},{g},{b},{a}"
+            );
         }
 
         let requests = log.lock().unwrap().clone();
         let paths: Vec<&str> = requests.iter().map(|r| r.path.as_str()).collect();
         println!("requests: {paths:?}");
         assert!(paths.contains(&"/first.css"), "first-party loads go ahead");
-        assert!(!paths.contains(&"/tracker.png"), "third-party loads are blocked");
+        assert!(
+            !paths.contains(&"/tracker.png"),
+            "third-party loads are blocked"
+        );
         assert!(!paths.contains(&"/popup"), "no new windows");
         for r in &requests {
-            let has = |name: &str| r.headers.iter().any(|h| h.to_ascii_lowercase().starts_with(name));
-            assert!(!has("cookie:"), "no cookie reaches {}: {:?}", r.path, r.headers);
-            assert!(!r.headers.iter().any(|h| h.to_ascii_lowercase().contains("falcon")), "{:?}", r.headers);
+            let has = |name: &str| {
+                r.headers
+                    .iter()
+                    .any(|h| h.to_ascii_lowercase().starts_with(name))
+            };
+            assert!(
+                !has("cookie:"),
+                "no cookie reaches {}: {:?}",
+                r.path,
+                r.headers
+            );
+            assert!(
+                !r.headers
+                    .iter()
+                    .any(|h| h.to_ascii_lowercase().contains("falcon")),
+                "{:?}",
+                r.headers
+            );
         }
         let two = requests.iter().find(|r| r.path == "/two").unwrap();
-        assert!(!two.headers.iter().any(|h| h.to_ascii_lowercase().starts_with("referer:")), "{:?}", two.headers);
+        assert!(
+            !two.headers
+                .iter()
+                .any(|h| h.to_ascii_lowercase().starts_with("referer:")),
+            "{:?}",
+            two.headers
+        );
 
         // A redirect to a file is refused, and a page that never answers
         // times out, once each.
-        let quick = Timing { load: Duration::from_secs(2), ..timing };
+        let quick = Timing {
+            load: Duration::from_secs(2),
+            ..timing
+        };
         let mut shots = Shots::new(WebKit::new(|| {}), quick);
         assert!(shots.enqueue("slow", &format!("{base}/slow")));
         assert!(shots.enqueue("to-file", &format!("{base}/to-file")));
         let out = drain(&mut shots, Duration::from_secs(30));
-        assert_eq!(out.iter().map(|f| (f.key, f.result.clone().map(|_| ()))).collect::<Vec<_>>(), [("slow", Err(Failure::TimedOut)), ("to-file", Err(Failure::Load))]);
-        let slows = log.lock().unwrap().iter().filter(|r| r.path == "/slow").count();
+        assert_eq!(
+            out.iter()
+                .map(|f| (f.key, f.result.clone().map(|_| ())))
+                .collect::<Vec<_>>(),
+            [
+                ("slow", Err(Failure::TimedOut)),
+                ("to-file", Err(Failure::Load))
+            ]
+        );
+        let slows = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.path == "/slow")
+            .count();
         assert_eq!(slows, 1, "not retried");
 
         // No window is left behind.
-        let left: Vec<Retained<AnyObject>> = app.windows().iter().filter(|w| w.isVisible()).map(|w| Retained::into_super(Retained::into_super(Retained::into_super(w)))).collect();
+        let left: Vec<Retained<AnyObject>> = app
+            .windows()
+            .iter()
+            .filter(|w| w.isVisible())
+            .map(|w| Retained::into_super(Retained::into_super(Retained::into_super(w))))
+            .collect();
         assert!(left.is_empty(), "{} windows left", left.len());
         println!("ok");
     }

@@ -28,9 +28,20 @@ pub(crate) fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// What the toast says when opening a library restored its damaged
 /// `metadata.json` from `backup` (see `Library::open_or_restore`).
 pub(crate) fn restored_note(backup: &std::path::Path) -> String {
-    let lib = backup.parent().and_then(std::path::Path::parent).and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = backup.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    trf("{lib}'s metadata.json was damaged and was restored from backup/{name}; the damaged file was kept in backup/", &[("lib", &lib), ("name", &name)])
+    let lib = backup
+        .parent()
+        .and_then(std::path::Path::parent)
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = backup
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    trf(
+        "{lib}'s metadata.json was damaged and was restored from backup/{name}; the damaged file was kept in backup/",
+        &[("lib", &lib), ("name", &name)],
+    )
 }
 
 impl App {
@@ -39,16 +50,30 @@ impl App {
     /// or smart folder is shown. Ids the library doesn't have are ignored.
     pub(crate) fn follow_link(&mut self, link: crate::links::Link) {
         use crate::links::Link;
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let target = {
             let lib = lock(&shared);
             match &link {
-                Link::Item(id) => lib.item(id).map(|i| match i.folders.first().filter(|f| logic::find_folder(&lib.metadata.folders, f).is_some()) {
-                    Some(f) => Scope::Folder(f.clone()),
-                    None => Scope::All,
+                Link::Item(id) => lib.item(id).map(|i| {
+                    match i
+                        .folders
+                        .first()
+                        .filter(|f| logic::find_folder(&lib.metadata.folders, f).is_some())
+                    {
+                        Some(f) => Scope::Folder(f.clone()),
+                        None => Scope::All,
+                    }
                 }),
-                Link::Folder(id) => logic::find_folder(&lib.metadata.folders, id).map(|_| Scope::Folder(id.clone())),
-                Link::Smart(id) => lib.smart_folders().iter().any(|f| smart_has(f, id)).then(|| Scope::Smart(id.clone())),
+                Link::Folder(id) => {
+                    logic::find_folder(&lib.metadata.folders, id).map(|_| Scope::Folder(id.clone()))
+                }
+                Link::Smart(id) => lib
+                    .smart_folders()
+                    .iter()
+                    .any(|f| smart_has(f, id))
+                    .then(|| Scope::Smart(id.clone())),
             }
         };
         let Some(scope) = target else { return };
@@ -70,13 +95,18 @@ impl App {
             crate::workspaces::remember(&mut self.recent, &path, RECENT_LIMIT);
             return;
         }
-        let result = crate::install_dir::guard(&path).and_then(|()| Library::open_or_restore(&path));
+        let result =
+            crate::install_dir::guard(&path).and_then(|()| Library::open_or_restore(&path));
         self.opened(path, result);
     }
 
     /// Shows a library [`App::open`] or a background load
     /// (`crate::ui::dialogs::library_notices::Loading`) read, or reports why it couldn't be read.
-    pub(crate) fn opened(&mut self, path: PathBuf, result: falcon_library::Result<(Library, Option<PathBuf>)>) {
+    pub(crate) fn opened(
+        &mut self,
+        path: PathBuf,
+        result: falcon_library::Result<(Library, Option<PathBuf>)>,
+    ) {
         match result {
             Ok((lib, restored)) => {
                 let skipped = lib.skipped.len();
@@ -90,7 +120,11 @@ impl App {
                     notes.push(restored_note(&backup));
                 }
                 if skipped > 0 {
-                    notes.push(tr_n(skipped, "{n} item couldn't be read and is hidden; its file is untouched", "{n} items couldn't be read and are hidden; their files are untouched"));
+                    notes.push(tr_n(
+                        skipped,
+                        "{n} item couldn't be read and is hidden; its file is untouched",
+                        "{n} items couldn't be read and are hidden; their files are untouched",
+                    ));
                 }
                 if !notes.is_empty() {
                     self.flash(notes.join(". "));
@@ -131,7 +165,9 @@ impl App {
 
     /// Where the library at `path` sits in the switcher, if it is open.
     pub(crate) fn position_of(&self, path: &std::path::Path) -> Option<usize> {
-        self.others.iter(&self.ws).position(|w| w.root.as_deref().is_some_and(|r| same_path(r, path)))
+        self.others
+            .iter(&self.ws)
+            .position(|w| w.root.as_deref().is_some_and(|r| same_path(r, path)))
     }
 
     /// Shows the open library at switcher position `i`.
@@ -151,7 +187,8 @@ impl App {
             Some(w) => w,
             None if i == self.others.slot() => {
                 let mut empty = Workspace::new(&self.ctx, None);
-                (empty.sort, empty.increase, empty.layout) = (self.ws.sort, self.ws.increase, self.ws.layout);
+                (empty.sort, empty.increase, empty.layout) =
+                    (self.ws.sort, self.ws.increase, self.ws.layout);
                 std::mem::replace(&mut self.ws, empty)
             }
             None => return,
@@ -187,7 +224,9 @@ impl App {
     /// with fresh state and no undo history. The slot gets its library back
     /// at once; showing the new one asks first while tasks run in this one.
     pub(crate) fn follow_api_switch(&mut self) {
-        let (Some(shared), Some(was)) = (self.ws.lib.clone(), self.ws.root.clone()) else { return };
+        let (Some(shared), Some(was)) = (self.ws.lib.clone(), self.ws.root.clone()) else {
+            return;
+        };
         let now = lock(&shared).root().to_path_buf();
         if now == was {
             return;
@@ -199,13 +238,18 @@ impl App {
                 let new = std::mem::replace(&mut *lock(&shared), back);
                 // The open workspace's copy is the one with its edits.
                 let library = existing.is_none().then(|| Box::new(new));
-                self.request_switch(Target::Api { root: now, library, note });
+                self.request_switch(Target::Api {
+                    root: now,
+                    library,
+                    note,
+                });
             }
             Err(_) => {
                 // The old library can't be reopened: this workspace becomes
                 // the new one, starting over.
                 let mut ws = Workspace::new(&self.ctx, Some(shared));
-                (ws.sort, ws.increase, ws.layout) = (self.ws.sort, self.ws.increase, self.ws.layout);
+                (ws.sort, ws.increase, ws.layout) =
+                    (self.ws.sort, self.ws.increase, self.ws.layout);
                 self.ws = ws;
                 if let Some(i) = existing {
                     self.close_workspace(i);
@@ -218,9 +262,15 @@ impl App {
     /// The end of an API switch to the library at `now`, which is shown.
     pub(crate) fn api_switched(&mut self, now: &std::path::Path, note: Option<String>) {
         crate::workspaces::remember(&mut self.recent, now, RECENT_LIMIT);
-        let name = now.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = now
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         match note {
-            Some(note) => self.flash(trf("Switched to {name} over the API. {note}", &[("name", &name), ("note", &note)])),
+            Some(note) => self.flash(trf(
+                "Switched to {name} over the API. {note}",
+                &[("name", &name), ("note", &note)],
+            )),
             None => self.flash(trf("Switched to {name} over the API", &[("name", &name)])),
         }
         self.serve_active();
@@ -233,7 +283,9 @@ impl App {
         self.server = None;
         self.api_check.cancel();
         self.clear_api_warning();
-        let (Some(shared), Some(ports)) = (self.ws.lib.clone(), self.prefs.api_ports()) else { return };
+        let (Some(shared), Some(ports)) = (self.ws.lib.clone(), self.prefs.api_ports()) else {
+            return;
+        };
         let ctx = self.ctx.clone();
         match falcon_server::start(shared, ports.clone(), move || ctx.request_repaint()) {
             Ok(h) => {
@@ -245,14 +297,21 @@ impl App {
             }
             Err(e) => {
                 crate::errlog::error(&format!("API not started: {e}"));
-                self.show_alert(Alert::new(crate::api_check::title(), crate::api_check::start_failed_message(&ports)));
+                self.show_alert(Alert::new(
+                    crate::api_check::title(),
+                    crate::api_check::start_failed_message(&ports),
+                ));
             }
         }
     }
 
     /// Drops the API warning when it is the alert on screen.
     fn clear_api_warning(&mut self) {
-        if self.alert.as_ref().is_some_and(|a| crate::api_check::is_title(&a.title)) {
+        if self
+            .alert
+            .as_ref()
+            .is_some_and(|a| crate::api_check::is_title(&a.title))
+        {
             self.alert = None;
         }
     }
@@ -260,9 +319,14 @@ impl App {
     /// Takes the result of the localhost check of the running API and warns
     /// when extensions couldn't reach it.
     pub(crate) fn poll_api_check(&mut self) {
-        let Some((port, reached)) = self.api_check.poll() else { return };
+        let Some((port, reached)) = self.api_check.poll() else {
+            return;
+        };
         if !reached && self.server.as_ref().is_some_and(|h| h.port == port) {
-            self.show_alert(Alert::new(crate::api_check::title(), crate::api_check::unreachable_message(port)));
+            self.show_alert(Alert::new(
+                crate::api_check::title(),
+                crate::api_check::unreachable_message(port),
+            ));
         }
     }
 
@@ -273,7 +337,12 @@ impl App {
         let Some(h) = &self.server else { return };
         h.set_token(&self.prefs.api_token);
         h.set_preferences(self.prefs.eagle_preferences());
-        h.set_history(self.recent.iter().map(|p| p.display().to_string()).collect());
+        h.set_history(
+            self.recent
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect(),
+        );
         if let Some(engine) = &self.ai.engine {
             h.set_ai_search(engine.clone());
         }
@@ -287,8 +356,16 @@ impl App {
     }
 
     pub(crate) fn open_preferences(&mut self) {
-        let panels = crate::prefs::Panels { sidebar: self.show_sidebar, inspector: self.show_inspector };
-        self.prefs_window.show_with(crate::prefs::Draft { prefs: self.prefs.clone(), panels, keys: self.shortcuts.clone(), launch_at_login: crate::login_item::status().is_on() });
+        let panels = crate::prefs::Panels {
+            sidebar: self.show_sidebar,
+            inspector: self.show_inspector,
+        };
+        self.prefs_window.show_with(crate::prefs::Draft {
+            prefs: self.prefs.clone(),
+            panels,
+            keys: self.shortcuts.clone(),
+            launch_at_login: crate::login_item::status().is_on(),
+        });
         self.prefs_window.library = self.ws.root.clone();
         self.show_mcp_status();
     }
@@ -296,7 +373,9 @@ impl App {
     /// Whether menus and boxes are translucent: as being edited in
     /// Preferences, else as saved.
     pub(crate) fn vibrancy_on(&self) -> bool {
-        self.prefs_window.live_vibrancy().unwrap_or(self.prefs.vibrancy)
+        self.prefs_window
+            .live_vibrancy()
+            .unwrap_or(self.prefs.vibrancy)
     }
 
     /// Lock Now: hides everything behind the lock screen, stopping playback
@@ -325,7 +404,8 @@ impl App {
         self.prefs.collect_folder = folder;
         self.prefs.collect_folders = chosen;
         self.prefs.collect_recent = recent;
-        self.ctx.set_zoom_factor(crate::prefs::zoom_factor(self.prefs.ui_zoom));
+        self.ctx
+            .set_zoom_factor(crate::prefs::zoom_factor(self.prefs.ui_zoom));
         let lang = self.prefs.language.resolve();
         crate::locale::load_fonts(&self.ctx, lang);
         crate::locale::set(lang);
@@ -334,7 +414,10 @@ impl App {
         self.shortcuts = d.keys;
         if d.launch_at_login != crate::login_item::status().is_on() {
             if let Err(e) = crate::login_item::set(d.launch_at_login) {
-                self.flash_error(trf("Could not change opening at login: {error}", &[("error", &e)]));
+                self.flash_error(trf(
+                    "Could not change opening at login: {error}",
+                    &[("error", &e)],
+                ));
             }
             self.prefs_window.refresh_login();
         }
@@ -361,7 +444,13 @@ impl App {
     /// the system picks the starting folder.
     pub(crate) fn library_folder_dialog(&self, title: &str) -> rfd::FileDialog {
         let dialog = crate::dialog_owner::file_dialog().set_title(title);
-        match self.ws.root.as_deref().and_then(std::path::Path::parent).filter(|p| !p.as_os_str().is_empty()) {
+        match self
+            .ws
+            .root
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .filter(|p| !p.as_os_str().is_empty())
+        {
             Some(folder) => dialog.set_directory(folder),
             None => dialog,
         }
@@ -370,7 +459,10 @@ impl App {
     /// Asks for a library and opens it in the background, with a loading
     /// screen (after the warning when tasks run in the shown library).
     pub(crate) fn pick_library(&mut self) {
-        if let Some(p) = self.library_folder_dialog(tr("Open Eagle Library")).pick_folder() {
+        if let Some(p) = self
+            .library_folder_dialog(tr("Open Eagle Library"))
+            .pick_folder()
+        {
             self.request_switch(Target::Open(p));
         }
     }
@@ -412,7 +504,9 @@ impl App {
     /// Writes anything pending and reads the library again. False (after an
     /// error toast) when it could not.
     fn reload_library(&mut self) -> bool {
-        let (Some(shared), Some(root)) = (self.ws.lib.clone(), self.ws.root.clone()) else { return false };
+        let (Some(shared), Some(root)) = (self.ws.lib.clone(), self.ws.root.clone()) else {
+            return false;
+        };
         if let Err(e) = self.ws.flush_and_backup() {
             self.flash_error(trf("Could not save: {e}", &[("e", &e)]));
             return false;
@@ -444,7 +538,12 @@ impl App {
 
 /// The toast after a smart folder's Refresh.
 fn smart_refreshed_text(name: &str, n: usize) -> String {
-    tr_nf(n, "{name} now has {n} item", "{name} now has {n} items", &[("name", &name)])
+    tr_nf(
+        n,
+        "{name} now has {n} item",
+        "{name} now has {n} items",
+        &[("name", &name)],
+    )
 }
 
 #[cfg(test)]
@@ -454,14 +553,28 @@ mod tests {
 
     #[test]
     fn smart_refresh_toast_names_the_folder_and_counts() {
-        assert_eq!(smart_refreshed_text("Pictures", 1), "Pictures now has 1 item");
-        assert_eq!(smart_refreshed_text("Pictures", 0), "Pictures now has 0 items");
-        assert_eq!(smart_refreshed_text("Pictures", 12), "Pictures now has 12 items");
+        assert_eq!(
+            smart_refreshed_text("Pictures", 1),
+            "Pictures now has 1 item"
+        );
+        assert_eq!(
+            smart_refreshed_text("Pictures", 0),
+            "Pictures now has 0 items"
+        );
+        assert_eq!(
+            smart_refreshed_text("Pictures", 12),
+            "Pictures now has 12 items"
+        );
     }
 
     #[test]
     fn restore_note_names_the_library_and_backup() {
-        let note = restored_note(Path::new("/s/Photos.library/backup/backup-2026-10-26 02.15.25.310.json"));
-        assert_eq!(note, "Photos's metadata.json was damaged and was restored from backup/backup-2026-10-26 02.15.25.310.json; the damaged file was kept in backup/");
+        let note = restored_note(Path::new(
+            "/s/Photos.library/backup/backup-2026-10-26 02.15.25.310.json",
+        ));
+        assert_eq!(
+            note,
+            "Photos's metadata.json was damaged and was restored from backup/backup-2026-10-26 02.15.25.310.json; the damaged file was kept in backup/"
+        );
     }
 }

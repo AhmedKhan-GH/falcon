@@ -15,12 +15,19 @@ use std::ffi::{CString, c_int};
 use std::path::Path;
 use std::ptr;
 
-use crate::ffi::{self, AVCodec, AVCodecContext, AVFormatContext, AVFrame, AVPacket, AVRational, AVStream, Api, SwrContext, SwsContext};
+use crate::ffi::{
+    self, AVCodec, AVCodecContext, AVFormatContext, AVFrame, AVPacket, AVRational, AVStream, Api,
+    SwrContext, SwsContext,
+};
 use crate::sync;
 use crate::{Error, Frame, Result};
 
 pub(crate) fn check(api: &Api, code: c_int, what: &str) -> Result<c_int> {
-    if code < 0 { Err(Error(format!("{what}: {}", ffi::error_text(api, code)))) } else { Ok(code) }
+    if code < 0 {
+        Err(Error(format!("{what}: {}", ffi::error_text(api, code))))
+    } else {
+        Ok(code)
+    }
 }
 
 /// How far before a seek's time the keyframe search starts, in seconds:
@@ -47,7 +54,9 @@ fn path_bytes(path: &Path) -> Result<Vec<u8>> {
 
 #[cfg(windows)]
 fn path_bytes(path: &Path) -> Result<Vec<u8>> {
-    let path = path.to_str().ok_or_else(|| Error("the path is not valid Unicode".into()))?;
+    let path = path
+        .to_str()
+        .ok_or_else(|| Error("the path is not valid Unicode".into()))?;
     Ok(path.as_bytes().to_vec())
 }
 
@@ -67,10 +76,20 @@ impl Input {
         let mut ctx = ptr::null_mut();
         // SAFETY: `ctx` is a null out-pointer FFmpeg fills on success (and
         // frees itself on failure); the URL is NUL-terminated.
-        check(api, unsafe { (api.avformat_open_input)(&mut ctx, url.as_ptr(), ptr::null(), ptr::null_mut()) }, "open")?;
+        check(
+            api,
+            unsafe {
+                (api.avformat_open_input)(&mut ctx, url.as_ptr(), ptr::null(), ptr::null_mut())
+            },
+            "open",
+        )?;
         let input = Input { api, ctx };
         // SAFETY: owned.
-        check(api, unsafe { (api.avformat_find_stream_info)(input.ctx, ptr::null_mut()) }, "read streams")?;
+        check(
+            api,
+            unsafe { (api.avformat_find_stream_info)(input.ctx, ptr::null_mut()) },
+            "read streams",
+        )?;
         Ok(input)
     }
 
@@ -107,7 +126,9 @@ impl Input {
         stream
             .and_then(|i| {
                 let s = self.stream(i);
-                (s.duration > 0).then(|| sync::secs(s.duration, s.time_base, 0)).flatten()
+                (s.duration > 0)
+                    .then(|| sync::secs(s.duration, s.time_base, 0))
+                    .flatten()
             })
             .unwrap_or(0.0)
     }
@@ -152,7 +173,11 @@ impl Packet {
     pub fn new(api: &'static Api) -> Result<Packet> {
         // SAFETY: plain allocation.
         let p = unsafe { (api.av_packet_alloc)() };
-        if p.is_null() { Err(Error("out of memory".into())) } else { Ok(Packet(p, api)) }
+        if p.is_null() {
+            Err(Error("out of memory".into()))
+        } else {
+            Ok(Packet(p, api))
+        }
     }
 
     pub fn stream_index(&self) -> i32 {
@@ -216,8 +241,21 @@ impl Decoder {
         let api = input.api;
         let stream = input.stream(index);
         // SAFETY: plain allocation; frees on failure are below.
-        let (ctx, frame, held) = unsafe { ((api.avcodec_alloc_context3)(codec), (api.av_frame_alloc)(), (api.av_frame_alloc)()) };
-        let mut dec = Decoder { api, ctx, frame, held, has_held: false, info: stream_info(api, stream) };
+        let (ctx, frame, held) = unsafe {
+            (
+                (api.avcodec_alloc_context3)(codec),
+                (api.av_frame_alloc)(),
+                (api.av_frame_alloc)(),
+            )
+        };
+        let mut dec = Decoder {
+            api,
+            ctx,
+            frame,
+            held,
+            has_held: false,
+            info: stream_info(api, stream),
+        };
         if ctx.is_null() || frame.is_null() || held.is_null() {
             return Err(Error("out of memory".into()));
         }
@@ -226,10 +264,18 @@ impl Decoder {
         // and outlives this call); option names and values are
         // NUL-terminated and the context starts with its AVClass.
         unsafe {
-            check(api, (api.avcodec_parameters_to_context)(ctx, stream.codecpar), "decoder parameters")?;
+            check(
+                api,
+                (api.avcodec_parameters_to_context)(ctx, stream.codecpar),
+                "decoder parameters",
+            )?;
             (api.av_opt_set)(ctx.cast(), c"threads".as_ptr(), c"auto".as_ptr(), 0);
             (api.av_opt_set)(ctx.cast(), c"pkt_timebase".as_ptr(), tb.as_ptr().cast(), 0);
-            check(api, (api.avcodec_open2)(ctx, codec, ptr::null_mut()), "open decoder")?;
+            check(
+                api,
+                (api.avcodec_open2)(ctx, codec, ptr::null_mut()),
+                "open decoder",
+            )?;
         }
         dec.info.index = index;
         Ok(dec)
@@ -266,7 +312,11 @@ impl Decoder {
 
     /// Seconds of the frame last received, from the stream start.
     pub fn pts(&self, f: &AVFrame) -> Option<f64> {
-        let ts = if f.best_effort_timestamp != ffi::AV_NOPTS_VALUE { f.best_effort_timestamp } else { f.pts };
+        let ts = if f.best_effort_timestamp != ffi::AV_NOPTS_VALUE {
+            f.best_effort_timestamp
+        } else {
+            f.pts
+        };
         sync::secs(ts, self.info.time_base, self.info.start)
     }
 
@@ -311,13 +361,29 @@ impl Drop for Decoder {
 fn stream_info(api: &Api, s: &AVStream) -> StreamInfo {
     // SAFETY: layout; `codecpar` is always set on a demuxed stream.
     let par = unsafe { &*s.codecpar };
-    let fps = s.avg_frame_rate.value().or(par.framerate.value()).unwrap_or(0.0);
-    let sar = if s.sample_aspect_ratio.num > 0 { s.sample_aspect_ratio } else { par.sample_aspect_ratio };
+    let fps = s
+        .avg_frame_rate
+        .value()
+        .or(par.framerate.value())
+        .unwrap_or(0.0);
+    let sar = if s.sample_aspect_ratio.num > 0 {
+        s.sample_aspect_ratio
+    } else {
+        par.sample_aspect_ratio
+    };
     // SAFETY: layout; FFmpeg returns null or a side data entry whose data
     // is the nine int32 of a display matrix.
     let degrees = unsafe {
-        let sd = (api.av_packet_side_data_get)(par.coded_side_data, par.nb_coded_side_data, ffi::AV_PKT_DATA_DISPLAYMATRIX);
-        if sd.is_null() || (*sd).size < 36 { 0.0 } else { (api.av_display_rotation_get)((*sd).data.cast()) }
+        let sd = (api.av_packet_side_data_get)(
+            par.coded_side_data,
+            par.nb_coded_side_data,
+            ffi::AV_PKT_DATA_DISPLAYMATRIX,
+        );
+        if sd.is_null() || (*sd).size < 36 {
+            0.0
+        } else {
+            (api.av_display_rotation_get)((*sd).data.cast())
+        }
     };
     StreamInfo {
         index: s.index,
@@ -342,7 +408,10 @@ unsafe impl Send for Scaler {}
 
 impl Scaler {
     pub fn new(api: &'static Api) -> Scaler {
-        Scaler { api, ctx: ptr::null_mut() }
+        Scaler {
+            api,
+            ctx: ptr::null_mut(),
+        }
     }
 
     /// `f` as RGBA, scaled to fit `max_side` (after the pixel aspect ratio)
@@ -351,24 +420,59 @@ impl Scaler {
         if f.width <= 0 || f.height <= 0 {
             return None;
         }
-        let sar = if f.sample_aspect_ratio.num > 0 { f.sample_aspect_ratio } else { info.sar };
+        let sar = if f.sample_aspect_ratio.num > 0 {
+            f.sample_aspect_ratio
+        } else {
+            info.sar
+        };
         let shown_w = sync::display_width(f.width, sar);
         let (w, h) = sync::fit(shown_w, f.height, max_side);
-        let flags = if w < f.width / 2 { ffi::SWS_AREA } else { ffi::SWS_BILINEAR };
+        let flags = if w < f.width / 2 {
+            ffi::SWS_AREA
+        } else {
+            ffi::SWS_BILINEAR
+        };
         // SAFETY: owned (the cached context, null at first); plain values.
         self.ctx = unsafe {
-            (self.api.sws_get_cached_context)(self.ctx, f.width, f.height, f.format, w, h, ffi::AV_PIX_FMT_RGBA, flags, ptr::null_mut(), ptr::null_mut(), ptr::null())
+            (self.api.sws_get_cached_context)(
+                self.ctx,
+                f.width,
+                f.height,
+                f.format,
+                w,
+                h,
+                ffi::AV_PIX_FMT_RGBA,
+                flags,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null(),
+            )
         };
         if self.ctx.is_null() {
             return None;
         }
         let (ow, oh) = (w as usize, h as usize);
         let mut rgba = vec![0u8; ow * oh * 4];
-        let dst = [rgba.as_mut_ptr(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut()];
+        let dst = [
+            rgba.as_mut_ptr(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        ];
         let stride = [w * 4, 0, 0, 0];
         // SAFETY: frame (the source planes and strides); the destination is
         // one packed plane of exactly `h` rows of `w * 4` bytes.
-        let rows = unsafe { (self.api.sws_scale)(self.ctx, f.data.as_ptr().cast(), f.linesize.as_ptr(), 0, f.height, dst.as_ptr(), stride.as_ptr()) };
+        let rows = unsafe {
+            (self.api.sws_scale)(
+                self.ctx,
+                f.data.as_ptr().cast(),
+                f.linesize.as_ptr(),
+                0,
+                f.height,
+                dst.as_ptr(),
+                stride.as_ptr(),
+            )
+        };
         if rows <= 0 {
             return None;
         }
@@ -376,7 +480,14 @@ impl Scaler {
         for px in rgba.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }
-        Some(Frame { width: ow, height: oh, rgba }.turned(info.turns))
+        Some(
+            Frame {
+                width: ow,
+                height: oh,
+                rgba,
+            }
+            .turned(info.turns),
+        )
     }
 }
 
@@ -410,7 +521,11 @@ unsafe impl Send for Resampler {}
 
 impl Resampler {
     pub fn new(api: &'static Api) -> Resampler {
-        Resampler { api, ctx: ptr::null_mut(), key: (0, 0, 0, 0, 0) }
+        Resampler {
+            api,
+            ctx: ptr::null_mut(),
+            key: (0, 0, 0, 0, 0),
+        }
     }
 
     /// The output rate for playback at `rate` times speed.
@@ -421,7 +536,13 @@ impl Resampler {
     /// `f`'s samples as interleaved stereo floats for playback at `rate`.
     pub fn convert(&mut self, f: &AVFrame, rate: f64) -> Result<Vec<f32>> {
         let out_rate = Self::out_rate(rate);
-        let key = (f.format, f.sample_rate, f.ch_layout.nb_channels, f.ch_layout.u, out_rate);
+        let key = (
+            f.format,
+            f.sample_rate,
+            f.ch_layout.nb_channels,
+            f.ch_layout.u,
+            out_rate,
+        );
         if self.ctx.is_null() || key != self.key {
             self.reset();
             let mut out = ffi::AVChannelLayout::default();
@@ -430,20 +551,43 @@ impl Resampler {
             // out-pointer FFmpeg allocates.
             let r = unsafe {
                 (self.api.av_channel_layout_default)(&mut out, OUT_CHANNELS as c_int);
-                let r = (self.api.swr_alloc_set_opts2)(&mut self.ctx, &out, ffi::AV_SAMPLE_FMT_FLT, out_rate, &f.ch_layout, f.format, f.sample_rate, 0, ptr::null_mut());
+                let r = (self.api.swr_alloc_set_opts2)(
+                    &mut self.ctx,
+                    &out,
+                    ffi::AV_SAMPLE_FMT_FLT,
+                    out_rate,
+                    &f.ch_layout,
+                    f.format,
+                    f.sample_rate,
+                    0,
+                    ptr::null_mut(),
+                );
                 (self.api.av_channel_layout_uninit)(&mut out);
-                if r < 0 { r } else { (self.api.swr_init)(self.ctx) }
+                if r < 0 {
+                    r
+                } else {
+                    (self.api.swr_init)(self.ctx)
+                }
             };
             check(self.api, r, "set up resampling")?;
             self.key = key;
         }
         // SAFETY: owned; plain count.
-        let cap = unsafe { (self.api.swr_get_out_samples)(self.ctx, f.nb_samples) }.max(0) as usize + 32;
+        let cap =
+            unsafe { (self.api.swr_get_out_samples)(self.ctx, f.nb_samples) }.max(0) as usize + 32;
         let mut out = vec![0f32; cap * OUT_CHANNELS];
         let dst = [out.as_mut_ptr().cast::<u8>()];
         // SAFETY: frame (`extended_data` holds the input planes); the output
         // is one interleaved plane of `cap` sample frames.
-        let n = unsafe { (self.api.swr_convert)(self.ctx, dst.as_ptr(), cap as c_int, f.extended_data.cast(), f.nb_samples) };
+        let n = unsafe {
+            (self.api.swr_convert)(
+                self.ctx,
+                dst.as_ptr(),
+                cap as c_int,
+                f.extended_data.cast(),
+                f.nb_samples,
+            )
+        };
         let n = check(self.api, n, "resample")? as usize;
         out.truncate(n * OUT_CHANNELS);
         Ok(out)

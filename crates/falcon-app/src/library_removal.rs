@@ -94,10 +94,16 @@ pub fn check(path: &Path, open: &[PathBuf]) -> Result<(), Refusal> {
     // Every folder above it must be a real one too, or the path trashed
     // would not be the folder shown.
     let abs = std::path::absolute(path).map_err(|_| Refusal::Missing)?;
-    if abs.components().any(|c| c == std::path::Component::ParentDir) {
+    if abs
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
         return Err(Refusal::Symlink);
     }
-    if abs.ancestors().any(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_type().is_symlink())) {
+    if abs
+        .ancestors()
+        .any(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_type().is_symlink()))
+    {
         return Err(Refusal::Symlink);
     }
     if !meta.is_dir() {
@@ -122,7 +128,11 @@ pub fn is_open(path: &Path, open: &[PathBuf]) -> bool {
 
 /// Runs the whole rule again, then hands `path` to `trasher`. A refusal or
 /// a failed trasher leaves the folder where it is; nothing is deleted.
-pub fn trash_library(path: &Path, open: &[PathBuf], trasher: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), TrashError> {
+pub fn trash_library(
+    path: &Path,
+    open: &[PathBuf],
+    trasher: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<(), TrashError> {
     check(path, open).map_err(TrashError::Refused)?;
     trasher(path).map_err(TrashError::Failed)
 }
@@ -165,8 +175,20 @@ mod tests {
     #[cfg(windows)]
     fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
         let plain = |p: &Path| falcon_library::paths::shown(p);
-        let out = std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(plain(link.as_ref())).arg(plain(target.as_ref())).output()?;
-        if out.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&out.stderr).into_owned())) }
+        let out = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(plain(link.as_ref()))
+            .arg(plain(target.as_ref()))
+            .output()?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            ))
+        }
     }
 
     struct Env {
@@ -187,7 +209,11 @@ mod tests {
         let dir = base.join("Libraries");
         let lib = dir.join("A.library");
         make_lib(&lib);
-        Env { _tmp: tmp, dir, lib }
+        Env {
+            _tmp: tmp,
+            dir,
+            lib,
+        }
     }
 
     #[test]
@@ -203,7 +229,10 @@ mod tests {
     fn the_folder_holding_libraries_refuses() {
         let e = env();
         assert_eq!(check(&e.dir, &[]), Err(Refusal::NotLibrary));
-        assert_eq!(check(e.dir.parent().unwrap(), &[]), Err(Refusal::NotLibrary));
+        assert_eq!(
+            check(e.dir.parent().unwrap(), &[]),
+            Err(Refusal::NotLibrary)
+        );
     }
 
     #[test]
@@ -257,19 +286,28 @@ mod tests {
     #[test]
     fn a_missing_path_refuses() {
         let e = env();
-        assert_eq!(check(&e.dir.join("Gone.library"), &[]), Err(Refusal::Missing));
+        assert_eq!(
+            check(&e.dir.join("Gone.library"), &[]),
+            Err(Refusal::Missing)
+        );
     }
 
     #[test]
     fn an_open_library_refuses_by_path_and_by_spelling() {
         let e = env();
-        assert_eq!(check(&e.lib, std::slice::from_ref(&e.lib)), Err(Refusal::Open));
+        assert_eq!(
+            check(&e.lib, std::slice::from_ref(&e.lib)),
+            Err(Refusal::Open)
+        );
         let dotted = e.dir.join("Sub/../A.library");
         std::fs::create_dir_all(e.dir.join("Sub")).unwrap();
         assert_eq!(check(&e.lib, &[dotted]), Err(Refusal::Open));
         let mut trailing = e.lib.clone().into_os_string();
         trailing.push(std::path::MAIN_SEPARATOR_STR);
-        assert_eq!(check(&e.lib, &[PathBuf::from(trailing)]), Err(Refusal::Open));
+        assert_eq!(
+            check(&e.lib, &[PathBuf::from(trailing)]),
+            Err(Refusal::Open)
+        );
     }
 
     #[cfg(windows)]
@@ -280,8 +318,16 @@ mod tests {
         let upper = PathBuf::from(plain.to_str().unwrap().to_uppercase());
         let forward = PathBuf::from(plain.to_str().unwrap().replace('\\', "/"));
         for spelling in [plain.clone(), upper, forward] {
-            assert_eq!(check(&e.lib, std::slice::from_ref(&spelling)), Err(Refusal::Open), "{spelling:?}");
-            assert_eq!(check(&spelling, std::slice::from_ref(&e.lib)), Err(Refusal::Open), "{spelling:?}");
+            assert_eq!(
+                check(&e.lib, std::slice::from_ref(&spelling)),
+                Err(Refusal::Open),
+                "{spelling:?}"
+            );
+            assert_eq!(
+                check(&spelling, std::slice::from_ref(&e.lib)),
+                Err(Refusal::Open),
+                "{spelling:?}"
+            );
         }
     }
 
@@ -299,9 +345,15 @@ mod tests {
         let inner = e.lib.join("Inner.library");
         make_lib(&inner);
         // The open one is inside the candidate.
-        assert_eq!(check(&e.lib, std::slice::from_ref(&inner)), Err(Refusal::ContainsOpen));
+        assert_eq!(
+            check(&e.lib, std::slice::from_ref(&inner)),
+            Err(Refusal::ContainsOpen)
+        );
         // The candidate is inside the open one.
-        assert_eq!(check(&inner, std::slice::from_ref(&e.lib)), Err(Refusal::InsideOpen));
+        assert_eq!(
+            check(&inner, std::slice::from_ref(&e.lib)),
+            Err(Refusal::InsideOpen)
+        );
     }
 
     #[test]
@@ -341,14 +393,23 @@ mod tests {
             seen.set(true);
             Ok(())
         };
-        assert!(matches!(trash_library(&e.lib, std::slice::from_ref(&e.lib), trasher), Err(TrashError::Refused(Refusal::Open))));
+        assert!(matches!(
+            trash_library(&e.lib, std::slice::from_ref(&e.lib), trasher),
+            Err(TrashError::Refused(Refusal::Open))
+        ));
         std::fs::remove_file(e.lib.join("metadata.json")).unwrap();
-        assert!(matches!(trash_library(&e.lib, &[], trasher), Err(TrashError::Refused(Refusal::NoMetadata))));
+        assert!(matches!(
+            trash_library(&e.lib, &[], trasher),
+            Err(TrashError::Refused(Refusal::NoMetadata))
+        ));
         let real = e.dir.parent().unwrap().join("Moved");
         std::fs::rename(&e.lib, &real).unwrap();
         make_lib(&real);
         symlink(&real, &e.lib).unwrap();
-        assert!(matches!(trash_library(&e.lib, &[], trasher), Err(TrashError::Refused(Refusal::Symlink))));
+        assert!(matches!(
+            trash_library(&e.lib, &[], trasher),
+            Err(TrashError::Refused(Refusal::Symlink))
+        ));
         assert!(!seen.get());
     }
 
@@ -380,7 +441,10 @@ mod tests {
         std::fs::write(big.join("huge.bin"), vec![0u8; 100_000]).unwrap();
         symlink(&big, e.lib.join("link")).unwrap();
         let with_link = folder_size(&e.lib, &AtomicBool::new(false)).unwrap();
-        assert!(with_link < own + 1000, "the linked folder was followed: {with_link}");
+        assert!(
+            with_link < own + 1000,
+            "the linked folder was followed: {with_link}"
+        );
     }
 
     #[test]

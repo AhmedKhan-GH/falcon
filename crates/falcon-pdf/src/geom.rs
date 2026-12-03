@@ -24,7 +24,11 @@ pub fn turns(degrees: i64) -> u8 {
 impl PageGeom {
     /// The size as shown.
     pub fn size(self) -> (f64, f64) {
-        if self.turns % 2 == 1 { (self.h, self.w) } else { (self.w, self.h) }
+        if self.turns % 2 == 1 {
+            (self.h, self.w)
+        } else {
+            (self.w, self.h)
+        }
     }
 
     pub fn to_display(self, px: f64, py: f64) -> (f64, f64) {
@@ -52,7 +56,12 @@ impl PageGeom {
     pub fn rect_to_display(self, x: f64, y: f64, w: f64, h: f64) -> Rect {
         let (ax, ay) = self.to_display(x, y);
         let (bx, by) = self.to_display(x + w, y + h);
-        Rect { x: ax.min(bx), y: ay.min(by), w: (ax - bx).abs(), h: (ay - by).abs() }
+        Rect {
+            x: ax.min(bx),
+            y: ay.min(by),
+            w: (ax - bx).abs(),
+            h: (ay - by).abs(),
+        }
     }
 }
 
@@ -61,7 +70,13 @@ mod tests {
     use super::*;
 
     fn g(turns: u8) -> PageGeom {
-        PageGeom { x0: 10.0, y0: 20.0, w: 100.0, h: 200.0, turns }
+        PageGeom {
+            x0: 10.0,
+            y0: 20.0,
+            w: 100.0,
+            h: 200.0,
+            turns,
+        }
     }
 
     #[test]
@@ -93,7 +108,10 @@ mod tests {
             for &(x, y) in &[(10.0, 20.0), (55.5, 120.25), (110.0, 220.0)] {
                 let (dx, dy) = geom.to_display(x, y);
                 let (px, py) = geom.to_page(dx, dy);
-                assert!((px - x).abs() < 1e-9 && (py - y).abs() < 1e-9, "turns {t}: {x},{y} -> {px},{py}");
+                assert!(
+                    (px - x).abs() < 1e-9 && (py - y).abs() < 1e-9,
+                    "turns {t}: {x},{y} -> {px},{py}"
+                );
             }
         }
     }
@@ -101,8 +119,24 @@ mod tests {
     #[test]
     fn rects_flip_to_top_left_origin() {
         let r = g(0).rect_to_display(20.0, 200.0, 30.0, 10.0);
-        assert_eq!(r, Rect { x: 10.0, y: 10.0, w: 30.0, h: 10.0 });
+        assert_eq!(
+            r,
+            Rect {
+                x: 10.0,
+                y: 10.0,
+                w: 30.0,
+                h: 10.0
+            }
+        );
         let r = g(1).rect_to_display(20.0, 200.0, 30.0, 10.0);
-        assert_eq!(r, Rect { x: 180.0, y: 10.0, w: 10.0, h: 30.0 });
+        assert_eq!(
+            r,
+            Rect {
+                x: 180.0,
+                y: 10.0,
+                w: 10.0,
+                h: 30.0
+            }
+        );
     }
 }

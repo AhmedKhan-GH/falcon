@@ -10,8 +10,8 @@ use eframe::egui::{self, RichText};
 use falcon_library::repair::{self, InvalidScan};
 
 use crate::app::{App, lock};
-use crate::theme as t;
 use crate::locale::{tr, tr_n, tr_nf, trf};
+use crate::theme as t;
 use crate::ui::dialogs::library_notices::Alert;
 
 #[derive(Default)]
@@ -26,13 +26,25 @@ pub(crate) enum State {
 pub(crate) fn finished_text(c: &repair::Cleared) -> String {
     let mut parts = Vec::new();
     if c.trashed > 0 {
-        parts.push(tr_n(c.trashed, "Moved {n} item with missing files to the Trash.", "Moved {n} items with missing files to the Trash."));
+        parts.push(tr_n(
+            c.trashed,
+            "Moved {n} item with missing files to the Trash.",
+            "Moved {n} items with missing files to the Trash.",
+        ));
     }
     if c.removed > 0 {
-        parts.push(tr_n(c.removed, "Moved {n} empty item folder to the macOS Trash.", "Moved {n} empty item folders to the macOS Trash."));
+        parts.push(tr_n(
+            c.removed,
+            "Moved {n} empty item folder to the macOS Trash.",
+            "Moved {n} empty item folders to the macOS Trash.",
+        ));
     }
     if c.forgotten > 0 {
-        parts.push(tr_n(c.forgotten, "Dropped {n} item whose folder was gone.", "Dropped {n} items whose folders were gone."));
+        parts.push(tr_n(
+            c.forgotten,
+            "Dropped {n} item whose folder was gone.",
+            "Dropped {n} items whose folders were gone.",
+        ));
     }
     if parts.is_empty() {
         parts.push(tr("Nothing needed cleaning up.").to_string());
@@ -52,7 +64,9 @@ pub(crate) fn finished_text(c: &repair::Cleared) -> String {
 impl App {
     /// Starts the scan of the shown library.
     pub(crate) fn clear_invalid_content(&mut self) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         if !matches!(self.tools.clear, State::Idle) {
             return;
         }
@@ -75,7 +89,14 @@ impl App {
             State::Idle => {}
             State::Scanning(rx) => match rx.try_recv() {
                 Ok(scan) if scan.total() == 0 => {
-                    self.show_alert(Alert::new(tr("Nothing invalid"), tr_n(scan.scanned, "Looked at {n} item folder; none is empty or broken.", "Looked at {n} item folders; none is empty or broken.")));
+                    self.show_alert(Alert::new(
+                        tr("Nothing invalid"),
+                        tr_n(
+                            scan.scanned,
+                            "Looked at {n} item folder; none is empty or broken.",
+                            "Looked at {n} item folders; none is empty or broken.",
+                        ),
+                    ));
                 }
                 Ok(scan) => self.tools.clear = State::Found(scan),
                 Err(TryRecvError::Disconnected) => {}
@@ -131,14 +152,21 @@ impl App {
     }
 
     fn apply_clear_invalid(&mut self, scan: &InvalidScan) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let result = lock(&shared).clear_invalid(scan, crate::auto_import::trash);
         match result {
             Ok(done) => {
                 for (p, why) in &done.failed {
-                    crate::errlog::error(&format!("Clear Invalid Content: couldn't move {} to the Trash: {why}", p.display()));
+                    crate::errlog::error(&format!(
+                        "Clear Invalid Content: couldn't move {} to the Trash: {why}",
+                        p.display()
+                    ));
                 }
-                self.ws.selected.retain(|id| !scan.broken.contains(id) && !scan.gone.contains(id));
+                self.ws
+                    .selected
+                    .retain(|id| !scan.broken.contains(id) && !scan.gone.contains(id));
                 self.show_alert(Alert::new(tr("Cleanup finished"), finished_text(&done)));
             }
             Err(e) => self.flash_error(trf("Could not save: {error}", &[("error", &e)])),
@@ -154,9 +182,20 @@ mod tests {
 
     #[test]
     fn finished_texts() {
-        let c = repair::Cleared { trashed: 2, removed: 1, forgotten: 0, failed: vec![] };
-        assert_eq!(finished_text(&c), "Moved 2 items with missing files to the Trash. Moved 1 empty item folder to the macOS Trash. The library was reloaded.");
+        let c = repair::Cleared {
+            trashed: 2,
+            removed: 1,
+            forgotten: 0,
+            failed: vec![],
+        };
+        assert_eq!(
+            finished_text(&c),
+            "Moved 2 items with missing files to the Trash. Moved 1 empty item folder to the macOS Trash. The library was reloaded."
+        );
         let none = repair::Cleared::default();
-        assert_eq!(finished_text(&none), "Nothing needed cleaning up. The library was reloaded.");
+        assert_eq!(
+            finished_text(&none),
+            "Nothing needed cleaning up. The library was reloaded."
+        );
     }
 }

@@ -58,7 +58,9 @@ impl RecentItems {
 /// so file-based open commands can record what they opened.
 pub fn item_id(file: &Path) -> Option<String> {
     let dir = file.parent()?.file_name()?.to_str()?;
-    dir.strip_suffix(".info").filter(|id| !id.is_empty()).map(str::to_string)
+    dir.strip_suffix(".info")
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
 }
 
 /// The ids of those `files` that are library originals.
@@ -147,7 +149,10 @@ mod tests {
 
     #[test]
     fn ids_come_from_info_folders() {
-        assert_eq!(item_id(Path::new("/s/A.library/images/KAB12.info/cat.png")).as_deref(), Some("KAB12"));
+        assert_eq!(
+            item_id(Path::new("/s/A.library/images/KAB12.info/cat.png")).as_deref(),
+            Some("KAB12")
+        );
         assert_eq!(item_id(Path::new("/s/docs/index.html")), None);
         assert_eq!(item_id(Path::new("/s/A.library/images/.info/x.png")), None);
     }

@@ -32,8 +32,12 @@ pub fn is_title(shown: &str) -> bool {
 /// Whether any address `localhost` resolves to (IPv4 or IPv6 loopback)
 /// accepts a connection on `port`.
 pub fn localhost_reaches(port: u16, timeout: Duration) -> bool {
-    let Ok(addrs) = ("localhost", port).to_socket_addrs() else { return false };
-    addrs.into_iter().any(|a| a.ip().is_loopback() && TcpStream::connect_timeout(&a, timeout).is_ok())
+    let Ok(addrs) = ("localhost", port).to_socket_addrs() else {
+        return false;
+    };
+    addrs
+        .into_iter()
+        .any(|a| a.ip().is_loopback() && TcpStream::connect_timeout(&a, timeout).is_ok())
 }
 
 /// The warning for a server that couldn't start on any port of `ports`.
@@ -94,7 +98,9 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         // `localhost` may resolve to ::1 only on some machines; the listener
         // is on IPv4, so skip when it doesn't resolve to 127.0.0.1.
-        let has_v4 = ("localhost", port).to_socket_addrs().is_ok_and(|mut a| a.any(|a| a.is_ipv4()));
+        let has_v4 = ("localhost", port)
+            .to_socket_addrs()
+            .is_ok_and(|mut a| a.any(|a| a.is_ipv4()));
         if has_v4 {
             assert!(localhost_reaches(port, Duration::from_secs(1)));
         }
@@ -114,7 +120,10 @@ mod tests {
         let m = start_failed_message(&(41596..=41600));
         assert!(m.starts_with("The local API couldn't start: ports 41596–41600 are all in use."));
         assert!(m.ends_with("Choose another first port in Preferences ▸ Developer."));
-        assert!(unreachable_message(41597).contains("running on port 41597 but can't be reached through localhost"));
+        assert!(
+            unreachable_message(41597)
+                .contains("running on port 41597 but can't be reached through localhost")
+        );
     }
 
     #[test]

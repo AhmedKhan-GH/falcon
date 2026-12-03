@@ -17,12 +17,17 @@ pub fn quarter_turns(a: f64, b: f64) -> u8 {
 /// `width` by `height`, once turned `turns` quarter turns, fits `max_side`
 /// on its long side: the size before the turn, never enlarged.
 pub fn output_size(width: u32, height: u32, turns: u8, max_side: u32) -> (u32, u32) {
-    let (w, h) = if turns % 2 == 1 { (height, width) } else { (width, height) };
+    let (w, h) = if turns % 2 == 1 {
+        (height, width)
+    } else {
+        (width, height)
+    };
     let long = w.max(h).max(1);
     if long <= max_side {
         return (w.max(1), h.max(1));
     }
-    let scale = |v: u32| ((f64::from(v) * f64::from(max_side) / f64::from(long)).round() as u32).max(1);
+    let scale =
+        |v: u32| ((f64::from(v) * f64::from(max_side) / f64::from(long)).round() as u32).max(1);
     (scale(w), scale(h))
 }
 
@@ -33,7 +38,11 @@ pub fn from_bgra(src: &[u8], width: usize, height: usize, stride: usize, turns: 
     let (w, h) = (width, height);
     let (ow, oh) = if turns % 2 == 1 { (h, w) } else { (w, h) };
     if w == 0 || h == 0 {
-        return Frame { width: ow, height: oh, rgba: Vec::new() };
+        return Frame {
+            width: ow,
+            height: oh,
+            rgba: Vec::new(),
+        };
     }
     let mut rgba = vec![0u8; ow * oh * 4];
     if turns.is_multiple_of(4) {
@@ -48,7 +57,11 @@ pub fn from_bgra(src: &[u8], width: usize, height: usize, stride: usize, turns: 
                 }
             }
         }
-        return Frame { width: ow, height: oh, rgba };
+        return Frame {
+            width: ow,
+            height: oh,
+            rgba,
+        };
     }
     for oy in 0..oh {
         for ox in 0..ow {
@@ -69,7 +82,11 @@ pub fn from_bgra(src: &[u8], width: usize, height: usize, stride: usize, turns: 
             rgba[d + 3] = 255;
         }
     }
-    Frame { width: ow, height: oh, rgba }
+    Frame {
+        width: ow,
+        height: oh,
+        rgba,
+    }
 }
 
 #[cfg(test)]
@@ -109,8 +126,14 @@ mod tests {
         let f = from_bgra(&sample(), 3, 2, 16, 1);
         assert_eq!((f.width, f.height), (2, 3));
         assert_eq!(blues(&f), vec![3, 0, 4, 1, 5, 2]);
-        assert_eq!(blues(&from_bgra(&sample(), 3, 2, 16, 2)), vec![5, 4, 3, 2, 1, 0]);
-        assert_eq!(blues(&from_bgra(&sample(), 3, 2, 16, 3)), vec![2, 5, 1, 4, 0, 3]);
+        assert_eq!(
+            blues(&from_bgra(&sample(), 3, 2, 16, 2)),
+            vec![5, 4, 3, 2, 1, 0]
+        );
+        assert_eq!(
+            blues(&from_bgra(&sample(), 3, 2, 16, 3)),
+            vec![2, 5, 1, 4, 0, 3]
+        );
     }
 
     #[test]

@@ -37,8 +37,16 @@ pub struct ModelFile {
 }
 
 pub const FILES: [ModelFile; 2] = [
-    ModelFile { name: TOKENIZER, size: 2_224_041, sha256: "b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842" },
-    ModelFile { name: WEIGHTS, size: 605_157_884, sha256: "74813fbcdc750f235c9784c367ca1394d2a5c25eb0aac92761752ac239db7cff" },
+    ModelFile {
+        name: TOKENIZER,
+        size: 2_224_041,
+        sha256: "b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842",
+    },
+    ModelFile {
+        name: WEIGHTS,
+        size: 605_157_884,
+        sha256: "74813fbcdc750f235c9784c367ca1394d2a5c25eb0aac92761752ac239db7cff",
+    },
 ];
 
 /// The model's page, shown in Preferences.
@@ -52,7 +60,10 @@ pub fn download_size() -> u64 {
 }
 
 fn url(file: &ModelFile) -> String {
-    format!("https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{}", file.name)
+    format!(
+        "https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{}",
+        file.name
+    )
 }
 
 /// Where this revision goes under `base`. A new revision gets a new folder.
@@ -63,7 +74,9 @@ pub fn dir_in(base: &Path) -> PathBuf {
 /// Whether every file is there at the right size. The cheap check, for
 /// showing state; loading checks the hashes.
 pub fn is_installed(dir: &Path) -> bool {
-    FILES.iter().all(|f| fs::metadata(dir.join(f.name)).is_ok_and(|m| m.is_file() && m.len() == f.size))
+    FILES
+        .iter()
+        .all(|f| fs::metadata(dir.join(f.name)).is_ok_and(|m| m.is_file() && m.len() == f.size))
 }
 
 fn sha256_hex(mut reader: impl Read, cancel: Option<&AtomicBool>) -> std::io::Result<String> {
@@ -79,17 +92,29 @@ fn sha256_hex(mut reader: impl Read, cancel: Option<&AtomicBool>) -> std::io::Re
         }
         hasher.update(&buffer[..n]);
     }
-    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 fn check(path: &Path, file: &ModelFile, cancel: Option<&AtomicBool>) -> Result<(), String> {
-    let got = File::open(path).and_then(|f| sha256_hex(f, cancel)).map_err(|err| format!("{}: {err}", file.name))?;
-    if got == file.sha256 { Ok(()) } else { Err(format!("{} failed its SHA-256 check", file.name)) }
+    let got = File::open(path)
+        .and_then(|f| sha256_hex(f, cancel))
+        .map_err(|err| format!("{}: {err}", file.name))?;
+    if got == file.sha256 {
+        Ok(())
+    } else {
+        Err(format!("{} failed its SHA-256 check", file.name))
+    }
 }
 
 /// Checks every file against its pinned SHA-256.
 pub fn verify(dir: &Path) -> Result<(), String> {
-    FILES.iter().try_for_each(|f| check(&dir.join(f.name), f, None))
+    FILES
+        .iter()
+        .try_for_each(|f| check(&dir.join(f.name), f, None))
 }
 
 /// Removes everything [`Download`] put under `base`.
@@ -105,7 +130,10 @@ pub fn remove(base: &Path) -> std::io::Result<()> {
 pub enum DownloadState {
     #[default]
     Idle,
-    Running { done: u64, total: u64 },
+    Running {
+        done: u64,
+        total: u64,
+    },
     Checking,
     Finished,
     Cancelled,
@@ -126,7 +154,10 @@ impl Download {
     }
 
     pub fn is_running(&self) -> bool {
-        matches!(self.state(), DownloadState::Running { .. } | DownloadState::Checking)
+        matches!(
+            self.state(),
+            DownloadState::Running { .. } | DownloadState::Checking
+        )
     }
 
     /// Clears a finished, cancelled or failed state.
@@ -151,7 +182,10 @@ impl Download {
             let state = self.state.clone();
             move |s: DownloadState| *state.lock().unwrap_or_else(|p| p.into_inner()) = s
         };
-        set(DownloadState::Running { done: 0, total: download_size() });
+        set(DownloadState::Running {
+            done: 0,
+            total: download_size(),
+        });
         let cancel = self.cancel.clone();
         std::thread::spawn(move || {
             let sources: Vec<(String, &ModelFile)> = FILES.iter().map(|f| (url(f), f)).collect();
@@ -170,7 +204,12 @@ impl Download {
 }
 
 /// Fetches each file not already in place, then checks it.
-fn fetch_all(sources: &[(String, &ModelFile)], dir: &Path, cancel: &AtomicBool, report: &dyn Fn(DownloadState)) -> Result<(), String> {
+fn fetch_all(
+    sources: &[(String, &ModelFile)],
+    dir: &Path,
+    cancel: &AtomicBool,
+    report: &dyn Fn(DownloadState),
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|err| err.to_string())?;
     let total: u64 = sources.iter().map(|(_, f)| f.size).sum();
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -182,9 +221,16 @@ fn fetch_all(sources: &[(String, &ModelFile)], dir: &Path, cancel: &AtomicBool, 
     let mut before = 0;
     for (url, file) in sources {
         let path = dir.join(file.name);
-        if !fs::metadata(&path).is_ok_and(|m| m.len() == file.size) || check(&path, file, Some(cancel)).is_err() {
+        if !fs::metadata(&path).is_ok_and(|m| m.len() == file.size)
+            || check(&path, file, Some(cancel)).is_err()
+        {
             let part = dir.join(format!("{}.part", file.name));
-            fetch_one(&agent, url, file, &part, cancel, &|done| report(DownloadState::Running { done: before + done, total }))?;
+            fetch_one(&agent, url, file, &part, cancel, &|done| {
+                report(DownloadState::Running {
+                    done: before + done,
+                    total,
+                })
+            })?;
             report(DownloadState::Checking);
             if let Err(err) = check(&part, file, Some(cancel)) {
                 if !cancel.load(Ordering::Relaxed) {
@@ -195,14 +241,24 @@ fn fetch_all(sources: &[(String, &ModelFile)], dir: &Path, cancel: &AtomicBool, 
             fs::rename(&part, &path).map_err(|err| err.to_string())?;
         }
         before += file.size;
-        report(DownloadState::Running { done: before, total });
+        report(DownloadState::Running {
+            done: before,
+            total,
+        });
     }
     Ok(())
 }
 
 /// Writes one file to `part`, continuing what is there when the server
 /// allows it.
-fn fetch_one(agent: &ureq::Agent, url: &str, file: &ModelFile, part: &Path, cancel: &AtomicBool, report: &dyn Fn(u64)) -> Result<(), String> {
+fn fetch_one(
+    agent: &ureq::Agent,
+    url: &str,
+    file: &ModelFile,
+    part: &Path,
+    cancel: &AtomicBool,
+    report: &dyn Fn(u64),
+) -> Result<(), String> {
     let mut have = fs::metadata(part).map_or(0, |m| m.len());
     if have == file.size {
         return Ok(());
@@ -219,9 +275,20 @@ fn fetch_one(agent: &ureq::Agent, url: &str, file: &ModelFile, part: &Path, canc
         request = request.header("Range", format!("bytes={have}-"));
     }
     let response = request.call().map_err(|err| err.to_string())?;
-    let mut done = if response.status().as_u16() == 206 { have } else { 0 };
-    let mut out = OpenOptions::new().create(true).write(true).truncate(false).open(part).map_err(|err| err.to_string())?;
-    out.set_len(done).and_then(|()| out.seek(SeekFrom::Start(done))).map_err(|err| err.to_string())?;
+    let mut done = if response.status().as_u16() == 206 {
+        have
+    } else {
+        0
+    };
+    let mut out = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(part)
+        .map_err(|err| err.to_string())?;
+    out.set_len(done)
+        .and_then(|()| out.seek(SeekFrom::Start(done)))
+        .map_err(|err| err.to_string())?;
     let mut body = response.into_body().into_reader();
     let mut buffer = vec![0; 1 << 18];
     let mut last = std::time::Instant::now();
@@ -273,13 +340,22 @@ mod tests {
                 }
                 head.push_str(&line);
             }
-            let from = head.lines().find_map(|l| l.to_lowercase().strip_prefix("range: bytes=").and_then(|r| r.trim().trim_end_matches('-').parse::<usize>().ok()));
+            let from = head.lines().find_map(|l| {
+                l.to_lowercase()
+                    .strip_prefix("range: bytes=")
+                    .and_then(|r| r.trim().trim_end_matches('-').parse::<usize>().ok())
+            });
             log.lock().unwrap().push(head);
             let (status, part) = match from {
                 Some(n) => ("206 Partial Content", &body[n..]),
                 None => ("200 OK", &body[..]),
             };
-            write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", part.len()).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                part.len()
+            )
+            .unwrap();
             stream.write_all(part).unwrap();
         });
         (addr, seen)
@@ -287,7 +363,11 @@ mod tests {
 
     fn file_for(name: &'static str, body: &[u8]) -> &'static ModelFile {
         let sha = sha256_hex(body, None).unwrap();
-        Box::leak(Box::new(ModelFile { name, size: body.len() as u64, sha256: Box::leak(sha.into_boxed_str()) }))
+        Box::leak(Box::new(ModelFile {
+            name,
+            size: body.len() as u64,
+            sha256: Box::leak(sha.into_boxed_str()),
+        }))
     }
 
     #[test]
@@ -299,7 +379,10 @@ mod tests {
         fetch_all(&[(url, file)], dir.path(), &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(fs::read(dir.path().join("w.safetensors")).unwrap(), body);
         let head = seen.lock().unwrap()[0].to_lowercase();
-        assert!(!head.contains('@') && !head.contains("cookie") && !head.contains("authorization"), "{head}");
+        assert!(
+            !head.contains('@') && !head.contains("cookie") && !head.contains("authorization"),
+            "{head}"
+        );
         assert!(!dir.path().join("w.safetensors.part").exists());
     }
 
@@ -312,7 +395,11 @@ mod tests {
         fs::write(dir.path().join("c.safetensors.part"), b"0123").unwrap();
         fetch_all(&[(url, file)], dir.path(), &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(fs::read(dir.path().join("c.safetensors")).unwrap(), body);
-        assert!(seen.lock().unwrap()[0].to_lowercase().contains("range: bytes=4-"));
+        assert!(
+            seen.lock().unwrap()[0]
+                .to_lowercase()
+                .contains("range: bytes=4-")
+        );
     }
 
     #[test]
@@ -320,7 +407,8 @@ mod tests {
         let (url, _seen) = serve(b"tampered!!".to_vec());
         let file = file_for("t.safetensors", b"0123456789");
         let dir = tempfile::tempdir().unwrap();
-        let err = fetch_all(&[(url, file)], dir.path(), &AtomicBool::new(false), &|_| {}).unwrap_err();
+        let err =
+            fetch_all(&[(url, file)], dir.path(), &AtomicBool::new(false), &|_| {}).unwrap_err();
         assert!(err.contains("SHA-256"), "{err}");
         assert!(!dir.path().join("t.safetensors").exists());
         assert!(!dir.path().join("t.safetensors.part").exists());
@@ -350,7 +438,10 @@ mod tests {
         for f in &FILES {
             assert_eq!(f.sha256.len(), 64);
             assert!(url(f).contains(REVISION));
-            assert!(!f.name.ends_with(".bin") && !f.name.ends_with(".pt"), "never pickle");
+            assert!(
+                !f.name.ends_with(".bin") && !f.name.ends_with(".pt"),
+                "never pickle"
+            );
         }
     }
 

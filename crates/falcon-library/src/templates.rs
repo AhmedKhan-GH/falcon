@@ -39,7 +39,16 @@ pub enum Template {
 
 impl Template {
     /// Every template.
-    pub const ALL: [Template; 8] = [Template::Text, Template::Word, Template::Excel, Template::PowerPoint, Template::XMind, Template::Psd, Template::Ai, Template::Sketch];
+    pub const ALL: [Template; 8] = [
+        Template::Text,
+        Template::Word,
+        Template::Excel,
+        Template::PowerPoint,
+        Template::XMind,
+        Template::Psd,
+        Template::Ai,
+        Template::Sketch,
+    ];
 
     /// The file extension.
     pub fn ext(self) -> &'static str {
@@ -90,10 +99,13 @@ const XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const NS_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const NS_CT: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const REL_DOC: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+const REL_DOC: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 
 fn root_rels(target: &str) -> String {
-    format!(r#"{XML}<Relationships xmlns="{NS_REL}"><Relationship Id="rId1" Type="{REL_DOC}" Target="{target}"/></Relationships>"#)
+    format!(
+        r#"{XML}<Relationships xmlns="{NS_REL}"><Relationship Id="rId1" Type="{REL_DOC}" Target="{target}"/></Relationships>"#
+    )
 }
 
 fn docx_parts() -> Vec<(&'static str, String)> {
@@ -125,13 +137,22 @@ fn xlsx_parts() -> Vec<(&'static str, String)> {
         ("_rels/.rels", root_rels("xl/workbook.xml")),
         (
             "xl/workbook.xml",
-            format!(r#"{XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{NS_R}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
+            format!(
+                r#"{XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{NS_R}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+            ),
         ),
         (
             "xl/_rels/workbook.xml.rels",
-            format!(r#"{XML}<Relationships xmlns="{NS_REL}"><Relationship Id="rId1" Type="{NS_R}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            format!(
+                r#"{XML}<Relationships xmlns="{NS_REL}"><Relationship Id="rId1" Type="{NS_R}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#
+            ),
         ),
-        ("xl/worksheets/sheet1.xml", format!(r#"{XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"#)),
+        (
+            "xl/worksheets/sheet1.xml",
+            format!(
+                r#"{XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"#
+            ),
+        ),
     ]
 }
 
@@ -165,7 +186,9 @@ fn pptx_theme() -> String {
 fn pptx_parts() -> Vec<(&'static str, String)> {
     let ct = "application/vnd.openxmlformats-officedocument.presentationml";
     let tree = r#"<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>"#;
-    let rel = |id: &str, kind: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{NS_R}/{kind}" Target="{target}"/>"#);
+    let rel = |id: &str, kind: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="{NS_R}/{kind}" Target="{target}"/>"#)
+    };
     vec![
         (
             "[Content_Types].xml",
@@ -182,7 +205,12 @@ fn pptx_parts() -> Vec<(&'static str, String)> {
         ),
         (
             "ppt/_rels/presentation.xml.rels",
-            format!(r#"{XML}<Relationships xmlns="{NS_REL}">{}{}{}</Relationships>"#, rel("rId1", "slideMaster", "slideMasters/slideMaster1.xml"), rel("rId2", "slide", "slides/slide1.xml"), rel("rId3", "theme", "theme/theme1.xml")),
+            format!(
+                r#"{XML}<Relationships xmlns="{NS_REL}">{}{}{}</Relationships>"#,
+                rel("rId1", "slideMaster", "slideMasters/slideMaster1.xml"),
+                rel("rId2", "slide", "slides/slide1.xml"),
+                rel("rId3", "theme", "theme/theme1.xml")
+            ),
         ),
         (
             "ppt/slideMasters/slideMaster1.xml",
@@ -192,17 +220,37 @@ fn pptx_parts() -> Vec<(&'static str, String)> {
         ),
         (
             "ppt/slideMasters/_rels/slideMaster1.xml.rels",
-            format!(r#"{XML}<Relationships xmlns="{NS_REL}">{}{}</Relationships>"#, rel("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"), rel("rId2", "theme", "../theme/theme1.xml")),
+            format!(
+                r#"{XML}<Relationships xmlns="{NS_REL}">{}{}</Relationships>"#,
+                rel("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"),
+                rel("rId2", "theme", "../theme/theme1.xml")
+            ),
         ),
-        ("ppt/slideLayouts/slideLayout1.xml", format!(r#"{XML}<p:sldLayout xmlns:a="{NS_A}" xmlns:r="{NS_R}" xmlns:p="{NS_P}" type="blank">{tree}</p:sldLayout>"#)),
+        (
+            "ppt/slideLayouts/slideLayout1.xml",
+            format!(
+                r#"{XML}<p:sldLayout xmlns:a="{NS_A}" xmlns:r="{NS_R}" xmlns:p="{NS_P}" type="blank">{tree}</p:sldLayout>"#
+            ),
+        ),
         (
             "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
-            format!(r#"{XML}<Relationships xmlns="{NS_REL}">{}</Relationships>"#, rel("rId1", "slideMaster", "../slideMasters/slideMaster1.xml")),
+            format!(
+                r#"{XML}<Relationships xmlns="{NS_REL}">{}</Relationships>"#,
+                rel("rId1", "slideMaster", "../slideMasters/slideMaster1.xml")
+            ),
         ),
-        ("ppt/slides/slide1.xml", format!(r#"{XML}<p:sld xmlns:a="{NS_A}" xmlns:r="{NS_R}" xmlns:p="{NS_P}">{tree}</p:sld>"#)),
+        (
+            "ppt/slides/slide1.xml",
+            format!(
+                r#"{XML}<p:sld xmlns:a="{NS_A}" xmlns:r="{NS_R}" xmlns:p="{NS_P}">{tree}</p:sld>"#
+            ),
+        ),
         (
             "ppt/slides/_rels/slide1.xml.rels",
-            format!(r#"{XML}<Relationships xmlns="{NS_REL}">{}</Relationships>"#, rel("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml")),
+            format!(
+                r#"{XML}<Relationships xmlns="{NS_REL}">{}</Relationships>"#,
+                rel("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml")
+            ),
         ),
         ("ppt/theme/theme1.xml", pptx_theme()),
     ]
@@ -211,7 +259,11 @@ fn pptx_parts() -> Vec<(&'static str, String)> {
 /// XMind's current format (XMind 8 "Zen" and later): `content.json` is a
 /// list of sheets, each with a root topic.
 fn xmind_parts() -> Vec<(&'static str, String)> {
-    let id = || (0..26).map(|_| char::from(b"0123456789abcdefghijklmnopqrstuv"[fastrand::usize(..32)])).collect::<String>();
+    let id = || {
+        (0..26)
+            .map(|_| char::from(b"0123456789abcdefghijklmnopqrstuv"[fastrand::usize(..32)]))
+            .collect::<String>()
+    };
     let content = serde_json::json!([{
         "id": id(),
         "revisionId": id(),
@@ -224,9 +276,14 @@ fn xmind_parts() -> Vec<(&'static str, String)> {
             "structureClass": "org.xmind.ui.map.unbalanced"
         }
     }]);
-    let metadata = serde_json::json!({"creator": {"name": "falcon", "version": env!("CARGO_PKG_VERSION")}});
+    let metadata =
+        serde_json::json!({"creator": {"name": "falcon", "version": env!("CARGO_PKG_VERSION")}});
     let manifest = serde_json::json!({"file-entries": {"content.json": {}, "metadata.json": {}}});
-    vec![("content.json", content.to_string()), ("metadata.json", metadata.to_string()), ("manifest.json", manifest.to_string())]
+    vec![
+        ("content.json", content.to_string()),
+        ("metadata.json", metadata.to_string()),
+        ("manifest.json", manifest.to_string()),
+    ]
 }
 
 /// Size of the blank Photoshop canvas, in pixels.
@@ -306,7 +363,9 @@ fn ai_bytes() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Resources << >> /Contents 4 0 R >>"),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Resources << >> /Contents 4 0 R >>"
+        ),
         "<< /Length 0 >>\nstream\n\nendstream".to_string(),
     ];
     let mut out = b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n".to_vec();
@@ -320,7 +379,13 @@ fn ai_bytes() -> Vec<u8> {
     for o in offsets {
         out.extend(format!("{o:010} 00000 n \n").bytes());
     }
-    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).bytes());
+    out.extend(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .bytes(),
+    );
     out
 }
 
@@ -345,8 +410,16 @@ fn sketch_uuid() -> String {
     fastrand::fill(&mut b);
     b[6] = (b[6] & 0x0F) | 0x40;
     b[8] = (b[8] & 0x3F) | 0x80;
-    let hex = |r: std::ops::Range<usize>| b[r].iter().map(|x| format!("{x:02X}")).collect::<String>();
-    format!("{}-{}-{}-{}-{}", hex(0..4), hex(4..6), hex(6..8), hex(8..10), hex(10..16))
+    let hex =
+        |r: std::ops::Range<usize>| b[r].iter().map(|x| format!("{x:02X}")).collect::<String>();
+    format!(
+        "{}-{}-{}-{}-{}",
+        hex(0..4),
+        hex(4..6),
+        hex(6..8),
+        hex(8..10),
+        hex(10..16)
+    )
 }
 
 /// The one empty page: a layer at the origin with no size, untransformed,
@@ -452,7 +525,9 @@ fn sketch_preview() -> Vec<u8> {
     let side = SKETCH_PREVIEW_SIDE;
     let mut out = Cursor::new(Vec::new());
     // Encoding into memory cannot fail.
-    image::RgbImage::from_pixel(side, side, image::Rgb([255, 255, 255])).write_to(&mut out, image::ImageFormat::Png).expect("png");
+    image::RgbImage::from_pixel(side, side, image::Rgb([255, 255, 255]))
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("png");
     out.into_inner()
 }
 
@@ -464,7 +539,10 @@ fn sketch_parts() -> Vec<(String, Vec<u8>)> {
     let json = |v: &serde_json::Value| v.to_string().into_bytes();
     vec![
         ("meta.json".to_string(), json(&sketch_meta(&page_id, name))),
-        ("document.json".to_string(), json(&sketch_document(&page_id))),
+        (
+            "document.json".to_string(),
+            json(&sketch_document(&page_id)),
+        ),
         ("user.json".to_string(), json(&sketch_user(&page_id))),
         (format!("pages/{page_id}.json"), json(&page)),
         ("previews/preview.png".to_string(), sketch_preview()),
@@ -482,7 +560,10 @@ mod tests {
 
     fn entry(z: &mut zip::ZipArchive<Cursor<Vec<u8>>>, name: &str) -> String {
         let mut s = String::new();
-        z.by_name(name).unwrap_or_else(|_| panic!("missing {name}")).read_to_string(&mut s).unwrap();
+        z.by_name(name)
+            .unwrap_or_else(|_| panic!("missing {name}"))
+            .read_to_string(&mut s)
+            .unwrap();
         s
     }
 
@@ -490,7 +571,9 @@ mod tests {
     /// type override points at a part that exists.
     fn check_package(t: Template, required: &[&str]) {
         let mut z = open(t);
-        let names: Vec<String> = (0..z.len()).map(|i| z.name_for_index(i).unwrap().unwrap().to_string()).collect();
+        let names: Vec<String> = (0..z.len())
+            .map(|i| z.name_for_index(i).unwrap().unwrap().to_string())
+            .collect();
         assert_eq!(names[0], "[Content_Types].xml");
         for r in required {
             assert!(names.iter().any(|n| n == r), "{t:?} lacks {r}");
@@ -511,13 +594,19 @@ mod tests {
                             parts.push(seg);
                         }
                     }
-                    assert!(names.contains(&parts.join("/")), "{n} points at missing {target}");
+                    assert!(
+                        names.contains(&parts.join("/")),
+                        "{n} points at missing {target}"
+                    );
                 }
             }
             if n == "[Content_Types].xml" {
                 for o in doc.descendants().filter(|e| e.has_tag_name("Override")) {
                     let part = o.attribute("PartName").unwrap().trim_start_matches('/');
-                    assert!(names.iter().any(|x| x == part), "override for missing {part}");
+                    assert!(
+                        names.iter().any(|x| x == part),
+                        "override for missing {part}"
+                    );
                 }
             }
         }
@@ -526,7 +615,19 @@ mod tests {
     #[test]
     fn names_are_untitled_with_the_extension() {
         let names: Vec<String> = Template::ALL.iter().map(|t| t.file_name()).collect();
-        assert_eq!(names, ["Untitled.txt", "Untitled.docx", "Untitled.xlsx", "Untitled.pptx", "Untitled.xmind", "Untitled.psd", "Untitled.ai", "Untitled.sketch"]);
+        assert_eq!(
+            names,
+            [
+                "Untitled.txt",
+                "Untitled.docx",
+                "Untitled.xlsx",
+                "Untitled.pptx",
+                "Untitled.xmind",
+                "Untitled.psd",
+                "Untitled.ai",
+                "Untitled.sketch"
+            ]
+        );
     }
 
     #[test]
@@ -541,25 +642,40 @@ mod tests {
 
     #[test]
     fn xlsx_is_a_valid_package() {
-        check_package(Template::Excel, &["_rels/.rels", "xl/workbook.xml", "xl/worksheets/sheet1.xml"]);
+        check_package(
+            Template::Excel,
+            &["_rels/.rels", "xl/workbook.xml", "xl/worksheets/sheet1.xml"],
+        );
     }
 
     #[test]
     fn pptx_is_a_valid_package() {
-        check_package(Template::PowerPoint, &["ppt/presentation.xml", "ppt/slideMasters/slideMaster1.xml", "ppt/slideLayouts/slideLayout1.xml", "ppt/slides/slide1.xml", "ppt/theme/theme1.xml"]);
+        check_package(
+            Template::PowerPoint,
+            &[
+                "ppt/presentation.xml",
+                "ppt/slideMasters/slideMaster1.xml",
+                "ppt/slideLayouts/slideLayout1.xml",
+                "ppt/slides/slide1.xml",
+                "ppt/theme/theme1.xml",
+            ],
+        );
     }
 
     #[test]
     fn xmind_has_a_sheet_with_a_root_topic() {
         let mut z = open(Template::XMind);
-        let content: serde_json::Value = serde_json::from_str(&entry(&mut z, "content.json")).unwrap();
+        let content: serde_json::Value =
+            serde_json::from_str(&entry(&mut z, "content.json")).unwrap();
         let sheet = &content[0];
         assert_eq!(sheet["class"], "sheet");
         assert_eq!(sheet["rootTopic"]["class"], "topic");
         assert!(sheet["id"].as_str().is_some_and(|s| !s.is_empty()));
-        let meta: serde_json::Value = serde_json::from_str(&entry(&mut z, "metadata.json")).unwrap();
+        let meta: serde_json::Value =
+            serde_json::from_str(&entry(&mut z, "metadata.json")).unwrap();
         assert_eq!(meta["creator"]["name"], "falcon");
-        let manifest: serde_json::Value = serde_json::from_str(&entry(&mut z, "manifest.json")).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_str(&entry(&mut z, "manifest.json")).unwrap();
         assert!(manifest["file-entries"]["content.json"].is_object());
     }
 
@@ -586,7 +702,9 @@ mod tests {
         assert_eq!(&b[at..at + 2], [0, 1], "RLE");
         at += 2;
         let table = 3 * 1080 * 2;
-        let data: usize = (0..3 * 1080).map(|i| u16::from_be_bytes([b[at + 2 * i], b[at + 2 * i + 1]]) as usize).sum();
+        let data: usize = (0..3 * 1080)
+            .map(|i| u16::from_be_bytes([b[at + 2 * i], b[at + 2 * i + 1]]) as usize)
+            .sum();
         assert_eq!(at + table + data, b.len());
         assert!(b.len() < 120_000);
     }
@@ -610,10 +728,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Untitled.psd");
         std::fs::write(&file, Template::Psd.bytes()).unwrap();
-        let Ok(out) = std::process::Command::new("/usr/bin/sips").args(["-g", "pixelWidth", "-g", "pixelHeight"]).arg(&file).output() else { return };
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let Ok(out) = std::process::Command::new("/usr/bin/sips")
+            .args(["-g", "pixelWidth", "-g", "pixelHeight"])
+            .arg(&file)
+            .output()
+        else {
+            return;
+        };
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(text.contains("pixelWidth: 1920") && text.contains("pixelHeight: 1080"), "{text}");
+        assert!(
+            text.contains("pixelWidth: 1920") && text.contains("pixelHeight: 1080"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -632,7 +763,10 @@ mod tests {
         for (i, e) in entries.iter().enumerate().skip(1) {
             let off: usize = e[..10].parse().unwrap();
             assert!(e.ends_with(" n "));
-            assert!(b[off..].starts_with(format!("{i} 0 obj\n").as_bytes()), "object {i}");
+            assert!(
+                b[off..].starts_with(format!("{i} 0 obj\n").as_bytes()),
+                "object {i}"
+            );
         }
         let text = String::from_utf8_lossy(&b);
         assert!(text.contains("/MediaBox [0 0 1366 768]") && text.contains("/Count 1"));
@@ -646,10 +780,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Untitled.pdf");
         std::fs::write(&file, Template::Ai.bytes()).unwrap();
-        let Ok(out) = std::process::Command::new("/usr/bin/sips").args(["-g", "pixelWidth", "-g", "pixelHeight"]).arg(&file).output() else { return };
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let Ok(out) = std::process::Command::new("/usr/bin/sips")
+            .args(["-g", "pixelWidth", "-g", "pixelHeight"])
+            .arg(&file)
+            .output()
+        else {
+            return;
+        };
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(text.contains("pixelWidth: 1366") && text.contains("pixelHeight: 768"), "{text}");
+        assert!(
+            text.contains("pixelWidth: 1366") && text.contains("pixelHeight: 768"),
+            "{text}"
+        );
     }
 
     /// macOS's own converter reads the blank Word file.
@@ -659,14 +806,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Untitled.docx");
         std::fs::write(&file, Template::Word.bytes()).unwrap();
-        let Ok(out) = std::process::Command::new("/usr/bin/textutil").args(["-convert", "txt", "-stdout"]).arg(&file).output() else { return };
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let Ok(out) = std::process::Command::new("/usr/bin/textutil")
+            .args(["-convert", "txt", "-stdout"])
+            .arg(&file)
+            .output()
+        else {
+            return;
+        };
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     /// Whether `s` has the form the Sketch schemas give for a UUID, version 4.
     fn is_uuid(s: &str) -> bool {
         let groups: Vec<&str> = s.split('-').collect();
-        groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12]) && s.chars().all(|c| c == '-' || c.is_ascii_digit() || ('A'..='F').contains(&c)) && groups[2].starts_with('4') && groups[3].starts_with(['8', '9', 'A', 'B'])
+        groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
+            && s.chars()
+                .all(|c| c == '-' || c.is_ascii_digit() || ('A'..='F').contains(&c))
+            && groups[2].starts_with('4')
+            && groups[3].starts_with(['8', '9', 'A', 'B'])
     }
 
     fn sketch_json(z: &mut zip::ZipArchive<Cursor<Vec<u8>>>, name: &str) -> serde_json::Value {
@@ -682,11 +843,16 @@ mod tests {
     }
 
     fn entry_names(z: &zip::ZipArchive<Cursor<Vec<u8>>>) -> Vec<String> {
-        (0..z.len()).map(|i| z.name_for_index(i).unwrap().unwrap().to_string()).collect()
+        (0..z.len())
+            .map(|i| z.name_for_index(i).unwrap().unwrap().to_string())
+            .collect()
     }
 
     fn sketch_page_entry(z: &zip::ZipArchive<Cursor<Vec<u8>>>) -> String {
-        entry_names(z).into_iter().find(|n| n.starts_with("pages/")).unwrap()
+        entry_names(z)
+            .into_iter()
+            .find(|n| n.starts_with("pages/"))
+            .unwrap()
     }
 
     #[test]
@@ -695,7 +861,10 @@ mod tests {
             assert!(is_uuid(&sketch_uuid()));
         }
         assert_ne!(sketch_uuid(), sketch_uuid());
-        assert!(!is_uuid("abcdef00-0000-4000-8000-000000000000"), "lower case is refused by the schema");
+        assert!(
+            !is_uuid("abcdef00-0000-4000-8000-000000000000"),
+            "lower case is refused by the schema"
+        );
     }
 
     #[test]
@@ -704,10 +873,19 @@ mod tests {
         let page = sketch_page_entry(&z);
         let mut names = entry_names(&z);
         names.sort_unstable();
-        let mut want = ["document.json", "meta.json", "previews/preview.png", "user.json", page.as_str()];
+        let mut want = [
+            "document.json",
+            "meta.json",
+            "previews/preview.png",
+            "user.json",
+            page.as_str(),
+        ];
         want.sort_unstable();
         assert_eq!(names, want);
-        assert!(is_uuid(page.trim_start_matches("pages/").trim_end_matches(".json")), "{page}");
+        assert!(
+            is_uuid(page.trim_start_matches("pages/").trim_end_matches(".json")),
+            "{page}"
+        );
     }
 
     #[test]
@@ -722,15 +900,46 @@ mod tests {
         // A reference is the file's path without `.json`.
         assert_eq!(format!("{}.json", pages[0]["_ref"].as_str().unwrap()), file);
         let page = sketch_json(&mut z, &file);
-        assert_eq!(format!("pages/{}.json", page["do_objectID"].as_str().unwrap()), file);
+        assert_eq!(
+            format!("pages/{}.json", page["do_objectID"].as_str().unwrap()),
+            file
+        );
     }
 
     #[test]
     fn sketch_document_has_the_schemas_required_fields() {
         let mut z = open(Template::Sketch);
         let doc = sketch_json(&mut z, "document.json");
-        has_keys(&doc, &["_class", "assets", "colorSpace", "currentPageIndex", "do_objectID", "foreignLayerStyles", "foreignSymbols", "foreignTextStyles", "layerStyles", "layerTextStyles", "pages", "perDocumentLibraries"]);
-        has_keys(&doc["assets"], &["_class", "do_objectID", "colorAssets", "gradientAssets", "images", "colors", "gradients", "exportPresets"]);
+        has_keys(
+            &doc,
+            &[
+                "_class",
+                "assets",
+                "colorSpace",
+                "currentPageIndex",
+                "do_objectID",
+                "foreignLayerStyles",
+                "foreignSymbols",
+                "foreignTextStyles",
+                "layerStyles",
+                "layerTextStyles",
+                "pages",
+                "perDocumentLibraries",
+            ],
+        );
+        has_keys(
+            &doc["assets"],
+            &[
+                "_class",
+                "do_objectID",
+                "colorAssets",
+                "gradientAssets",
+                "images",
+                "colors",
+                "gradients",
+                "exportPresets",
+            ],
+        );
         assert_eq!(doc["_class"], "document");
         assert_eq!(doc["assets"]["_class"], "assetCollection");
         assert_eq!(doc["currentPageIndex"], 0);
@@ -770,8 +979,31 @@ mod tests {
                 "verticalRulerData",
             ],
         );
-        has_keys(&page["frame"], &["_class", "constrainProportions", "height", "width", "x", "y"]);
-        has_keys(&page["style"], &["_class", "do_objectID", "borderOptions", "startMarkerType", "endMarkerType", "miterLimit", "windingRule", "innerShadows", "colorControls"]);
+        has_keys(
+            &page["frame"],
+            &[
+                "_class",
+                "constrainProportions",
+                "height",
+                "width",
+                "x",
+                "y",
+            ],
+        );
+        has_keys(
+            &page["style"],
+            &[
+                "_class",
+                "do_objectID",
+                "borderOptions",
+                "startMarkerType",
+                "endMarkerType",
+                "miterLimit",
+                "windingRule",
+                "innerShadows",
+                "colorControls",
+            ],
+        );
         assert_eq!(page["_class"], "page");
         assert_eq!(page["name"], "Page 1");
         assert_eq!(page["layers"], serde_json::json!([]));
@@ -781,13 +1013,45 @@ mod tests {
     fn sketch_meta_and_user_name_the_page() {
         let mut z = open(Template::Sketch);
         let file = sketch_page_entry(&z);
-        let id = file.trim_start_matches("pages/").trim_end_matches(".json").to_string();
+        let id = file
+            .trim_start_matches("pages/")
+            .trim_end_matches(".json")
+            .to_string();
         let meta = sketch_json(&mut z, "meta.json");
-        has_keys(&meta, &["commit", "pagesAndArtboards", "version", "compatibilityVersion", "app", "autosaved", "variant", "created", "saveHistory", "appVersion", "build"]);
-        has_keys(&meta["created"], &["commit", "appVersion", "build", "app", "compatibilityVersion", "version", "variant"]);
+        has_keys(
+            &meta,
+            &[
+                "commit",
+                "pagesAndArtboards",
+                "version",
+                "compatibilityVersion",
+                "app",
+                "autosaved",
+                "variant",
+                "created",
+                "saveHistory",
+                "appVersion",
+                "build",
+            ],
+        );
+        has_keys(
+            &meta["created"],
+            &[
+                "commit",
+                "appVersion",
+                "build",
+                "app",
+                "compatibilityVersion",
+                "version",
+                "variant",
+            ],
+        );
         assert_eq!(meta["version"], 146);
         assert_eq!(meta["compatibilityVersion"], 99);
-        assert_eq!(meta["pagesAndArtboards"][id.as_str()], serde_json::json!({"name": "Page 1", "artboards": {}}));
+        assert_eq!(
+            meta["pagesAndArtboards"][id.as_str()],
+            serde_json::json!({"name": "Page 1", "artboards": {}})
+        );
         assert_eq!(meta["pagesAndArtboards"].as_object().unwrap().len(), 1);
         let user = sketch_json(&mut z, "user.json");
         has_keys(&user["document"], &["pageListHeight", "pageListCollapsed"]);
@@ -798,7 +1062,10 @@ mod tests {
     fn each_sketch_document_gets_its_own_ids() {
         let (mut a, mut b) = (open(Template::Sketch), open(Template::Sketch));
         assert_ne!(sketch_page_entry(&a), sketch_page_entry(&b));
-        assert_ne!(sketch_json(&mut a, "document.json")["do_objectID"], sketch_json(&mut b, "document.json")["do_objectID"]);
+        assert_ne!(
+            sketch_json(&mut a, "document.json")["do_objectID"],
+            sketch_json(&mut b, "document.json")["do_objectID"]
+        );
     }
 
     /// falcon's reader for files QuickLook can't render finds the preview.
@@ -807,7 +1074,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(Template::Sketch.file_name());
         std::fs::write(&file, Template::Sketch.bytes()).unwrap();
-        let img = crate::zip_preview::preview(&file, "sketch").expect("a preview").to_rgb8();
+        let img = crate::zip_preview::preview(&file, "sketch")
+            .expect("a preview")
+            .to_rgb8();
         assert_eq!(img.dimensions(), (SKETCH_PREVIEW_SIDE, SKETCH_PREVIEW_SIDE));
         assert!(img.pixels().all(|p| p.0 == [255, 255, 255]));
     }

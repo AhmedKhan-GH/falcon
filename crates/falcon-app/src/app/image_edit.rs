@@ -60,8 +60,12 @@ impl Op {
         match self {
             Op::PickCustomThumbnail(_) => tr("Set custom thumbnail").into(),
             Op::ResetCustomThumbnail(_) => tr("Reset thumbnail").into(),
-            Op::RefreshThumbnail(ids) => tr_n(ids.len(), "Refresh {n} thumbnail", "Refresh {n} thumbnails"),
-            Op::RefreshPalette(ids) => tr_n(ids.len(), "Refresh {n} palette", "Refresh {n} palettes"),
+            Op::RefreshThumbnail(ids) => {
+                tr_n(ids.len(), "Refresh {n} thumbnail", "Refresh {n} thumbnails")
+            }
+            Op::RefreshPalette(ids) => {
+                tr_n(ids.len(), "Refresh {n} palette", "Refresh {n} palettes")
+            }
             Op::SetFolderCover(..) => tr("Set folder cover").into(),
             Op::ResetFolderCover(_) => tr("Reset folder cover").into(),
             Op::Rotate(..) => tr("Rotate").into(),
@@ -120,49 +124,99 @@ pub struct Tools {
 impl App {
     /// Card context-menu entries for these edits. `targets` are the items
     /// the menu acts on.
-    pub(crate) fn edit_menu(&mut self, ui: &mut Ui, item: &Item, targets: &[String], lib: &Library) {
+    pub(crate) fn edit_menu(
+        &mut self,
+        ui: &mut Ui,
+        item: &Item,
+        targets: &[String],
+        lib: &Library,
+    ) {
         let single = targets.len() == 1;
         ui.separator();
         // Eagle's Pin to Top / Unpin from Top, inside a folder: every picked
         // folder when several are shown together.
         if let Scope::Folder(fid) = &self.ws.scope {
             let picked = &self.ws.folders.sel.ids;
-            let folders: Vec<String> = if picked.is_empty() { vec![fid.clone()] } else { picked.clone() };
+            let folders: Vec<String> = if picked.is_empty() {
+                vec![fid.clone()]
+            } else {
+                picked.clone()
+            };
             let pinned = item_ops::all_pinned(targets.iter().filter_map(|id| lib.item(id)), fid);
-            if ui.button(if pinned { tr("Unpin from Top") } else { tr("Pin to Top") }).clicked() {
-                self.push_bulk(targets.len(), Action::Edit(Op::Pin(targets.to_vec(), folders, !pinned)));
+            if ui
+                .button(if pinned {
+                    tr("Unpin from Top")
+                } else {
+                    tr("Pin to Top")
+                })
+                .clicked()
+            {
+                self.push_bulk(
+                    targets.len(),
+                    Action::Edit(Op::Pin(targets.to_vec(), folders, !pinned)),
+                );
             }
         }
         let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::SetFolderCover);
         if single
             && let Scope::Folder(fid) = &self.ws.scope
-            && ui.add(egui::Button::new(tr("Set as Folder Cover")).shortcut_text(keys)).clicked()
+            && ui
+                .add(egui::Button::new(tr("Set as Folder Cover")).shortcut_text(keys))
+                .clicked()
         {
-            self.ws.actions.push(Action::Edit(Op::SetFolderCover(fid.clone(), item.id.clone())));
+            self.ws.actions.push(Action::Edit(Op::SetFolderCover(
+                fid.clone(),
+                item.id.clone(),
+            )));
         }
         if single && thumbnail::custom_thumbnail_allowed(&item.ext) {
             let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::CustomThumbnail);
-            if ui.add(egui::Button::new(tr("Set Custom Thumbnail…")).shortcut_text(keys)).clicked() {
-                self.ws.actions.push(Action::Edit(Op::PickCustomThumbnail(item.id.clone())));
+            if ui
+                .add(egui::Button::new(tr("Set Custom Thumbnail…")).shortcut_text(keys))
+                .clicked()
+            {
+                self.ws
+                    .actions
+                    .push(Action::Edit(Op::PickCustomThumbnail(item.id.clone())));
             }
             let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::ClipboardThumbnail);
-            if ui.add(egui::Button::new(tr("Custom Thumbnail from Clipboard")).shortcut_text(keys)).clicked() {
-                self.ws.actions.push(Action::Edit(Op::ClipboardThumbnail(item.id.clone())));
+            if ui
+                .add(egui::Button::new(tr("Custom Thumbnail from Clipboard")).shortcut_text(keys))
+                .clicked()
+            {
+                self.ws
+                    .actions
+                    .push(Action::Edit(Op::ClipboardThumbnail(item.id.clone())));
             }
             let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::ResetThumbnail);
-            if thumbnail::has_custom_thumbnail(item) && ui.add(egui::Button::new(tr("Reset Thumbnail")).shortcut_text(keys)).clicked() {
-                self.ws.actions.push(Action::Edit(Op::ResetCustomThumbnail(item.id.clone())));
+            if thumbnail::has_custom_thumbnail(item)
+                && ui
+                    .add(egui::Button::new(tr("Reset Thumbnail")).shortcut_text(keys))
+                    .clicked()
+            {
+                self.ws
+                    .actions
+                    .push(Action::Edit(Op::ResetCustomThumbnail(item.id.clone())));
             }
         }
         if single && ui.button(tr("Replace with File…")).clicked() {
-            self.ws.actions.push(Action::Edit(Op::ReplaceFile(item.id.clone())));
+            self.ws
+                .actions
+                .push(Action::Edit(Op::ReplaceFile(item.id.clone())));
         }
         let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::RefreshThumbnail);
-        if ui.add(egui::Button::new(tr("Refresh Thumbnail")).shortcut_text(keys)).clicked() {
-            self.ws.actions.push(Action::Edit(Op::RefreshThumbnail(targets.to_vec())));
+        if ui
+            .add(egui::Button::new(tr("Refresh Thumbnail")).shortcut_text(keys))
+            .clicked()
+        {
+            self.ws
+                .actions
+                .push(Action::Edit(Op::RefreshThumbnail(targets.to_vec())));
         }
         if ui.button(tr("Refresh Palette")).clicked() {
-            self.ws.actions.push(Action::Edit(Op::RefreshPalette(targets.to_vec())));
+            self.ws
+                .actions
+                .push(Action::Edit(Op::RefreshPalette(targets.to_vec())));
         }
         let ext_of = |id: &str| lib.item(id).map(|i| i.ext.clone());
         let rotatable = editable(targets, ext_of, transform::can_rotate);
@@ -194,7 +248,10 @@ impl App {
     pub(crate) fn apply_edit(&mut self, lib: &mut Library, op: Op) -> falcon_library::Result<()> {
         match op {
             Op::PickCustomThumbnail(id) => {
-                let picked = crate::dialog_owner::file_dialog().set_title(tr("Choose Thumbnail")).add_filter(tr("Images"), &["jpg", "jpeg", "png", "bmp", "webp"]).pick_file();
+                let picked = crate::dialog_owner::file_dialog()
+                    .set_title(tr("Choose Thumbnail"))
+                    .add_filter(tr("Images"), &["jpg", "jpeg", "png", "bmp", "webp"])
+                    .pick_file();
                 let Some(path) = picked else { return Ok(()) };
                 lib.set_custom_thumbnail(&id, &path)?;
                 self.ws.loader.forget(&id);
@@ -214,7 +271,9 @@ impl App {
                 Ok(())
             }
             Op::Rename(id, name) => {
-                let Some(mut item) = lib.item(&id).cloned() else { return Ok(()) };
+                let Some(mut item) = lib.item(&id).cloned() else {
+                    return Ok(());
+                };
                 item.name = name;
                 lib.update_item(item)?;
                 self.ws.loader.forget(&id);
@@ -233,7 +292,15 @@ impl App {
             Op::Pin(ids, folders, pin) => {
                 let now = chrono::Utc::now().timestamp_millis().max(0) as u64;
                 let n = lib.set_pinned(&ids, &folders, pin, now)?;
-                self.flash(if pin { tr_n(n, "Pinned {n} item to the top", "Pinned {n} items to the top") } else { tr_n(n, "Unpinned {n} item", "Unpinned {n} items") });
+                self.flash(if pin {
+                    tr_n(
+                        n,
+                        "Pinned {n} item to the top",
+                        "Pinned {n} items to the top",
+                    )
+                } else {
+                    tr_n(n, "Unpinned {n} item", "Unpinned {n} items")
+                });
                 Ok(())
             }
             Op::ClipboardThumbnail(id) => {
@@ -252,15 +319,24 @@ impl App {
                 if self.local_only(lib, std::slice::from_ref(&id)).is_empty() {
                     return Ok(());
                 }
-                let Some(path) = crate::dialog_owner::file_dialog().set_title(tr("Replace with File")).pick_file() else { return Ok(()) };
-                let file = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let Some(path) = crate::dialog_owner::file_dialog()
+                    .set_title(tr("Replace with File"))
+                    .pick_file()
+                else {
+                    return Ok(());
+                };
+                let file = path
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 let answer = crate::dialog_owner::message_dialog()
                     .set_level(rfd::MessageLevel::Warning)
                     .set_title(tr("Replace with File"))
                     .set_description(trf("The item's file becomes a copy of “{file}”. Its name, tags, folders and notes stay; the current file is deleted.", &[("file", &file)]))
                     .set_buttons(rfd::MessageButtons::OkCancelCustom(tr("Replace").into(), tr("Cancel").into()))
                     .show();
-                if !matches!(answer, rfd::MessageDialogResult::Custom(ref b) if b == tr("Replace")) && answer != rfd::MessageDialogResult::Ok {
+                if !matches!(answer, rfd::MessageDialogResult::Custom(ref b) if b == tr("Replace"))
+                    && answer != rfd::MessageDialogResult::Ok
+                {
                     return Ok(());
                 }
                 lib.replace_original(&id, &path)?;
@@ -271,7 +347,9 @@ impl App {
             Op::RenameItems(names) => {
                 let mut done = 0;
                 for (id, name) in names {
-                    let Some(mut item) = lib.item(&id).cloned() else { continue };
+                    let Some(mut item) = lib.item(&id).cloned() else {
+                        continue;
+                    };
                     item.name = name;
                     lib.update_item(item)?;
                     done += 1;
@@ -306,7 +384,12 @@ impl App {
                     self.ws.loader.forget(id);
                 }
                 let msg = if custom > 0 {
-                    tr_nf(done, "Refreshed {n} thumbnail, kept {custom} custom", "Refreshed {n} thumbnails, kept {custom} custom", &[("custom", &custom)])
+                    tr_nf(
+                        done,
+                        "Refreshed {n} thumbnail, kept {custom} custom",
+                        "Refreshed {n} thumbnails, kept {custom} custom",
+                        &[("custom", &custom)],
+                    )
                 } else {
                     tr_n(done, "Refreshed {n} thumbnail", "Refreshed {n} thumbnails")
                 };
@@ -327,17 +410,24 @@ impl App {
                         Err(e) => r = Err(e),
                     }
                 }
-                self.flash(tr_n(done, "Refreshed {n} palette", "Refreshed {n} palettes"));
+                self.flash(tr_n(
+                    done,
+                    "Refreshed {n} palette",
+                    "Refreshed {n} palettes",
+                ));
                 r
             }
             Op::SetFolderCover(fid, id) => {
                 lib.set_folder_cover(&fid, Some(&id))?;
-                let name = logic::find_folder(&lib.metadata.folders, &fid).map_or_else(String::new, |f| f.name.clone());
+                let name = logic::find_folder(&lib.metadata.folders, &fid)
+                    .map_or_else(String::new, |f| f.name.clone());
                 self.flash(trf("Set as the cover of {name}", &[("name", &name)]));
                 Ok(())
             }
             Op::ResetFolderCover(fid) => {
-                let Some(folder) = logic::find_folder(&lib.metadata.folders, &fid) else { return Ok(()) };
+                let Some(folder) = logic::find_folder(&lib.metadata.folders, &fid) else {
+                    return Ok(());
+                };
                 if folder.cover_id.is_none() {
                     return Ok(());
                 }
@@ -414,13 +504,26 @@ impl App {
         }
         let none = Modifiers::NONE;
         if let Some(crop) = self.ws.tools.crop.as_mut() {
-            let (esc, enter) = ctx.input_mut(|i| (i.consume_key(none, Key::Escape), i.consume_key(none, Key::Enter)));
-            let letters_free = [Key::W, Key::A, Key::S, Key::D].into_iter().all(|k| self.shortcuts.resolve(k, none).is_none());
+            let (esc, enter) = ctx.input_mut(|i| {
+                (
+                    i.consume_key(none, Key::Escape),
+                    i.consume_key(none, Key::Enter),
+                )
+            });
+            let letters_free = [Key::W, Key::A, Key::S, Key::D]
+                .into_iter()
+                .all(|k| self.shortcuts.resolve(k, none).is_none());
             ctx.input_mut(|i| {
                 if crop.take_keys(&mut i.events, letters_free) {
                     crop.readout_until = i.time + 1.0;
                 }
-                for k in [Key::Space, Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown] {
+                for k in [
+                    Key::Space,
+                    Key::ArrowLeft,
+                    Key::ArrowRight,
+                    Key::ArrowUp,
+                    Key::ArrowDown,
+                ] {
                     i.consume_key(none, k);
                 }
             });
@@ -472,7 +575,12 @@ impl App {
         if !self.ws.tools.mode_applied && crate::ui::viewer::comments::supports_regions(item) {
             self.ws.tools.mode_applied = true;
             let cropping = self.ws.tools.crop.is_some() || self.ws.tools.crop_next.is_some();
-            if crate::logic::comment_mode_on_open(self.prefs.viewer_mode, true, self.modes.presenting, cropping) {
+            if crate::logic::comment_mode_on_open(
+                self.prefs.viewer_mode,
+                true,
+                self.modes.presenting,
+                cropping,
+            ) {
                 self.ws.tools.comment_mode = true;
             }
         }
@@ -531,8 +639,14 @@ impl Drop for Picture {
 
 /// Whether a copied file can be a thumbnail as it is.
 fn clipboard_thumbnail_file(path: &std::path::Path) -> bool {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp")
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp"
+    )
 }
 
 fn clipboard_picture() -> Option<Picture> {
@@ -543,23 +657,43 @@ fn clipboard_picture() -> Option<Picture> {
         return Some(Picture::File(f));
     }
     let img = clip.get_image().ok()?;
-    let buf = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let tmp = Picture::Temp(super::import::tempfile_dir().ok()?.join(format!("thumbnail-{stamp}.png")));
-    buf.save_with_format(tmp.path(), image::ImageFormat::Png).ok()?;
+    let buf =
+        image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let tmp = Picture::Temp(
+        super::import::tempfile_dir()
+            .ok()?
+            .join(format!("thumbnail-{stamp}.png")),
+    );
+    buf.save_with_format(tmp.path(), image::ImageFormat::Png)
+        .ok()?;
     Some(tmp)
 }
 
 /// The targets whose format `allow` accepts (`can_rotate`, `can_flip`);
 /// `ext_of` looks an item's extension up.
-pub fn editable(targets: &[String], ext_of: impl Fn(&str) -> Option<String>, allow: fn(&str) -> bool) -> Vec<String> {
-    targets.iter().filter(|id| ext_of(id).is_some_and(|e| allow(&e))).cloned().collect()
+pub fn editable(
+    targets: &[String],
+    ext_of: impl Fn(&str) -> Option<String>,
+    allow: fn(&str) -> bool,
+) -> Vec<String> {
+    targets
+        .iter()
+        .filter(|id| ext_of(id).is_some_and(|e| allow(&e)))
+        .cloned()
+        .collect()
 }
 
 /// The mirror a click on the viewer's flip button asks for: horizontal,
 /// or vertical with ⇧ held (Eagle).
 pub fn flip_for_click(shift: bool) -> Flip {
-    if shift { Flip::Vertical } else { Flip::Horizontal }
+    if shift {
+        Flip::Vertical
+    } else {
+        Flip::Horizontal
+    }
 }
 
 #[cfg(test)]

@@ -56,7 +56,11 @@ pub(crate) enum MenuQuit {
 }
 
 pub(crate) fn menu_quit(running: bool) -> MenuQuit {
-    if running { MenuQuit::Ask } else { MenuQuit::Now }
+    if running {
+        MenuQuit::Ask
+    } else {
+        MenuQuit::Now
+    }
 }
 
 impl App {
@@ -67,7 +71,11 @@ impl App {
     /// A close request of the window. Returns whether the hide-instead rule
     /// of `app/mod.rs` applies to it.
     pub(crate) fn quit_on_close_request(&mut self, ctx: &egui::Context) -> bool {
-        let would_quit = crate::dock::close_action(self.prefs.keep_dock_icon, self.prefs.menu_icon, crate::dock::CAN_HIDE) == crate::dock::CloseAction::Quit;
+        let would_quit = crate::dock::close_action(
+            self.prefs.keep_dock_icon,
+            self.prefs.menu_icon,
+            crate::dock::CAN_HIDE,
+        ) == crate::dock::CloseAction::Quit;
         match window_close(self.quit.allowed, would_quit, self.any_tasks_running()) {
             WindowClose::Allow => false,
             WindowClose::Hide => true,
@@ -102,7 +110,9 @@ impl App {
         if crate::menu::take_quit_request() {
             self.request_quit(ctx);
         }
-        let Some(stopping) = self.quit.asking else { return };
+        let Some(stopping) = self.quit.asking else {
+            return;
+        };
         match step(stopping, self.any_tasks_running()) {
             Step::Close => {
                 self.quit.asking = None;

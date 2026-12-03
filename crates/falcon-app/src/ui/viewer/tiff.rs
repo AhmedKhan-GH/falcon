@@ -3,13 +3,13 @@
 //! drawn as any image; the other pages come from `loader::tiff_page_job`.
 
 use eframe::egui::{self, Event, Key, Pos2, TextureHandle, vec2};
-use falcon_library::model::Item;
 use falcon_library::Library;
+use falcon_library::model::Item;
 
 use crate::app::App;
 use crate::icons as ic;
-use crate::locale::tr;
 use crate::loader::{Tier, tiff_page_job};
+use crate::locale::tr;
 use crate::theme::{self as t, mono};
 use crate::ui::widgets::icon_button;
 
@@ -22,14 +22,25 @@ impl App {
     /// PageUp and PageDown step the pages of the TIFF in the image viewer
     /// (taken out of the key events, so they don't scroll the grid behind).
     pub(crate) fn tiff_keys(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.ws.viewer.as_deref() else { return };
-        if self.tiff.id != id || self.tiff.pages().is_none() || self.any_modal_open() || ctx.memory(|m| m.focused().is_some()) {
+        let Some(id) = self.ws.viewer.as_deref() else {
+            return;
+        };
+        if self.tiff.id != id
+            || self.tiff.pages().is_none()
+            || self.any_modal_open()
+            || ctx.memory(|m| m.focused().is_some())
+        {
             return;
         }
         let mut step = 0;
         ctx.input_mut(|i| {
             i.events.retain(|e| match e {
-                Event::Key { key: k @ (Key::PageUp | Key::PageDown), pressed: true, modifiers, .. } if modifiers.is_none() => {
+                Event::Key {
+                    key: k @ (Key::PageUp | Key::PageDown),
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none() => {
                     step += if *k == Key::PageDown { 1 } else { -1 };
                     false
                 }
@@ -51,10 +62,16 @@ impl App {
     /// above the first, asks for its picture. Returns the picture to show
     /// instead of the item's own (the page once loaded, else the previous
     /// one); `tiff.natural` then holds its size, for fitting.
-    pub(crate) fn tiff_view(&mut self, ctx: &egui::Context, lib: &Library, item: &Item) -> Option<TextureHandle> {
+    pub(crate) fn tiff_view(
+        &mut self,
+        ctx: &egui::Context,
+        lib: &Library,
+        item: &Item,
+    ) -> Option<TextureHandle> {
         if self.tiff.id != item.id {
             if is_tiff(&item.ext) {
-                self.tiff.open(&item.id, item.original_path(lib.root()), ctx);
+                self.tiff
+                    .open(&item.id, item.original_path(lib.root()), ctx);
             } else {
                 self.tiff = Default::default();
                 self.tiff.id = item.id.clone();
@@ -82,16 +99,42 @@ impl App {
     /// The page control in the bar, right of `x` going left: previous, the
     /// `2 / 5` label, next. Returns the x the next tool goes at.
     pub(crate) fn tiff_bar(&mut self, ui: &mut egui::Ui, item: &Item, x: f32, cy: f32) -> f32 {
-        let Some(n) = self.tiff.pages().filter(|_| self.tiff.id == item.id) else { return x };
+        let Some(n) = self.tiff.pages().filter(|_| self.tiff.id == item.id) else {
+            return x;
+        };
         let mut step = 0;
         let page = self.tiff.page;
-        if icon_button(ui, Pos2::new(x, cy), ic::CARET_RIGHT, 14.0, page + 1 < n, tr("Next Page (Page Down)")).clicked() {
+        if icon_button(
+            ui,
+            Pos2::new(x, cy),
+            ic::CARET_RIGHT,
+            14.0,
+            page + 1 < n,
+            tr("Next Page (Page Down)"),
+        )
+        .clicked()
+        {
             step = 1;
         }
         let label = format!("{} / {n}", page + 1);
         let w = 12.0 + 8.0 * label.chars().count() as f32;
-        ui.painter().text(Pos2::new(x - 15.0 - w / 2.0, cy), egui::Align2::CENTER_CENTER, label, mono(12.0), t::p().text_value);
-        if icon_button(ui, Pos2::new(x - 30.0 - w, cy), ic::CARET_LEFT, 14.0, page > 0, tr("Previous Page (Page Up)")).clicked() {
+        ui.painter().text(
+            Pos2::new(x - 15.0 - w / 2.0, cy),
+            egui::Align2::CENTER_CENTER,
+            label,
+            mono(12.0),
+            t::p().text_value,
+        );
+        if icon_button(
+            ui,
+            Pos2::new(x - 30.0 - w, cy),
+            ic::CARET_LEFT,
+            14.0,
+            page > 0,
+            tr("Previous Page (Page Up)"),
+        )
+        .clicked()
+        {
             step = -1;
         }
         self.tiff_step(step);

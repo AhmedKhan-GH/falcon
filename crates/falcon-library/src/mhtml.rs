@@ -69,7 +69,10 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { max_total: MAX_TOTAL, max_parts: MAX_PARTS }
+        Limits {
+            max_total: MAX_TOTAL,
+            max_parts: MAX_PARTS,
+        }
     }
 }
 
@@ -112,7 +115,10 @@ pub struct Part {
 
 impl Part {
     fn is_html(&self) -> bool {
-        matches!(self.content_type.as_str(), "text/html" | "application/xhtml+xml")
+        matches!(
+            self.content_type.as_str(),
+            "text/html" | "application/xhtml+xml"
+        )
     }
 
     fn is_css(&self) -> bool {
@@ -141,7 +147,10 @@ struct Headers(Vec<(String, String)>);
 
 impl Headers {
     fn get(&self, name: &str) -> Option<&str> {
-        self.0.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+        self.0
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -236,7 +245,9 @@ fn parse_params(value: &str) -> (String, Vec<(String, String)>) {
 }
 
 fn unquote(v: &str) -> String {
-    let Some(inner) = v.strip_prefix('"') else { return v.to_string() };
+    let Some(inner) = v.strip_prefix('"') else {
+        return v.to_string();
+    };
     let inner = inner.strip_suffix('"').unwrap_or(inner);
     let mut out = String::with_capacity(inner.len());
     let mut chars = inner.chars();
@@ -253,7 +264,10 @@ fn unquote(v: &str) -> String {
 }
 
 fn param<'a>(params: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    params.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    params
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
 }
 
 /// Splits a multipart body into its parts at `--boundary` lines. A part
@@ -269,7 +283,10 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Option<Vec<&'a [u8]>> 
     let mut open: Option<usize> = None;
     let mut line = 0;
     while line <= body.len() {
-        let end = body[line..].iter().position(|&b| b == b'\n').map_or(body.len(), |p| line + p);
+        let end = body[line..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(body.len(), |p| line + p);
         let text = &body[line..end];
         if let Some(rest) = text.strip_prefix(needle) {
             let rest = rest.strip_suffix(b"\r").unwrap_or(rest);
@@ -461,7 +478,9 @@ fn sniff_charset(data: &[u8], html: bool) -> Option<String> {
     let lower = text.to_ascii_lowercase();
     let at = lower.find("charset=")? + "charset=".len();
     let value = lower[at..].trim_start_matches(['"', '\'', ' ']);
-    let end = value.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))).unwrap_or(value.len());
+    let end = value
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':')))
+        .unwrap_or(value.len());
     (end > 0).then(|| value[..end].to_string())
 }
 
@@ -473,10 +492,18 @@ pub fn decode_text(data: &[u8], charset: Option<&str>, html: bool) -> String {
     if let Some((encoding, _)) = encoding_rs::Encoding::for_bom(data) {
         return encoding.decode(data).0.into_owned();
     }
-    let named = charset.map(str::to_string).or_else(|| sniff_charset(data, html));
-    let encoding = named.and_then(|l| encoding_rs::Encoding::for_label(l.trim().as_bytes())).unwrap_or_else(|| {
-        if std::str::from_utf8(data).is_ok() { encoding_rs::UTF_8 } else { encoding_rs::WINDOWS_1252 }
-    });
+    let named = charset
+        .map(str::to_string)
+        .or_else(|| sniff_charset(data, html));
+    let encoding = named
+        .and_then(|l| encoding_rs::Encoding::for_label(l.trim().as_bytes()))
+        .unwrap_or_else(|| {
+            if std::str::from_utf8(data).is_ok() {
+                encoding_rs::UTF_8
+            } else {
+                encoding_rs::WINDOWS_1252
+            }
+        });
     encoding.decode_without_bom_handling(data).0.into_owned()
 }
 
@@ -495,13 +522,20 @@ impl Parser {
         self.entity_with(&headers, body, depth)
     }
 
-    fn entity_with(&mut self, headers: &Headers, body: &[u8], depth: usize) -> Result<(), MhtmlError> {
+    fn entity_with(
+        &mut self,
+        headers: &Headers,
+        body: &[u8],
+        depth: usize,
+    ) -> Result<(), MhtmlError> {
         let (ctype, params) = parse_params(headers.get("content-type").unwrap_or("text/plain"));
         if ctype.starts_with("multipart/") {
             if depth >= MAX_DEPTH {
                 return Err(MhtmlError::TooDeep);
             }
-            let boundary = param(&params, "boundary").filter(|b| !b.is_empty()).ok_or(MhtmlError::NotArchive)?;
+            let boundary = param(&params, "boundary")
+                .filter(|b| !b.is_empty())
+                .ok_or(MhtmlError::NotArchive)?;
             let pieces = split_multipart(body, boundary).ok_or(MhtmlError::NotArchive)?;
             for piece in pieces {
                 self.entity(piece, depth + 1)?;
@@ -512,21 +546,51 @@ impl Parser {
             return Err(MhtmlError::TooManyParts(self.limits.max_parts));
         }
         let index = self.parts.len();
-        let cte = headers.get("content-transfer-encoding").unwrap_or("").trim().to_ascii_lowercase();
-        let ctype = if ctype.contains('/') { ctype } else { "text/plain".to_string() };
+        let cte = headers
+            .get("content-transfer-encoding")
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let ctype = if ctype.contains('/') {
+            ctype
+        } else {
+            "text/plain".to_string()
+        };
         let decoded = match cte.as_str() {
             "base64" => decode_base64(body).map_err(|e| MhtmlError::BadPart(index, e))?,
             "quoted-printable" => decode_qp(body),
             _ => body.to_vec(),
         };
-        let decoded = if ctype.starts_with("text/") { fix_cr(decoded) } else { decoded };
+        let decoded = if ctype.starts_with("text/") {
+            fix_cr(decoded)
+        } else {
+            decoded
+        };
         self.total += decoded.len() as u64;
         if self.total > self.limits.max_total {
             return Err(MhtmlError::TooLarge(self.limits.max_total));
         }
-        let location = headers.get("content-location").map(|v| decode_words(v).trim().trim_matches(['<', '>']).trim().to_string()).filter(|v| !v.is_empty());
-        let content_id = headers.get("content-id").map(|v| v.trim().trim_matches(['<', '>']).trim().to_string()).filter(|v| !v.is_empty());
-        self.parts.push(Part { content_type: ctype, charset: param(&params, "charset").map(str::to_string), location, content_id, body: decoded });
+        let location = headers
+            .get("content-location")
+            .map(|v| {
+                decode_words(v)
+                    .trim()
+                    .trim_matches(['<', '>'])
+                    .trim()
+                    .to_string()
+            })
+            .filter(|v| !v.is_empty());
+        let content_id = headers
+            .get("content-id")
+            .map(|v| v.trim().trim_matches(['<', '>']).trim().to_string())
+            .filter(|v| !v.is_empty());
+        self.parts.push(Part {
+            content_type: ctype,
+            charset: param(&params, "charset").map(str::to_string),
+            location,
+            content_id,
+            body: decoded,
+        });
         Ok(())
     }
 }
@@ -536,12 +600,20 @@ impl Parser {
 pub fn parse(data: &[u8], limits: Limits) -> Result<Archive, MhtmlError> {
     let (head, body) = split_head(data);
     let headers = parse_headers(head);
-    let Some(ct) = headers.get("content-type") else { return Err(MhtmlError::NotArchive) };
+    let Some(ct) = headers.get("content-type") else {
+        return Err(MhtmlError::NotArchive);
+    };
     let (ctype, params) = parse_params(ct);
-    if !ctype.starts_with("multipart/") && !matches!(ctype.as_str(), "text/html" | "application/xhtml+xml") {
+    if !ctype.starts_with("multipart/")
+        && !matches!(ctype.as_str(), "text/html" | "application/xhtml+xml")
+    {
         return Err(MhtmlError::NotArchive);
     }
-    let mut parser = Parser { limits, total: 0, parts: Vec::new() };
+    let mut parser = Parser {
+        limits,
+        total: 0,
+        parts: Vec::new(),
+    };
     parser.entity_with(&headers, body, 0)?;
     let parts = parser.parts;
     if parts.is_empty() {
@@ -549,10 +621,18 @@ pub fn parse(data: &[u8], limits: Limits) -> Result<Archive, MhtmlError> {
     }
     let start = param(&params, "start").map(|s| s.trim().trim_matches(['<', '>']).to_string());
     let root = start
-        .and_then(|s| parts.iter().position(|p| p.content_id.as_deref() == Some(s.as_str()) || p.location.as_deref() == Some(s.as_str())))
+        .and_then(|s| {
+            parts.iter().position(|p| {
+                p.content_id.as_deref() == Some(s.as_str())
+                    || p.location.as_deref() == Some(s.as_str())
+            })
+        })
         .or_else(|| parts.iter().position(Part::is_html))
         .unwrap_or(0);
-    let subject = headers.get("subject").map(|s| decode_words(s).trim().to_string()).filter(|s| !s.is_empty());
+    let subject = headers
+        .get("subject")
+        .map(|s| decode_words(s).trim().to_string())
+        .filter(|s| !s.is_empty());
     let address = headers
         .get("snapshot-content-location")
         .map(|s| decode_words(s).trim().to_string())
@@ -561,7 +641,12 @@ pub fn parse(data: &[u8], limits: Limits) -> Result<Archive, MhtmlError> {
             let l = a.to_ascii_lowercase();
             l.starts_with("http://") || l.starts_with("https://")
         });
-    Ok(Archive { parts, root, subject, address })
+    Ok(Archive {
+        parts,
+        root,
+        subject,
+        address,
+    })
 }
 
 /// What [`unpack`] made.
@@ -612,7 +697,10 @@ pub fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%'
-            && let (Some(h), Some(l)) = (b.get(i + 1).copied().and_then(hex), b.get(i + 2).copied().and_then(hex))
+            && let (Some(h), Some(l)) = (
+                b.get(i + 1).copied().and_then(hex),
+                b.get(i + 2).copied().and_then(hex),
+            )
         {
             out.push(h << 4 | l);
             i += 3;
@@ -642,7 +730,16 @@ pub fn percent_encode(name: &str) -> String {
 /// `_` and `.` kept, everything else `_`, no leading dot, at most 60
 /// characters.
 fn sanitize(name: &str) -> String {
-    let mut s: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
+    let mut s: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     while s.starts_with('.') {
         s.remove(0);
     }
@@ -655,16 +752,25 @@ fn sanitize(name: &str) -> String {
 fn file_name(index: usize, part: &Part) -> String {
     let from_location = part.location.as_deref().and_then(|l| {
         let l = l.split(['?', '#']).next().unwrap_or(l);
-        let l = l.strip_prefix("cid:").map_or(l, |c| c.split('@').next().unwrap_or(c));
+        let l = l
+            .strip_prefix("cid:")
+            .map_or(l, |c| c.split('@').next().unwrap_or(c));
         let last = l.rsplit(['/', '\\']).find(|s| !s.is_empty())?;
         let s = sanitize(&percent_decode(last));
         (!s.is_empty()).then_some(s)
     });
     let base = from_location
-        .or_else(|| part.content_id.as_deref().map(|c| sanitize(c.split('@').next().unwrap_or(c))).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            part.content_id
+                .as_deref()
+                .map(|c| sanitize(c.split('@').next().unwrap_or(c)))
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or_else(|| "part".to_string());
     let (stem, ext) = match base.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() && !e.is_empty() && e.len() <= 5 => (s.to_string(), Some(e.to_ascii_lowercase())),
+        Some((s, e)) if !s.is_empty() && !e.is_empty() && e.len() <= 5 => {
+            (s.to_string(), Some(e.to_ascii_lowercase()))
+        }
         _ => (base.clone(), None),
     };
     let ext = match (ext_for(&part.content_type), ext) {
@@ -685,7 +791,11 @@ pub fn safe_join(dir: &Path, name: &str) -> Result<PathBuf, MhtmlError> {
         && comps.next().is_none()
         && !name.contains(['/', '\\', '\0'])
         && !name.is_empty();
-    if ok { Ok(dir.join(name)) } else { Err(MhtmlError::UnsafeName(name.to_string())) }
+    if ok {
+        Ok(dir.join(name))
+    } else {
+        Err(MhtmlError::UnsafeName(name.to_string()))
+    }
 }
 
 /// The scheme of `url`, lower-cased, when it has one.
@@ -694,7 +804,10 @@ fn scheme(url: &str) -> Option<String> {
     let s = &url[..colon];
     let mut chars = s.chars();
     let first = chars.next()?;
-    (first.is_ascii_alphabetic() && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) && s.len() > 1).then(|| s.to_ascii_lowercase())
+    (first.is_ascii_alphabetic()
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && s.len() > 1)
+        .then(|| s.to_ascii_lowercase())
 }
 
 /// Removes `.` and `..` segments from a URL path (RFC 3986, 5.2.4).
@@ -721,7 +834,11 @@ fn remove_dots(path: &str) -> String {
         }
     }
     let joined = out.join("/");
-    if path.starts_with('/') && !joined.starts_with('/') { format!("/{joined}") } else { joined }
+    if path.starts_with('/') && !joined.starts_with('/') {
+        format!("/{joined}")
+    } else {
+        joined
+    }
 }
 
 /// Resolves `reference` against `base` (RFC 3986, 5.2, simplified to the
@@ -740,7 +857,9 @@ pub fn resolve(base: &str, reference: &str) -> Option<String> {
         None => (None, after),
     };
     let rest = rest.split('#').next().unwrap_or(rest);
-    let (path, query) = rest.split_once('?').map_or((rest, None), |(p, q)| (p, Some(q)));
+    let (path, query) = rest
+        .split_once('?')
+        .map_or((rest, None), |(p, q)| (p, Some(q)));
     let prefix = match authority {
         Some(a) => format!("{base_scheme}://{a}"),
         None => format!("{base_scheme}:"),
@@ -749,22 +868,37 @@ pub fn resolve(base: &str, reference: &str) -> Option<String> {
         return Some(format!("{base_scheme}://{net}"));
     }
     if reference.starts_with('/') {
-        let (p, q) = reference.split_once('?').map_or((reference, None), |(p, q)| (p, Some(q)));
-        return Some(format!("{prefix}{}{}", remove_dots(p), q.map(|q| format!("?{q}")).unwrap_or_default()));
+        let (p, q) = reference
+            .split_once('?')
+            .map_or((reference, None), |(p, q)| (p, Some(q)));
+        return Some(format!(
+            "{prefix}{}{}",
+            remove_dots(p),
+            q.map(|q| format!("?{q}")).unwrap_or_default()
+        ));
     }
     if reference.starts_with('?') {
         return Some(format!("{prefix}{path}{reference}"));
     }
     if reference.is_empty() {
-        return Some(format!("{prefix}{path}{}", query.map(|q| format!("?{q}")).unwrap_or_default()));
+        return Some(format!(
+            "{prefix}{path}{}",
+            query.map(|q| format!("?{q}")).unwrap_or_default()
+        ));
     }
     let dir = match path.rfind('/') {
         Some(i) => &path[..=i],
         None if authority.is_some() => "/",
         None => "",
     };
-    let (p, q) = reference.split_once('?').map_or((reference, None), |(p, q)| (p, Some(q)));
-    Some(format!("{prefix}{}{}", remove_dots(&format!("{dir}{p}")), q.map(|q| format!("?{q}")).unwrap_or_default()))
+    let (p, q) = reference
+        .split_once('?')
+        .map_or((reference, None), |(p, q)| (p, Some(q)));
+    Some(format!(
+        "{prefix}{}{}",
+        remove_dots(&format!("{dir}{p}")),
+        q.map(|q| format!("?{q}")).unwrap_or_default()
+    ))
 }
 
 /// Finds archive parts by the addresses pages use for them.
@@ -791,7 +925,11 @@ impl Lookup {
                 by_cid.entry(c.clone()).or_insert(i);
             }
         }
-        Lookup { by_location, by_cid, names }
+        Lookup {
+            by_location,
+            by_cid,
+            names,
+        }
     }
 
     /// The part `reference` (no fragment, entities already decoded) names,
@@ -803,13 +941,20 @@ impl Lookup {
         }
         if r.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) && r.len() > 4 {
             let id = percent_decode(&r[4..]);
-            return self.by_cid.get(&id).or_else(|| self.by_location.get(r)).copied();
+            return self
+                .by_cid
+                .get(&id)
+                .or_else(|| self.by_location.get(r))
+                .copied();
         }
         if let Some(&i) = self.by_location.get(r) {
             return Some(i);
         }
         let abs = base.and_then(|b| resolve(b, r))?;
-        self.by_location.get(&abs).or_else(|| self.by_location.get(&percent_decode(&abs))).copied()
+        self.by_location
+            .get(&abs)
+            .or_else(|| self.by_location.get(&percent_decode(&abs)))
+            .copied()
     }
 
     /// The new reference for `reference` (entities decoded), keeping its
@@ -820,7 +965,12 @@ impl Lookup {
             return None;
         }
         let lower = t.get(..11).unwrap_or(t).to_ascii_lowercase();
-        if lower.starts_with("data:") || lower.starts_with("javascript:") || lower.starts_with("about:") || lower.starts_with("blob:") || lower.starts_with("mailto:") {
+        if lower.starts_with("data:")
+            || lower.starts_with("javascript:")
+            || lower.starts_with("about:")
+            || lower.starts_with("blob:")
+            || lower.starts_with("mailto:")
+        {
             return None;
         }
         let without = t.split('#').next().unwrap_or(t);
@@ -857,7 +1007,9 @@ fn rewrite_css(css: &str, base: Option<&str>, lookup: &Lookup) -> String {
     while i < bytes.len() {
         // Comments are copied as they are.
         if bytes[i..].starts_with(b"/*") {
-            i = css[i + 2..].find("*/").map_or(bytes.len(), |e| i + 2 + e + 2);
+            i = css[i + 2..]
+                .find("*/")
+                .map_or(bytes.len(), |e| i + 2 + e + 2);
             continue;
         }
         let url = bytes.len() - i >= 4 && bytes[i..i + 4].eq_ignore_ascii_case(b"url(");
@@ -874,12 +1026,16 @@ fn rewrite_css(css: &str, base: Option<&str>, lookup: &Lookup) -> String {
         let (start, end) = match quote {
             Some(q) => {
                 let s = j + 1;
-                let Some(e) = css[s..].find(q as char).map(|e| s + e) else { break };
+                let Some(e) = css[s..].find(q as char).map(|e| s + e) else {
+                    break;
+                };
                 (s, e)
             }
             None if url => {
                 let s = j;
-                let Some(e) = css[s..].find(')').map(|e| s + e) else { break };
+                let Some(e) = css[s..].find(')').map(|e| s + e) else {
+                    break;
+                };
                 let mut e2 = e;
                 while e2 > s && bytes[e2 - 1].is_ascii_whitespace() {
                     e2 -= 1;
@@ -905,12 +1061,23 @@ fn rewrite_css(css: &str, base: Option<&str>, lookup: &Lookup) -> String {
 }
 
 /// Attributes that hold one URL.
-const URL_ATTRS: [&str; 8] = ["src", "href", "poster", "background", "data", "xlink:href", "action", "longdesc"];
+const URL_ATTRS: [&str; 8] = [
+    "src",
+    "href",
+    "poster",
+    "background",
+    "data",
+    "xlink:href",
+    "action",
+    "longdesc",
+];
 
 /// The meta elements put at the top of every unpacked page.
 fn injected_head(policy: Policy) -> String {
     match policy {
-        Policy::Offline => format!("<meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">"),
+        Policy::Offline => format!(
+            "<meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">"
+        ),
         Policy::None => "<meta charset=\"utf-8\">".to_string(),
     }
 }
@@ -944,7 +1111,11 @@ fn read_tag(html: &str, start: usize) -> (String, Vec<Attr>, usize) {
             return (name, attrs, i + 1);
         }
         let ns = i;
-        while i < b.len() && !b[i].is_ascii_whitespace() && !matches!(b[i], b'=' | b'>') && !(b[i] == b'/' && i > ns) {
+        while i < b.len()
+            && !b[i].is_ascii_whitespace()
+            && !matches!(b[i], b'=' | b'>')
+            && !(b[i] == b'/' && i > ns)
+        {
             i += 1;
         }
         if i == ns {
@@ -965,18 +1136,30 @@ fn read_tag(html: &str, start: usize) -> (String, Vec<Attr>, usize) {
                 let q = b[j];
                 let vs = j + 1;
                 let ve = html[vs..].find(q as char).map_or(b.len(), |e| vs + e);
-                attrs.push(Attr { name: aname, value: Some((vs, ve)), quote: Some(q as char) });
+                attrs.push(Attr {
+                    name: aname,
+                    value: Some((vs, ve)),
+                    quote: Some(q as char),
+                });
                 i = (ve + 1).min(b.len());
             } else {
                 let vs = j;
                 while j < b.len() && !b[j].is_ascii_whitespace() && b[j] != b'>' {
                     j += 1;
                 }
-                attrs.push(Attr { name: aname, value: Some((vs, j)), quote: None });
+                attrs.push(Attr {
+                    name: aname,
+                    value: Some((vs, j)),
+                    quote: None,
+                });
                 i = j;
             }
         } else {
-            attrs.push(Attr { name: aname, value: None, quote: None });
+            attrs.push(Attr {
+                name: aname,
+                value: None,
+                quote: None,
+            });
         }
     }
 }
@@ -987,7 +1170,8 @@ fn find_ci(hay: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || hay.len() < needle.len() {
         return None;
     }
-    (from..=hay.len() - needle.len()).find(|&i| hay[i..i + needle.len()].eq_ignore_ascii_case(needle))
+    (from..=hay.len() - needle.len())
+        .find(|&i| hay[i..i + needle.len()].eq_ignore_ascii_case(needle))
 }
 
 /// Escapes a new attribute value for its quote.
@@ -1006,11 +1190,17 @@ fn rewrite_srcset(value: &str, base: Option<&str>, lookup: &Lookup) -> Option<St
         .split(',')
         .map(|cand| {
             let c = cand.trim();
-            let (url, desc) = c.split_once(char::is_whitespace).map_or((c, ""), |(u, d)| (u, d.trim()));
+            let (url, desc) = c
+                .split_once(char::is_whitespace)
+                .map_or((c, ""), |(u, d)| (u, d.trim()));
             match lookup.rewrite(url, base) {
                 Some(n) => {
                     changed = true;
-                    if desc.is_empty() { n } else { format!("{n} {desc}") }
+                    if desc.is_empty() {
+                        n
+                    } else {
+                        format!("{n} {desc}")
+                    }
                 }
                 None => c.to_string(),
             }
@@ -1112,7 +1302,10 @@ fn rewrite_html(html: &str, base: Option<&str>, lookup: &Lookup, policy: Policy)
         n -= 1;
     }
     let lower = out[..n].to_ascii_lowercase();
-    let at = lower.find("<!doctype").and_then(|d| out[d..].find('>').map(|e| d + e + 1)).unwrap_or(0);
+    let at = lower
+        .find("<!doctype")
+        .and_then(|d| out[d..].find('>').map(|e| d + e + 1))
+        .unwrap_or(0);
     out.insert_str(at, &injected_head(policy));
     out
 }
@@ -1120,9 +1313,25 @@ fn rewrite_html(html: &str, base: Option<&str>, lookup: &Lookup, policy: Policy)
 /// Unpacks the archive in `data` into `dir`, which must exist and should
 /// be empty: the root page as `index.html`, every other part under a name
 /// falcon makes, HTML and CSS rewritten to point at each other's files.
-pub fn unpack(data: &[u8], dir: &Path, limits: Limits, policy: Policy) -> Result<Unpacked, MhtmlError> {
+pub fn unpack(
+    data: &[u8],
+    dir: &Path,
+    limits: Limits,
+    policy: Policy,
+) -> Result<Unpacked, MhtmlError> {
     let archive = parse(data, limits)?;
-    let names: Vec<String> = archive.parts.iter().enumerate().map(|(i, p)| if i == archive.root { ROOT_NAME.to_string() } else { file_name(i, p) }).collect();
+    let names: Vec<String> = archive
+        .parts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            if i == archive.root {
+                ROOT_NAME.to_string()
+            } else {
+                file_name(i, p)
+            }
+        })
+        .collect();
     let lookup = Lookup::new(&archive, names);
     let root_base = archive.parts[archive.root].location.clone();
     let mut files = Vec::with_capacity(archive.parts.len());
@@ -1132,10 +1341,18 @@ pub fn unpack(data: &[u8], dir: &Path, limits: Limits, policy: Policy) -> Result
     for i in order {
         let part = &archive.parts[i];
         let path = safe_join(dir, &lookup.names[i])?;
-        let base = part.location.as_deref().filter(|l| scheme(l).is_some_and(|s| s != "cid")).or(root_base.as_deref());
+        let base = part
+            .location
+            .as_deref()
+            .filter(|l| scheme(l).is_some_and(|s| s != "cid"))
+            .or(root_base.as_deref());
         let bytes = if part.is_html() || part.is_css() {
             let text = decode_text(&part.body, part.charset.as_deref(), part.is_html());
-            let text = if part.is_html() { rewrite_html(&text, base, &lookup, policy) } else { rewrite_css(&text, base, &lookup) };
+            let text = if part.is_html() {
+                rewrite_html(&text, base, &lookup, policy)
+            } else {
+                rewrite_css(&text, base, &lookup)
+            };
             let mut v = Vec::with_capacity(text.len() + 3);
             v.extend_from_slice(b"\xEF\xBB\xBF");
             v.extend_from_slice(text.as_bytes());
@@ -1151,12 +1368,22 @@ pub fn unpack(data: &[u8], dir: &Path, limits: Limits, policy: Policy) -> Result
         fs::write(&path, bytes)?;
         files.push(path);
     }
-    Ok(Unpacked { root: dir.join(ROOT_NAME), files, subject: archive.subject, address: archive.address })
+    Ok(Unpacked {
+        root: dir.join(ROOT_NAME),
+        files,
+        subject: archive.subject,
+        address: archive.address,
+    })
 }
 
 /// Unpacks the archive file at `path` into `dir`, refusing a file larger
 /// than twice the size limit (base64 makes parts a third larger).
-pub fn unpack_file(path: &Path, dir: &Path, limits: Limits, policy: Policy) -> Result<Unpacked, MhtmlError> {
+pub fn unpack_file(
+    path: &Path,
+    dir: &Path,
+    limits: Limits,
+    policy: Policy,
+) -> Result<Unpacked, MhtmlError> {
     let len = fs::metadata(path)?.len();
     if len > limits.max_total.saturating_mul(2) {
         return Err(MhtmlError::TooLarge(limits.max_total));
@@ -1175,17 +1402,35 @@ mod tests {
         let u = unpack(data, dir.path(), Limits::default(), Policy::Offline).unwrap();
         let html = fs::read_to_string(&u.root).unwrap();
         assert!(html.starts_with('\u{FEFF}'), "a byte order mark leads");
-        assert!(html.contains("<head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\""));
-        assert!(html.contains("<h1>Café archive</h1>"), "quoted-printable UTF-8 decoded");
-        assert!(html.contains("href=\"1-css-1.css\""), "cid: stylesheet rewritten");
-        assert!(html.contains("src=\"2-red.png\""), "full-URL image with a query rewritten");
+        assert!(html.contains(
+            "<head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\""
+        ));
+        assert!(
+            html.contains("<h1>Café archive</h1>"),
+            "quoted-printable UTF-8 decoded"
+        );
+        assert!(
+            html.contains("href=\"1-css-1.css\""),
+            "cid: stylesheet rewritten"
+        );
+        assert!(
+            html.contains("src=\"2-red.png\""),
+            "full-URL image with a query rewritten"
+        );
         assert_eq!(u.subject.as_deref(), Some("Café page"));
         assert_eq!(u.address.as_deref(), Some("https://example.com/page"));
-        let names: Vec<String> = u.files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = u
+            .files
+            .iter()
+            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, ["index.html", "1-css-1.css", "2-red.png"]);
         let png = fs::read(dir.path().join("2-red.png")).unwrap();
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-        assert!(image::load_from_memory(&png).is_ok(), "base64 decoded intact");
+        assert!(
+            image::load_from_memory(&png).is_ok(),
+            "base64 decoded intact"
+        );
     }
 
     // ---- helpers ----
@@ -1217,15 +1462,25 @@ mod tests {
     }
 
     fn archive(parts: &[Vec<u8>]) -> Vec<u8> {
-        wrap("MIME-Version: 1.0\nContent-Type: multipart/related; boundary=\"BND\"", "BND", parts)
+        wrap(
+            "MIME-Version: 1.0\nContent-Type: multipart/related; boundary=\"BND\"",
+            "BND",
+            parts,
+        )
     }
 
     fn html_part(location: &str, body: &str) -> Vec<u8> {
-        part(&format!("Content-Type: text/html; charset=utf-8\nContent-Location: {location}"), body.as_bytes())
+        part(
+            &format!("Content-Type: text/html; charset=utf-8\nContent-Location: {location}"),
+            body.as_bytes(),
+        )
     }
 
     fn png_part(location: &str) -> Vec<u8> {
-        part(&format!("Content-Type: image/png\nContent-Location: {location}"), b"PNGDATA")
+        part(
+            &format!("Content-Type: image/png\nContent-Location: {location}"),
+            b"PNGDATA",
+        )
     }
 
     fn unpack_to(data: &[u8], policy: Policy) -> (tempfile::TempDir, Unpacked) {
@@ -1237,12 +1492,17 @@ mod tests {
     /// A file's text without its byte order mark.
     fn read_text(dir: &Path, name: &str) -> String {
         let bytes = fs::read(dir.join(name)).unwrap();
-        assert!(bytes.starts_with(b"\xEF\xBB\xBF"), "{name} leads with a byte order mark");
+        assert!(
+            bytes.starts_with(b"\xEF\xBB\xBF"),
+            "{name} leads with a byte order mark"
+        );
         String::from_utf8(bytes[3..].to_vec()).unwrap()
     }
 
     fn lcg(state: &mut u64) -> u8 {
-        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (*state >> 33) as u8
     }
 
@@ -1264,7 +1524,10 @@ mod tests {
             messy.push(c);
         }
         messy.push_str("\r\n");
-        let data = archive(&[part("Content-Type: application/octet-stream\nContent-Transfer-Encoding: base64", messy.as_bytes())]);
+        let data = archive(&[part(
+            "Content-Type: application/octet-stream\nContent-Transfer-Encoding: base64",
+            messy.as_bytes(),
+        )]);
         let a = parse(&data, Limits::default()).unwrap();
         assert_eq!(a.parts[0].body, original);
     }
@@ -1282,7 +1545,10 @@ mod tests {
 
     #[test]
     fn quoted_printable_cr_before_crlf_gives_one_crlf() {
-        let data = archive(&[part("Content-Type: text/plain\nContent-Transfer-Encoding: quoted-printable", b"line1=0D\r\nline2=0D\r\n")]);
+        let data = archive(&[part(
+            "Content-Type: text/plain\nContent-Transfer-Encoding: quoted-printable",
+            b"line1=0D\r\nline2=0D\r\n",
+        )]);
         let a = parse(&data, Limits::default()).unwrap();
         assert_eq!(a.parts[0].body, b"line1\r\nline2\r\n");
     }
@@ -1291,8 +1557,17 @@ mod tests {
 
     #[test]
     fn nested_multipart_flattens_and_root_is_the_html() {
-        let inner = multipart_body("inner", &[part("Content-Type: text/plain", b"plain"), part("Content-Type: text/html", b"<p>html</p>")]);
-        let nested = part("Content-Type: multipart/alternative; boundary=\"inner\"", &inner);
+        let inner = multipart_body(
+            "inner",
+            &[
+                part("Content-Type: text/plain", b"plain"),
+                part("Content-Type: text/html", b"<p>html</p>"),
+            ],
+        );
+        let nested = part(
+            "Content-Type: multipart/alternative; boundary=\"inner\"",
+            &inner,
+        );
         let data = archive(&[nested, part("Content-Type: image/png", b"png")]);
         let a = parse(&data, Limits::default()).unwrap();
         let types: Vec<&str> = a.parts.iter().map(|p| p.content_type.as_str()).collect();
@@ -1308,7 +1583,11 @@ mod tests {
         ];
         let plain = parse(&archive(&parts), Limits::default()).unwrap();
         assert_eq!(plain.root, 0, "without start the first html part");
-        let data = wrap("Content-Type: multipart/related; start=\"<second@x>\"; boundary=\"BND\"", "BND", &parts);
+        let data = wrap(
+            "Content-Type: multipart/related; start=\"<second@x>\"; boundary=\"BND\"",
+            "BND",
+            &parts,
+        );
         let a = parse(&data, Limits::default()).unwrap();
         assert_eq!(a.root, 1);
         assert_eq!(a.parts[a.root].body, b"second");
@@ -1331,13 +1610,19 @@ mod tests {
 
     #[test]
     fn charset_windows_1252_page() {
-        let html = unpack_page("text/html; charset=windows-1252", b"<p>\x80 \xE9 \x93q\x94</p>");
+        let html = unpack_page(
+            "text/html; charset=windows-1252",
+            b"<p>\x80 \xE9 \x93q\x94</p>",
+        );
         assert!(html.contains("<p>€ é “q”</p>"), "{html}");
     }
 
     #[test]
     fn charset_iso_8859_1_label_reads_as_windows_1252() {
-        let html = unpack_page("text/html; charset=iso-8859-1", b"<p>\x80 \xE9 \x93q\x94</p>");
+        let html = unpack_page(
+            "text/html; charset=iso-8859-1",
+            b"<p>\x80 \xE9 \x93q\x94</p>",
+        );
         assert!(html.contains("<p>€ é “q”</p>"), "{html}");
     }
 
@@ -1349,13 +1634,19 @@ mod tests {
 
     #[test]
     fn charset_from_meta_when_mime_gives_none() {
-        let html = unpack_page("text/html", b"<html><head><meta charset=\"windows-1252\"></head><body>\x93q\x94 \xE9</body></html>");
+        let html = unpack_page(
+            "text/html",
+            b"<html><head><meta charset=\"windows-1252\"></head><body>\x93q\x94 \xE9</body></html>",
+        );
         assert!(html.contains("“q” é"), "{html}");
     }
 
     #[test]
     fn encoded_words_in_headers() {
-        assert_eq!(decode_words("=?utf-8?Q?Caf=C3=A9_au_lait?="), "Café au lait");
+        assert_eq!(
+            decode_words("=?utf-8?Q?Caf=C3=A9_au_lait?="),
+            "Café au lait"
+        );
         assert_eq!(decode_words("=?utf-8?B?Q2Fmw6k=?="), "Café");
         assert_eq!(decode_words("=?iso-8859-1?Q?Caf=E9?="), "Café");
         // Blanks between two adjacent encoded words are dropped.
@@ -1371,11 +1662,17 @@ mod tests {
         let data = wrap(
             "Subject: =?iso-8859-1?Q?Caf=E9_page?=\nContent-Type: multipart/related; boundary=\"BND\"",
             "BND",
-            &[part("Content-Type: text/html\nContent-Location: =?utf-8?B?aHR0cHM6Ly9leGFtcGxlLmNvbS9hLmh0bWw=?=", b"x")],
+            &[part(
+                "Content-Type: text/html\nContent-Location: =?utf-8?B?aHR0cHM6Ly9leGFtcGxlLmNvbS9hLmh0bWw=?=",
+                b"x",
+            )],
         );
         let a = parse(&data, Limits::default()).unwrap();
         assert_eq!(a.subject.as_deref(), Some("Café page"));
-        assert_eq!(a.parts[0].location.as_deref(), Some("https://example.com/a.html"));
+        assert_eq!(
+            a.parts[0].location.as_deref(),
+            Some("https://example.com/a.html")
+        );
         assert_eq!(a.address.as_deref(), Some("https://example.com/a.html"));
     }
 
@@ -1408,21 +1705,27 @@ mod tests {
 <img id=based src="b.png">
 </body></html>"##;
         let data = archive(&[
-            html_part(SITE, root),                                                          // 0
-            png_part("https://example.com/dir/sub/a.png"),                                  // 1
-            png_part("https://example.com/dir/up.png"),                                     // 2
-            png_part("https://example.com/abs.png"),                                        // 3
-            png_part("https://cdn.example.com/x.png"),                                      // 4
-            png_part("https://example.com/dir/sub/q.png?v=2"),                              // 5
-            html_part("https://example.com/dir/sub/frag.html", "<p>f</p>"),                 // 6
-            png_part("https://example.com/dir/sub/a&b.png"),                                // 7
-            png_part("https://example.com/dir/sub/s1.png"),                                 // 8
-            png_part("https://example.com/dir/sub/s2.png"),                                 // 9
-            part("Content-Type: text/css\nContent-Location: https://example.com/dir/sub/c.css", b"p{}"), // 10
-            part("Content-Type: text/css\nContent-Location: https://example.com/dir/css/main.css", b"div { background: url(../img/in.png) }"), // 11
-            png_part("https://example.com/dir/img/in.png"),                                 // 12
-            png_part("https://example.com/other/b.png"),                                    // 13
-            part("Content-Type: image/png\nContent-ID: <logo@x>", b"PNGDATA"),              // 14
+            html_part(SITE, root),                                          // 0
+            png_part("https://example.com/dir/sub/a.png"),                  // 1
+            png_part("https://example.com/dir/up.png"),                     // 2
+            png_part("https://example.com/abs.png"),                        // 3
+            png_part("https://cdn.example.com/x.png"),                      // 4
+            png_part("https://example.com/dir/sub/q.png?v=2"),              // 5
+            html_part("https://example.com/dir/sub/frag.html", "<p>f</p>"), // 6
+            png_part("https://example.com/dir/sub/a&b.png"),                // 7
+            png_part("https://example.com/dir/sub/s1.png"),                 // 8
+            png_part("https://example.com/dir/sub/s2.png"),                 // 9
+            part(
+                "Content-Type: text/css\nContent-Location: https://example.com/dir/sub/c.css",
+                b"p{}",
+            ), // 10
+            part(
+                "Content-Type: text/css\nContent-Location: https://example.com/dir/css/main.css",
+                b"div { background: url(../img/in.png) }",
+            ), // 11
+            png_part("https://example.com/dir/img/in.png"),                 // 12
+            png_part("https://example.com/other/b.png"),                    // 13
+            part("Content-Type: image/png\nContent-ID: <logo@x>", b"PNGDATA"), // 14
         ]);
         unpack_to(&data, Policy::None)
     }
@@ -1434,26 +1737,47 @@ mod tests {
         assert!(html.contains("id=rel src=\"1-a.png\""), "{html}");
         assert!(html.contains("id=up src=\"2-up.png\""), "dot-dot path");
         assert!(html.contains("id=abs src=\"3-abs.png\""), "absolute path");
-        assert!(html.contains("id=proto src=\"4-x.png\""), "protocol-relative");
+        assert!(
+            html.contains("id=proto src=\"4-x.png\""),
+            "protocol-relative"
+        );
         assert!(html.contains("<link rel=\"stylesheet\" href=\"11-main.css\">"));
-        assert!(html.contains("id=cid src=\"14-logo.png\""), "cid: reference");
+        assert!(
+            html.contains("id=cid src=\"14-logo.png\""),
+            "cid: reference"
+        );
     }
 
     #[test]
     fn rewrites_query_fragment_and_entities() {
         let (dir, _) = site();
         let html = read_text(dir.path(), "index.html");
-        assert!(html.contains("id=query src=\"5-q.png\""), "query matched the part with the same query");
-        assert!(html.contains("id=frag href=\"6-frag.html#sec\""), "fragment kept");
-        assert!(html.contains("id=amp href=\"7-a_b.png\""), "&amp; in the href matched a & location");
+        assert!(
+            html.contains("id=query src=\"5-q.png\""),
+            "query matched the part with the same query"
+        );
+        assert!(
+            html.contains("id=frag href=\"6-frag.html#sec\""),
+            "fragment kept"
+        );
+        assert!(
+            html.contains("id=amp href=\"7-a_b.png\""),
+            "&amp; in the href matched a & location"
+        );
     }
 
     #[test]
     fn rewrites_srcset_with_descriptors_and_inline_style() {
         let (dir, _) = site();
         let html = read_text(dir.path(), "index.html");
-        assert!(html.contains("srcset=\"8-s1.png 1x, 9-s2.png 2x\""), "{html}");
-        assert!(html.contains("style=\"background:url(&quot;1-a.png&quot;)\""), "{html}");
+        assert!(
+            html.contains("srcset=\"8-s1.png 1x, 9-s2.png 2x\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("style=\"background:url(&quot;1-a.png&quot;)\""),
+            "{html}"
+        );
     }
 
     #[test]
@@ -1462,7 +1786,10 @@ mod tests {
         let html = read_text(dir.path(), "index.html");
         assert!(html.contains("@import \"10-c.css\";"), "{html}");
         assert!(html.contains("url(1-a.png)"), "unquoted url()");
-        assert!(html.contains("url( '1-a.png' )"), "quoted url() with blanks");
+        assert!(
+            html.contains("url( '1-a.png' )"),
+            "quoted url() with blanks"
+        );
     }
 
     #[test]
@@ -1477,7 +1804,10 @@ mod tests {
         let (dir, _) = site();
         let html = read_text(dir.path(), "index.html");
         assert!(html.contains("<base href=\"./\">"), "{html}");
-        assert!(html.contains("id=based src=\"13-b.png\""), "resolved against the new base");
+        assert!(
+            html.contains("id=based src=\"13-b.png\""),
+            "resolved against the new base"
+        );
     }
 
     #[test]
@@ -1508,7 +1838,10 @@ mod tests {
             &[
                 root,
                 png_part("file:///C:/Users/x/doc_files/image001.png"),
-                part("Content-Type: text/xml\nContent-Location: file:///C:/Users/x/doc_files/filelist.xml", b"<xml/>"),
+                part(
+                    "Content-Type: text/xml\nContent-Location: file:///C:/Users/x/doc_files/filelist.xml",
+                    b"<xml/>",
+                ),
             ],
         );
         let (dir, u) = unpack_to(&data, Policy::None);
@@ -1546,7 +1879,11 @@ mod tests {
         let mut count = 0;
         for entry in fs::read_dir(&out).unwrap() {
             let entry = entry.unwrap();
-            assert!(entry.file_type().unwrap().is_file(), "{:?} is a plain file", entry.path());
+            assert!(
+                entry.file_type().unwrap().is_file(),
+                "{:?} is a plain file",
+                entry.path()
+            );
             assert_eq!(entry.path().parent().unwrap(), out);
             count += 1;
         }
@@ -1554,16 +1891,25 @@ mod tests {
         for f in &u.files {
             assert_eq!(f.parent().unwrap(), out);
         }
-        let siblings: Vec<_> = fs::read_dir(outer.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let siblings: Vec<_> = fs::read_dir(outer.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(siblings, ["out"], "nothing written beside the folder");
     }
 
     #[test]
     fn safe_join_accepts_only_plain_names() {
         let dir = Path::new("/some/dir");
-        assert_eq!(safe_join(dir, "index.html").unwrap(), dir.join("index.html"));
+        assert_eq!(
+            safe_join(dir, "index.html").unwrap(),
+            dir.join("index.html")
+        );
         for bad in ["..", ".", "a/b", "/abs", "", "a\\b", "a\0b"] {
-            assert!(matches!(safe_join(dir, bad), Err(MhtmlError::UnsafeName(_))), "{bad:?}");
+            assert!(
+                matches!(safe_join(dir, bad), Err(MhtmlError::UnsafeName(_))),
+                "{bad:?}"
+            );
         }
     }
 
@@ -1571,17 +1917,36 @@ mod tests {
     fn percent_encoding_round_trips() {
         assert_eq!(percent_encode("a b&é.png"), "a%20b%26%C3%A9.png");
         assert_eq!(percent_decode("a%20b%26%C3%A9.png"), "a b&é.png");
-        assert_eq!(percent_decode("100%zz%2"), "100%zz%2", "invalid escapes kept");
+        assert_eq!(
+            percent_decode("100%zz%2"),
+            "100%zz%2",
+            "invalid escapes kept"
+        );
     }
 
     #[test]
     fn resolve_follows_rfc_3986_for_common_shapes() {
         let base = "https://example.com/a/b/c.html?x=1";
-        assert_eq!(resolve(base, "d.png").as_deref(), Some("https://example.com/a/b/d.png"));
-        assert_eq!(resolve(base, "../d.png").as_deref(), Some("https://example.com/a/d.png"));
-        assert_eq!(resolve(base, "/d.png").as_deref(), Some("https://example.com/d.png"));
-        assert_eq!(resolve(base, "//other.org/d.png").as_deref(), Some("https://other.org/d.png"));
-        assert_eq!(resolve(base, "?y=2").as_deref(), Some("https://example.com/a/b/c.html?y=2"));
+        assert_eq!(
+            resolve(base, "d.png").as_deref(),
+            Some("https://example.com/a/b/d.png")
+        );
+        assert_eq!(
+            resolve(base, "../d.png").as_deref(),
+            Some("https://example.com/a/d.png")
+        );
+        assert_eq!(
+            resolve(base, "/d.png").as_deref(),
+            Some("https://example.com/d.png")
+        );
+        assert_eq!(
+            resolve(base, "//other.org/d.png").as_deref(),
+            Some("https://other.org/d.png")
+        );
+        assert_eq!(
+            resolve(base, "?y=2").as_deref(),
+            Some("https://example.com/a/b/c.html?y=2")
+        );
         assert_eq!(resolve(base, "http://z/").as_deref(), Some("http://z/"));
         assert_eq!(resolve("not a url", "d.png"), None);
     }
@@ -1589,26 +1954,64 @@ mod tests {
     // ---- limits ----
 
     fn text_parts(n: usize, size: usize) -> Vec<u8> {
-        let parts: Vec<Vec<u8>> = (0..n).map(|_| part("Content-Type: text/plain", &vec![b'x'; size])).collect();
+        let parts: Vec<Vec<u8>> = (0..n)
+            .map(|_| part("Content-Type: text/plain", &vec![b'x'; size]))
+            .collect();
         archive(&parts)
     }
 
     #[test]
     fn total_size_cap() {
         let data = text_parts(2, 20);
-        let limits = Limits { max_total: 30, ..Limits::default() };
-        assert!(matches!(parse(&data, limits), Err(MhtmlError::TooLarge(30))));
+        let limits = Limits {
+            max_total: 30,
+            ..Limits::default()
+        };
+        assert!(matches!(
+            parse(&data, limits),
+            Err(MhtmlError::TooLarge(30))
+        ));
         let dir = tempfile::tempdir().unwrap();
-        assert!(matches!(unpack(&data, dir.path(), limits, Policy::None), Err(MhtmlError::TooLarge(_))));
-        assert!(parse(&data, Limits { max_total: 40, ..Limits::default() }).is_ok());
+        assert!(matches!(
+            unpack(&data, dir.path(), limits, Policy::None),
+            Err(MhtmlError::TooLarge(_))
+        ));
+        assert!(
+            parse(
+                &data,
+                Limits {
+                    max_total: 40,
+                    ..Limits::default()
+                }
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn part_count_cap() {
         let data = text_parts(3, 1);
-        let limits = Limits { max_parts: 2, ..Limits::default() };
-        assert!(matches!(parse(&data, limits), Err(MhtmlError::TooManyParts(2))));
-        assert_eq!(parse(&data, Limits { max_parts: 3, ..Limits::default() }).unwrap().parts.len(), 3);
+        let limits = Limits {
+            max_parts: 2,
+            ..Limits::default()
+        };
+        assert!(matches!(
+            parse(&data, limits),
+            Err(MhtmlError::TooManyParts(2))
+        ));
+        assert_eq!(
+            parse(
+                &data,
+                Limits {
+                    max_parts: 3,
+                    ..Limits::default()
+                }
+            )
+            .unwrap()
+            .parts
+            .len(),
+            3
+        );
     }
 
     /// A file of `levels` multiparts inside each other around one text part.
@@ -1616,7 +2019,10 @@ mod tests {
         let mut inner = part("Content-Type: text/plain", b"x");
         for k in (0..levels).rev() {
             let boundary = format!("lvl{k}x");
-            inner = part(&format!("Content-Type: multipart/mixed; boundary=\"{boundary}\""), &multipart_body(&boundary, &[inner]));
+            inner = part(
+                &format!("Content-Type: multipart/mixed; boundary=\"{boundary}\""),
+                &multipart_body(&boundary, &[inner]),
+            );
         }
         inner
     }
@@ -1624,8 +2030,14 @@ mod tests {
     #[test]
     fn nesting_depth_cap() {
         assert_eq!(parse(&nested(8), Limits::default()).unwrap().parts.len(), 1);
-        assert!(matches!(parse(&nested(9), Limits::default()), Err(MhtmlError::TooDeep)));
-        assert!(matches!(parse(&nested(12), Limits::default()), Err(MhtmlError::TooDeep)));
+        assert!(matches!(
+            parse(&nested(9), Limits::default()),
+            Err(MhtmlError::TooDeep)
+        ));
+        assert!(matches!(
+            parse(&nested(12), Limits::default()),
+            Err(MhtmlError::TooDeep)
+        ));
     }
 
     // ---- malformed input ----
@@ -1639,14 +2051,29 @@ mod tests {
 
     #[test]
     fn headers_only_is_an_error() {
-        assert!(parse(b"Content-Type: multipart/related; boundary=\"B\"\r\n", Limits::default()).is_err());
-        assert!(parse(b"Content-Type: multipart/related; boundary=\"B\"\r\n\r\n", Limits::default()).is_err());
+        assert!(
+            parse(
+                b"Content-Type: multipart/related; boundary=\"B\"\r\n",
+                Limits::default()
+            )
+            .is_err()
+        );
+        assert!(
+            parse(
+                b"Content-Type: multipart/related; boundary=\"B\"\r\n\r\n",
+                Limits::default()
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn missing_boundary_parameter_is_an_error() {
         let data = b"Content-Type: multipart/related\r\n\r\n--B\r\nContent-Type: text/html\r\n\r\nx\r\n--B--\r\n";
-        assert!(matches!(parse(data, Limits::default()), Err(MhtmlError::NotArchive)));
+        assert!(matches!(
+            parse(data, Limits::default()),
+            Err(MhtmlError::NotArchive)
+        ));
     }
 
     #[test]
@@ -1670,7 +2097,10 @@ mod tests {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&original);
         for cut in 1..encoded.len() {
             let head = "Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n\r\n";
-            let data = format!("Content-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\n{head}{}", &encoded[..cut]);
+            let data = format!(
+                "Content-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\n{head}{}",
+                &encoded[..cut]
+            );
             let a = parse(data.as_bytes(), Limits::default()).unwrap();
             let body = &a.parts[0].body;
             assert!(original.starts_with(body), "cut at {cut}");
@@ -1686,7 +2116,8 @@ mod tests {
             let mut buf: Vec<u8> = (0..len).map(|_| lcg(&mut state)).collect();
             if n % 2 == 1 {
                 // Behind a valid multipart header, so the parts get read.
-                let mut v = b"Content-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\n".to_vec();
+                let mut v =
+                    b"Content-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\n".to_vec();
                 v.append(&mut buf);
                 buf = v;
             }
@@ -1728,7 +2159,10 @@ mod tests {
         assert_eq!(a.root, b.root);
         assert_eq!((&a.subject, &a.address), (&b.subject, &b.address));
         for (x, y) in a.parts.iter().zip(&b.parts) {
-            assert_eq!((&x.content_type, &x.location, &x.content_id), (&y.content_type, &y.location, &y.content_id));
+            assert_eq!(
+                (&x.content_type, &x.location, &x.content_id),
+                (&y.content_type, &y.location, &y.content_id)
+            );
             if x.content_type.starts_with("text/") {
                 // Hard line breaks in a text part keep the file's line ends.
                 let tx = decode_text(&x.body, x.charset.as_deref(), x.content_type == "text/html");

@@ -18,7 +18,10 @@ pub(crate) struct Tools {
 impl Tools {
     /// Whether a tool's confirmation, scan or report is up.
     pub(crate) fn dialog_open(&self) -> bool {
-        self.add.confirm.is_some() || self.webp.confirm.is_some() || self.combine.is_open() || !matches!(self.clear, super::clear_invalid::State::Idle)
+        self.add.confirm.is_some()
+            || self.webp.confirm.is_some()
+            || self.combine.is_open()
+            || !matches!(self.clear, super::clear_invalid::State::Idle)
     }
 }
 

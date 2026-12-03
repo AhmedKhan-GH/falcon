@@ -44,11 +44,26 @@ struct Doc {
 
 impl Doc {
     fn new(width: u32, height: u32, depth: u16, mode: u16, channels: Vec<Vec<u8>>) -> Self {
-        Doc { psb: false, width, height, depth, mode, rle: false, channels, colour_data: Vec::new(), resources: Vec::new(), layer_section: Vec::new() }
+        Doc {
+            psb: false,
+            width,
+            height,
+            depth,
+            mode,
+            rle: false,
+            channels,
+            colour_data: Vec::new(),
+            resources: Vec::new(),
+            layer_section: Vec::new(),
+        }
     }
 
     fn row_bytes(&self) -> usize {
-        if self.depth == 1 { (self.width as usize).div_ceil(8) } else { self.width as usize * usize::from(self.depth) / 8 }
+        if self.depth == 1 {
+            (self.width as usize).div_ceil(8)
+        } else {
+            self.width as usize * usize::from(self.depth) / 8
+        }
     }
 
     fn bytes(&self) -> Vec<u8> {
@@ -84,7 +99,11 @@ impl Doc {
         f.extend(&self.layer_section);
         f.extend(u16::from(self.rle).to_be_bytes());
         if self.rle {
-            let rows: Vec<Vec<u8>> = self.channels.iter().flat_map(|c| c.chunks(self.row_bytes()).map(pack)).collect();
+            let rows: Vec<Vec<u8>> = self
+                .channels
+                .iter()
+                .flat_map(|c| c.chunks(self.row_bytes()).map(pack))
+                .collect();
             for r in &rows {
                 if self.psb {
                     f.extend((r.len() as u32).to_be_bytes());
@@ -160,8 +179,17 @@ fn floats(v: &[f32]) -> Vec<u8> {
 
 #[test]
 fn rgb_8_bit() {
-    let d = Doc::new(2, 2, 8, 3, vec![vec![1, 2, 3, 4], vec![5, 6, 7, 8], vec![9, 10, 11, 12]]);
-    assert_eq!(d.all_forms(), [1, 5, 9, 255, 2, 6, 10, 255, 3, 7, 11, 255, 4, 8, 12, 255]);
+    let d = Doc::new(
+        2,
+        2,
+        8,
+        3,
+        vec![vec![1, 2, 3, 4], vec![5, 6, 7, 8], vec![9, 10, 11, 12]],
+    );
+    assert_eq!(
+        d.all_forms(),
+        [1, 5, 9, 255, 2, 6, 10, 255, 3, 7, 11, 255, 4, 8, 12, 255]
+    );
 }
 
 #[test]
@@ -188,8 +216,14 @@ fn rgb_32_bit_is_linear_light() {
 
 #[test]
 fn gray_8_and_16_bit() {
-    assert_eq!(Doc::new(2, 1, 8, 1, vec![vec![10, 200]]).all_forms(), [10, 10, 10, 255, 200, 200, 200, 255]);
-    assert_eq!(Doc::new(2, 1, 16, 1, vec![wide(&[0x8080, 0xffff])]).all_forms(), [128, 128, 128, 255, 255, 255, 255, 255]);
+    assert_eq!(
+        Doc::new(2, 1, 8, 1, vec![vec![10, 200]]).all_forms(),
+        [10, 10, 10, 255, 200, 200, 200, 255]
+    );
+    assert_eq!(
+        Doc::new(2, 1, 16, 1, vec![wide(&[0x8080, 0xffff])]).all_forms(),
+        [128, 128, 128, 255, 255, 255, 255, 255]
+    );
 }
 
 #[test]
@@ -241,25 +275,54 @@ fn cmyk_without_a_profile_is_naive() {
 #[cfg(target_os = "macos")]
 #[test]
 fn cmyk_goes_through_its_embedded_profile() {
-    let Ok(icc) = std::fs::read("/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc") else { return };
-    let mut d = Doc::new(2, 1, 8, 4, vec![vec![255, 0], vec![255, 255], vec![255, 255], vec![255, 255]]);
+    let Ok(icc) = std::fs::read("/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc")
+    else {
+        return;
+    };
+    let mut d = Doc::new(
+        2,
+        1,
+        8,
+        4,
+        vec![vec![255, 0], vec![255, 255], vec![255, 255], vec![255, 255]],
+    );
     d.resources.push((1039, icc));
     let px = d.all_forms();
-    assert!(px[..3].iter().all(|v| *v >= 240), "paper stays near white: {:?}", &px[..3]);
+    assert!(
+        px[..3].iter().all(|v| *v >= 240),
+        "paper stays near white: {:?}",
+        &px[..3]
+    );
     // A profile's cyan is well inside sRGB's corner, unlike the naive (0, 255, 255).
-    assert!(px[4] < 90 && px[5] > 120 && px[5] < 200 && px[6] > 180, "cyan: {:?}", &px[4..7]);
+    assert!(
+        px[4] < 90 && px[5] > 120 && px[5] < 200 && px[6] > 180,
+        "cyan: {:?}",
+        &px[4..7]
+    );
 }
 
 #[test]
 fn lab_converts_from_d50() {
-    let d = Doc::new(3, 1, 8, 9, vec![vec![255, 0, 128], vec![128, 128, 128], vec![128, 128, 128]]);
+    let d = Doc::new(
+        3,
+        1,
+        8,
+        9,
+        vec![vec![255, 0, 128], vec![128, 128, 128], vec![128, 128, 128]],
+    );
     let px = d.all_forms();
     assert_eq!(&px[..3], [255, 255, 255]);
     assert_eq!(&px[4..7], [0, 0, 0]);
     // L* 50 is sRGB 119 at any white point.
     assert!((i32::from(px[8]) - 119).abs() <= 1, "{:?}", &px[8..11]);
     assert_eq!(px[8], px[9]);
-    let d = Doc::new(1, 1, 16, 9, vec![wide(&[0xffff]), wide(&[0x8000]), wide(&[0x8000])]);
+    let d = Doc::new(
+        1,
+        1,
+        16,
+        9,
+        vec![wide(&[0xffff]), wide(&[0x8000]), wide(&[0x8000])],
+    );
     assert_eq!(d.all_forms(), [255, 255, 255, 255]);
 }
 
@@ -271,12 +334,25 @@ fn adobe_rgb_profile_is_applied() {
     assert_eq!(&plain[..3], [128, 200, 128]);
     d.resources.push((1039, icc));
     let px = d.all_forms();
-    assert!(px[0] < 128 && px[1] > 200, "wider gamut pushes green out: {:?}", &px[..3]);
-    let mut d16 = Doc::new(1, 1, 16, 3, vec![wide(&[128 * 257]), wide(&[200 * 257]), wide(&[128 * 257])]);
+    assert!(
+        px[0] < 128 && px[1] > 200,
+        "wider gamut pushes green out: {:?}",
+        &px[..3]
+    );
+    let mut d16 = Doc::new(
+        1,
+        1,
+        16,
+        3,
+        vec![wide(&[128 * 257]), wide(&[200 * 257]), wide(&[128 * 257])],
+    );
     d16.resources = d.resources.clone();
     let px16 = d16.all_forms();
     for c in 0..3 {
-        assert!((i32::from(px[c]) - i32::from(px16[c])).abs() <= 2, "{px:?} {px16:?}");
+        assert!(
+            (i32::from(px[c]) - i32::from(px16[c])).abs() <= 2,
+            "{px:?} {px16:?}"
+        );
     }
 }
 
@@ -290,7 +366,13 @@ fn a_bad_profile_counts_as_none() {
 /// An extra channel is a selection unless the layer section says otherwise.
 #[test]
 fn alpha_only_when_the_file_says_so() {
-    let d = Doc::new(2, 1, 8, 3, vec![vec![10, 20], vec![10, 20], vec![10, 20], vec![0, 128]]);
+    let d = Doc::new(
+        2,
+        1,
+        8,
+        3,
+        vec![vec![10, 20], vec![10, 20], vec![10, 20], vec![0, 128]],
+    );
     assert_eq!(d.all_forms(), [10, 10, 10, 255, 20, 20, 20, 255]);
     let flagged = d.with_alpha_flag();
     // The fully transparent pixel has no colour to find; the half one had
@@ -299,14 +381,22 @@ fn alpha_only_when_the_file_says_so() {
     assert_eq!(px[3], 0);
     assert_eq!(px[7], 128);
     // Five channels: the second extra one is a selection.
-    let d = Doc::new(1, 1, 8, 3, vec![vec![200], vec![200], vec![200], vec![255], vec![0]]).with_alpha_flag();
+    let d = Doc::new(
+        1,
+        1,
+        8,
+        3,
+        vec![vec![200], vec![200], vec![200], vec![255], vec![0]],
+    )
+    .with_alpha_flag();
     assert_eq!(d.all_forms(), [200, 200, 200, 255]);
 }
 
 #[test]
 fn white_is_taken_out_of_a_transparent_merged_image() {
     // Red at half alpha over white: stored (255, 128, 128).
-    let d = Doc::new(1, 1, 8, 3, vec![vec![255], vec![128], vec![128], vec![128]]).with_alpha_flag();
+    let d =
+        Doc::new(1, 1, 8, 3, vec![vec![255], vec![128], vec![128], vec![128]]).with_alpha_flag();
     let px = d.all_forms();
     assert_eq!(px[0], 255);
     assert!(px[1] <= 2 && px[2] <= 2, "{px:?}");
@@ -323,7 +413,13 @@ fn alpha_flag_in_additional_layer_info() {
     for psb in [false, true] {
         for key in [b"Lr16", b"Mt16", b"Mtrn"] {
             let mut s = Vec::new();
-            let len64 = |s: &mut Vec<u8>, v: u64| if psb { s.extend(v.to_be_bytes()) } else { s.extend((v as u32).to_be_bytes()) };
+            let len64 = |s: &mut Vec<u8>, v: u64| {
+                if psb {
+                    s.extend(v.to_be_bytes())
+                } else {
+                    s.extend((v as u32).to_be_bytes())
+                }
+            };
             len64(&mut s, 0); // empty layer info
             s.extend(0u32.to_be_bytes()); // global mask
             s.extend(b"8BIM");
@@ -372,7 +468,10 @@ fn zip_compression_and_multichannel_are_refused() {
     bytes[at + 1] = 3;
     let path = dir.path().join("x.psd");
     std::fs::write(&path, bytes).unwrap();
-    assert!(matches!(Composite::open(&path), Err(PsdError::Compression(3))));
+    assert!(matches!(
+        Composite::open(&path),
+        Err(PsdError::Compression(3))
+    ));
     let d = Doc::new(1, 1, 8, 7, vec![vec![1], vec![2]]);
     assert_eq!(d.pixels(), Err(PsdError::Mode { mode: 7, depth: 8 }));
 }
@@ -388,7 +487,11 @@ fn truncated_and_corrupt_files_are_errors() {
             c.read_rects(&[[0, 0, w, h]])
         })
     };
-    let channels = vec![vec![7u8; 64 * 64], (0..64 * 64).map(|i| (i % 251) as u8).collect(), vec![9u8; 64 * 64]];
+    let channels = vec![
+        vec![7u8; 64 * 64],
+        (0..64 * 64).map(|i| (i % 251) as u8).collect(),
+        vec![9u8; 64 * 64],
+    ];
     for rle in [false, true] {
         let mut d = Doc::new(64, 64, 8, 3, channels.clone());
         d.rle = rle;
@@ -400,13 +503,19 @@ fn truncated_and_corrupt_files_are_errors() {
         for cut in (0..full.len() - 1).step_by(97) {
             let r = open(&full[..cut]);
             if cut > data_start {
-                assert!(matches!(r, Err(PsdError::Damaged(_))), "rle {rle} cut {cut}");
+                assert!(
+                    matches!(r, Err(PsdError::Damaged(_))),
+                    "rle {rle} cut {cut}"
+                );
             } else {
                 assert!(r.is_err(), "rle {rle} cut {cut}");
             }
         }
     }
-    assert!(matches!(open(b"not a psd at all, nothing like one"), Err(PsdError::Damaged(_))));
+    assert!(matches!(
+        open(b"not a psd at all, nothing like one"),
+        Err(PsdError::Damaged(_))
+    ));
     // An RLE stream that overruns its row.
     let mut d = Doc::new(4, 1, 8, 1, vec![vec![1, 2, 3, 4]]);
     d.rle = true;
@@ -418,7 +527,11 @@ fn truncated_and_corrupt_files_are_errors() {
     bad.truncate(n - 3);
     let table = n - 7;
     bad[table + 1] = 2;
-    assert!(matches!(open(&bad), Err(PsdError::Damaged(_))), "{:?}", open(&bad).map(|_| ()));
+    assert!(
+        matches!(open(&bad), Err(PsdError::Damaged(_))),
+        "{:?}",
+        open(&bad).map(|_| ())
+    );
 }
 
 /// A 30000 x 30000 header on a small file is refused at once, before any
@@ -483,7 +596,10 @@ fn a_part_of_a_huge_image_reads_alone() {
     drop(f);
     let mut c = Composite::open(&path).unwrap();
     assert_eq!(c.size(), (60000, 40000));
-    let part = c.read_rects(&[[29995, 19999, 30015, 20002]]).unwrap().remove(0);
+    let part = c
+        .read_rects(&[[29995, 19999, 30015, 20002]])
+        .unwrap()
+        .remove(0);
     assert_eq!(part.dimensions(), (20, 3));
     assert_eq!(part.get_pixel(5, 1).0, [7, 7, 7, 255]);
     assert_eq!(part.get_pixel(4, 1).0, [200, 200, 200, 255]);
@@ -505,8 +621,16 @@ fn rects_and_scaling_match_the_whole() {
     d.rle = true;
     let path = d.write(dir.path());
     let mut c = Composite::open(&path).unwrap();
-    let whole = c.read_rects(&[[0, 0, w as u32, h as u32]]).unwrap().remove(0);
-    let rects = [[0, 0, 40, 30], [39, 29, 97, 61], [10, 50, 11, 51], [90, 0, 200, 5]];
+    let whole = c
+        .read_rects(&[[0, 0, w as u32, h as u32]])
+        .unwrap()
+        .remove(0);
+    let rects = [
+        [0, 0, 40, 30],
+        [39, 29, 97, 61],
+        [10, 50, 11, 51],
+        [90, 0, 200, 5],
+    ];
     let parts = c.read_rects(&rects).unwrap();
     assert_eq!(parts[3].dimensions(), (7, 5), "clamped to the picture");
     for (rect, part) in rects.iter().zip(&parts) {
@@ -515,7 +639,10 @@ fn rects_and_scaling_match_the_whole() {
         }
     }
     // Long side asked past the source: no enlargement.
-    assert_eq!(c.read_scaled([0, 0, 97, 61], 500).unwrap().dimensions(), (97, 61));
+    assert_eq!(
+        c.read_scaled([0, 0, 97, 61], 500).unwrap().dimensions(),
+        (97, 61)
+    );
     assert_eq!(c.read_scaled([0, 0, 97, 61], 500).unwrap(), whole);
     let half = c.read_scaled([0, 0, 96, 60], 48).unwrap();
     assert_eq!(half.dimensions(), (48, 30));
@@ -528,10 +655,20 @@ fn rects_and_scaling_match_the_whole() {
 /// A transparent pixel lends no colour to the average.
 #[test]
 fn scaling_weighs_by_alpha() {
-    let d = Doc::new(2, 1, 8, 3, vec![vec![0, 255], vec![0, 255], vec![255, 255], vec![255, 0]]).with_alpha_flag();
+    let d = Doc::new(
+        2,
+        1,
+        8,
+        3,
+        vec![vec![0, 255], vec![0, 255], vec![255, 255], vec![255, 0]],
+    )
+    .with_alpha_flag();
     let dir = tempfile::tempdir().unwrap();
     let mut c = Composite::open(&d.write(dir.path())).unwrap();
-    assert_eq!(c.read_scaled([0, 0, 2, 1], 1).unwrap().get_pixel(0, 0).0, [0, 0, 255, 128]);
+    assert_eq!(
+        c.read_scaled([0, 0, 2, 1], 1).unwrap().get_pixel(0, 0).0,
+        [0, 0, 255, 128]
+    );
 }
 
 /// Each EXIF orientation, against what the image crate does to the same
@@ -557,7 +694,11 @@ fn orientations_apply_to_whole_and_parts() {
         let want = want.into_rgba8();
         assert_eq!(c.size(), want.dimensions(), "{o}");
         let (uw, uh) = c.size();
-        assert_eq!(c.read_rects(&[[0, 0, uw, uh]]).unwrap().remove(0), want, "{o}");
+        assert_eq!(
+            c.read_rects(&[[0, 0, uw, uh]]).unwrap().remove(0),
+            want,
+            "{o}"
+        );
         assert_eq!(c.read_scaled([0, 0, uw, uh], 50).unwrap(), want, "{o}");
         let part = c.read_rects(&[[1, 1, 3, 2]]).unwrap().remove(0);
         assert_eq!(part.dimensions(), (2, 1), "{o}");
@@ -571,11 +712,16 @@ fn orientations_apply_to_whole_and_parts() {
 fn reads_across_chunks() {
     // Incompressible enough, and more than one chunk per channel.
     let (w, h) = (4096usize, 4096usize);
-    let plane: Vec<u8> = (0..w * h).map(|i| (i.wrapping_mul(2654435761) >> 11) as u8).collect();
+    let plane: Vec<u8> = (0..w * h)
+        .map(|i| (i.wrapping_mul(2654435761) >> 11) as u8)
+        .collect();
     for rle in [false, true] {
         let mut d = Doc::new(w as u32, h as u32, 8, 1, vec![plane.clone()]);
         d.rle = rle;
         let px = d.pixels().unwrap();
-        assert!(px.chunks(4).map(|p| p[0]).eq(plane.iter().copied()), "rle {rle}");
+        assert!(
+            px.chunks(4).map(|p| p[0]).eq(plane.iter().copied()),
+            "rle {rle}"
+        );
     }
 }

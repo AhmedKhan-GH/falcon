@@ -22,7 +22,11 @@ pub fn read(path: &Path) -> Option<String> {
         return None;
     }
     let mut data = Vec::new();
-    fs::File::open(path).ok()?.take(MAX_BYTES + 1).read_to_end(&mut data).ok()?;
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut data)
+        .ok()?;
     if data.len() as u64 > MAX_BYTES {
         return None;
     }
@@ -31,7 +35,11 @@ pub fn read(path: &Path) -> Option<String> {
 
 /// Parses link file contents, picking the format from the extension.
 pub fn parse(ext: &str, data: &[u8]) -> Option<String> {
-    if ext.eq_ignore_ascii_case("url") { parse_internet_shortcut(data) } else { None }
+    if ext.eq_ignore_ascii_case("url") {
+        parse_internet_shortcut(data)
+    } else {
+        None
+    }
 }
 
 fn non_empty(s: &str) -> Option<String> {
@@ -43,8 +51,18 @@ fn non_empty(s: &str) -> Option<String> {
 /// with or without one.
 fn decode_text(data: &[u8]) -> String {
     let utf16 = |rest: &[u8], le: bool| {
-        let units: Vec<u16> =
-            rest.as_chunks::<2>().0.iter().map(|&c| if le { u16::from_le_bytes(c) } else { u16::from_be_bytes(c) }).collect();
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| {
+                if le {
+                    u16::from_le_bytes(c)
+                } else {
+                    u16::from_be_bytes(c)
+                }
+            })
+            .collect();
         String::from_utf16_lossy(&units)
     };
     match data {
@@ -82,27 +100,42 @@ mod tests {
     #[test]
     fn link_file_extensions() {
         assert!(is_link_file("url") && is_link_file("URL") && is_link_file("Url"));
-        assert!(!is_link_file("webloc"), "a .webloc is a plain item, as in Eagle");
+        assert!(
+            !is_link_file("webloc"),
+            "a .webloc is a plain item, as in Eagle"
+        );
         assert!(!is_link_file("txt") && !is_link_file(""));
     }
 
     #[test]
     fn a_url_file_with_crlf_line_ends() {
         let data = b"[InternetShortcut]\r\nURL=https://example.com/x?a=b\r\nIconIndex=0\r\n";
-        assert_eq!(parse_internet_shortcut(data).as_deref(), Some("https://example.com/x?a=b"));
+        assert_eq!(
+            parse_internet_shortcut(data).as_deref(),
+            Some("https://example.com/x?a=b")
+        );
     }
 
     #[test]
     fn a_url_file_with_lowercase_keys_and_spaces() {
         let data = b"  [ internetshortcut ]\nurl = https://example.com/  \n";
-        assert_eq!(parse_internet_shortcut(data).as_deref(), Some("https://example.com/"));
+        assert_eq!(
+            parse_internet_shortcut(data).as_deref(),
+            Some("https://example.com/")
+        );
     }
 
     #[test]
     fn keys_in_other_sections_are_ignored() {
         let data = b"[Before]\nURL=https://wrong.example/\n[InternetShortcut]\nIconFile=x\nURL=https://right.example/\nURL=https://second.example/\n[After]\nURL=https://wrong2.example/\n";
-        assert_eq!(parse_internet_shortcut(data).as_deref(), Some("https://right.example/"));
-        assert_eq!(parse_internet_shortcut(b"[Other]\nURL=https://a.example/\n"), None);
+        assert_eq!(
+            parse_internet_shortcut(data).as_deref(),
+            Some("https://right.example/")
+        );
+        assert_eq!(
+            parse_internet_shortcut(b"[Other]\nURL=https://a.example/\n"),
+            None
+        );
         assert_eq!(parse_internet_shortcut(b"URL=https://a.example/\n"), None);
     }
 
@@ -110,7 +143,10 @@ mod tests {
     fn a_url_file_with_a_utf8_bom() {
         let mut data = vec![0xEF, 0xBB, 0xBF];
         data.extend_from_slice("[InternetShortcut]\nURL=https://example.com/ü\n".as_bytes());
-        assert_eq!(parse_internet_shortcut(&data).as_deref(), Some("https://example.com/ü"));
+        assert_eq!(
+            parse_internet_shortcut(&data).as_deref(),
+            Some("https://example.com/ü")
+        );
     }
 
     #[test]
@@ -120,21 +156,36 @@ mod tests {
         le.extend(text.encode_utf16().flat_map(|u| u.to_le_bytes()));
         let mut be = vec![0xFE, 0xFF];
         be.extend(text.encode_utf16().flat_map(|u| u.to_be_bytes()));
-        assert_eq!(parse_internet_shortcut(&le).as_deref(), Some("https://example.com/ü"));
-        assert_eq!(parse_internet_shortcut(&be).as_deref(), Some("https://example.com/ü"));
+        assert_eq!(
+            parse_internet_shortcut(&le).as_deref(),
+            Some("https://example.com/ü")
+        );
+        assert_eq!(
+            parse_internet_shortcut(&be).as_deref(),
+            Some("https://example.com/ü")
+        );
     }
 
     #[test]
     fn an_empty_address_is_none() {
-        assert_eq!(parse_internet_shortcut(b"[InternetShortcut]\nURL=   \n"), None);
+        assert_eq!(
+            parse_internet_shortcut(b"[InternetShortcut]\nURL=   \n"),
+            None
+        );
         assert_eq!(parse_internet_shortcut(b""), None);
     }
 
     #[test]
     fn parse_dispatches_on_the_extension() {
         assert!(parse("URL", b"[InternetShortcut]\nURL=https://a.example/\n").is_some());
-        assert_eq!(parse("webloc", b"[InternetShortcut]\nURL=https://a.example/\n"), None);
-        assert_eq!(parse("txt", b"[InternetShortcut]\nURL=https://a.example/\n"), None);
+        assert_eq!(
+            parse("webloc", b"[InternetShortcut]\nURL=https://a.example/\n"),
+            None
+        );
+        assert_eq!(
+            parse("txt", b"[InternetShortcut]\nURL=https://a.example/\n"),
+            None
+        );
     }
 
     #[test]

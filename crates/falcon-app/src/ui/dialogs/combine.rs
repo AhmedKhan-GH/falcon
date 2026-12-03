@@ -39,7 +39,13 @@ struct Choice {
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { arrange: Arrange::Horizontal, columns: 3, gap: 0, transparent: false, colour: [255, 255, 255] }
+        Choice {
+            arrange: Arrange::Horizontal,
+            columns: 3,
+            gap: 0,
+            transparent: false,
+            colour: [255, 255, 255],
+        }
     }
 }
 
@@ -50,7 +56,11 @@ impl Choice {
             Arrange::Vertical => Layout::Vertical,
             Arrange::Grid => Layout::Grid(self.columns),
         };
-        Options { layout, gap: self.gap, background: (!self.transparent).then_some(self.colour) }
+        Options {
+            layout,
+            gap: self.gap,
+            background: (!self.transparent).then_some(self.colour),
+        }
     }
 }
 
@@ -76,7 +86,11 @@ impl State {
 
 /// The items among `targets` falcon can combine.
 fn combinable(lib: &Library, targets: &[String]) -> Vec<String> {
-    image_edit::editable(targets, |id| lib.item(id).map(|i| i.ext.clone()), combine::can_combine)
+    image_edit::editable(
+        targets,
+        |id| lib.item(id).map(|i| i.ext.clone()),
+        combine::can_combine,
+    )
 }
 
 /// The side of a saved size, at least 1 so a missing size can't stop the preview.
@@ -85,10 +99,18 @@ fn side(px: u64) -> u32 {
 }
 
 /// Draws the plan at a size that fits, with thumbnails where they are loaded.
-fn preview(ui: &mut Ui, plan: &Plan, background: Option<[u8; 3]>, textures: &[Option<TextureHandle>]) {
+fn preview(
+    ui: &mut Ui,
+    plan: &Plan,
+    background: Option<[u8; 3]>,
+    textures: &[Option<TextureHandle>],
+) {
     let (outer, _) = ui.allocate_exact_size(PREVIEW, Sense::hover());
     let k = (PREVIEW.x / plan.width as f32).min(PREVIEW.y / plan.height as f32);
-    let rect = Rect::from_center_size(outer.center(), vec2(plan.width as f32 * k, plan.height as f32 * k));
+    let rect = Rect::from_center_size(
+        outer.center(),
+        vec2(plan.width as f32 * k, plan.height as f32 * k),
+    );
     let p = ui.painter_at(outer);
     match background {
         Some([r, g, b]) => {
@@ -101,7 +123,12 @@ fn preview(ui: &mut Ui, plan: &Plan, background: Option<[u8; 3]>, textures: &[Op
         let r = Rect::from_min_size(min, vec2(cell.width as f32 * k, cell.height as f32 * k));
         match texture {
             Some(texture) => {
-                p.image(texture.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                p.image(
+                    texture.id(),
+                    r,
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
             }
             None => {
                 p.rect_filled(r, 0.0, t::p().text_disabled);
@@ -118,7 +145,14 @@ impl App {
         if ids.len() < 2 {
             return;
         }
-        let sources = ids.into_iter().filter_map(|id| lib.item(&id).map(|i| (side(i.width), side(i.height))).map(|size| Source { id, size })).collect();
+        let sources = ids
+            .into_iter()
+            .filter_map(|id| {
+                lib.item(&id)
+                    .map(|i| (side(i.width), side(i.height)))
+                    .map(|size| Source { id, size })
+            })
+            .collect();
         self.tools.combine.sources = Some(sources);
     }
 
@@ -128,14 +162,22 @@ impl App {
             return;
         }
         let keys = self.shortcut_text(ui.ctx(), crate::shortcuts::Command::CombineImages);
-        if ui.add(egui::Button::new(tr("Combine Images…")).shortcut_text(keys)).clicked() {
+        if ui
+            .add(egui::Button::new(tr("Combine Images…")).shortcut_text(keys))
+            .clicked()
+        {
             self.open_combine(lib, targets);
         }
     }
 
     pub(crate) fn combine_dialog(&mut self, ctx: &egui::Context) {
-        let Some(sources) = self.tools.combine.sources.clone() else { return };
-        let textures: Vec<Option<TextureHandle>> = sources.iter().map(|s| self.ws.loader.get(&s.id, Tier::Grid).cloned()).collect();
+        let Some(sources) = self.tools.combine.sources.clone() else {
+            return;
+        };
+        let textures: Vec<Option<TextureHandle>> = sources
+            .iter()
+            .map(|s| self.ws.loader.get(&s.id, Tier::Grid).cloned())
+            .collect();
         let sizes: Vec<(u32, u32)> = sources.iter().map(|s| s.size).collect();
         let mut choice = self.tools.combine.choice;
         let mut answer = None;
@@ -205,7 +247,10 @@ impl App {
         if let Some(go) = answer {
             self.tools.combine.sources = None;
             if go {
-                self.start_combine(sources.into_iter().map(|s| s.id).collect(), choice.options());
+                self.start_combine(
+                    sources.into_iter().map(|s| s.id).collect(),
+                    choice.options(),
+                );
             }
         }
     }
@@ -213,15 +258,23 @@ impl App {
     /// The folders a new item joins: those of the open folder view, every
     /// picked one when several are shown together.
     fn combine_folders(&self) -> Vec<String> {
-        let Scope::Folder(open) = &self.ws.scope else { return Vec::new() };
+        let Scope::Folder(open) = &self.ws.scope else {
+            return Vec::new();
+        };
         let picked = &self.ws.folders.sel.ids;
-        if picked.is_empty() { vec![open.clone()] } else { picked.clone() }
+        if picked.is_empty() {
+            vec![open.clone()]
+        } else {
+            picked.clone()
+        }
     }
 
     /// Reads and saves on a worker, with the library locked only to add the
     /// finished item.
     fn start_combine(&mut self, ids: Vec<String>, options: Options) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         if self.operation_running() {
             return;
         }
@@ -231,20 +284,32 @@ impl App {
             if self.local_only(&lib, &ids).len() < ids.len() {
                 return;
             }
-            ids.iter().filter_map(|id| lib.item(id)).map(|i| i.original_path(lib.root())).collect()
+            ids.iter()
+                .filter_map(|id| lib.item(id))
+                .map(|i| i.original_path(lib.root()))
+                .collect()
         };
         let mut import = self.prefs.import_options(self.combine_folders());
         import.name = Some(tr("Combined Image").to_string());
-        let h = self.ws.op.start(&self.ctx, tr("Combining Images"), paths.len() + 1, true);
+        let h = self
+            .ws
+            .op
+            .start(&self.ctx, tr("Combining Images"), paths.len() + 1, true);
         std::thread::spawn(move || {
             let stage = || {
                 combine::stage(&paths, options, &import, |n, path| {
-                    h.step(n, path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default());
+                    h.step(
+                        n,
+                        path.file_name()
+                            .map(|f| f.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                    );
                     !h.cancelled()
                 })
             };
             // A decoder's panic must not leave the progress modal up for good.
-            let staged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(stage)).unwrap_or_else(|_| Err("the image decoder failed".to_string()));
+            let staged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(stage))
+                .unwrap_or_else(|_| Err("the image decoder failed".to_string()));
             let added = staged.and_then(|done| {
                 let Some(done) = done else { return Ok(None) };
                 let (width, height, scaled_down) = (done.width, done.height, done.scaled_down);
@@ -258,14 +323,36 @@ impl App {
                 Ok(Some((id, undo, width, height, scaled_down))) => {
                     let mut message = tr_n(ids.len(), "Combined {n} image", "Combined {n} images");
                     if scaled_down {
-                        message = trf("{message}; scaled down to {width} × {height} px to fit the size limit", &[("message", &message), ("width", &width), ("height", &height)]);
+                        message = trf(
+                            "{message}; scaled down to {width} × {height} px to fit the size limit",
+                            &[
+                                ("message", &message),
+                                ("width", &width),
+                                ("height", &height),
+                            ],
+                        );
                     }
-                    Outcome { message, changed: true, undo, select: Some(id), ..Default::default() }
+                    Outcome {
+                        message,
+                        changed: true,
+                        undo,
+                        select: Some(id),
+                        ..Default::default()
+                    }
                 }
-                Ok(None) => Outcome { message: tr("Stopped combining images").to_string(), ..Default::default() },
+                Ok(None) => Outcome {
+                    message: tr("Stopped combining images").to_string(),
+                    ..Default::default()
+                },
                 Err(e) => {
                     crate::errlog::error(&format!("Combine Images: {e}"));
-                    Outcome { error: Some(trf("Couldn't combine the images: {reason}", &[("reason", &e)])), ..Default::default() }
+                    Outcome {
+                        error: Some(trf(
+                            "Couldn't combine the images: {reason}",
+                            &[("reason", &e)],
+                        )),
+                        ..Default::default()
+                    }
                 }
             });
         });
@@ -279,12 +366,26 @@ mod tests {
     #[test]
     fn the_choice_makes_the_options() {
         let mut c = Choice::default();
-        assert_eq!(c.options(), Options { layout: Layout::Horizontal, gap: 0, background: Some([255, 255, 255]) });
+        assert_eq!(
+            c.options(),
+            Options {
+                layout: Layout::Horizontal,
+                gap: 0,
+                background: Some([255, 255, 255])
+            }
+        );
         c.arrange = Arrange::Grid;
         c.columns = 4;
         c.gap = 12;
         c.transparent = true;
-        assert_eq!(c.options(), Options { layout: Layout::Grid(4), gap: 12, background: None });
+        assert_eq!(
+            c.options(),
+            Options {
+                layout: Layout::Grid(4),
+                gap: 12,
+                background: None
+            }
+        );
     }
 
     #[test]

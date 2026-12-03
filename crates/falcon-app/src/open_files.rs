@@ -48,7 +48,9 @@ mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
     use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-    use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSNotification, NSNotificationCenter};
+    use objc2_foundation::{
+        NSAppleEventDescriptor, NSAppleEventManager, NSNotification, NSNotificationCenter,
+    };
 
     /// `kCoreEventClass`, 'aevt'.
     const CORE_EVENT: u32 = u32::from_be_bytes(*b"aevt");
@@ -117,7 +119,9 @@ mod mac {
     /// Starts listening for opened files. Call it on the main thread
     /// before the event loop runs.
     pub fn install() {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         HANDLER.with(|h| {
             let mut h = h.borrow_mut();
             if h.is_some() {

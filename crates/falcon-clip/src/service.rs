@@ -123,7 +123,10 @@ pub struct Status {
 impl Status {
     /// The model is installed and turned on, so searches can be answered.
     pub fn searchable(&self) -> bool {
-        matches!(self.phase, Phase::Loading | Phase::Indexing | Phase::Paused | Phase::Ready)
+        matches!(
+            self.phase,
+            Phase::Loading | Phase::Indexing | Phase::Paused | Phase::Ready
+        )
     }
 
     /// Every picture of this library has been looked at, so a search sees
@@ -178,7 +181,10 @@ impl Service {
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.status
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// The library to index and search; only one at a time.
@@ -218,8 +224,15 @@ impl Service {
     }
 
     /// A search that waits for its answer, for callers off the UI thread.
-    pub fn search_blocking(&self, query: Query, limit: usize, timeout: Duration) -> Result<Vec<Hit>, SearchError> {
-        self.search(query, limit).recv_timeout(timeout).unwrap_or_else(|_| Err(SearchError::Failed("timed out".to_string())))
+    pub fn search_blocking(
+        &self,
+        query: Query,
+        limit: usize,
+        timeout: Duration,
+    ) -> Result<Vec<Hit>, SearchError> {
+        self.search(query, limit)
+            .recv_timeout(timeout)
+            .unwrap_or_else(|_| Err(SearchError::Failed("timed out".to_string())))
     }
 }
 
@@ -359,7 +372,9 @@ impl Worker {
                     let _ = index.flush();
                 }
                 self.index = None;
-                self.root = library.as_ref().map(|library| lock(library).root().to_path_buf());
+                self.root = library
+                    .as_ref()
+                    .map(|library| lock(library).root().to_path_buf());
                 self.library = library;
                 self.queue.clear();
                 self.total = 0;
@@ -421,7 +436,12 @@ impl Worker {
     fn open_index(&mut self) -> Option<&mut Index> {
         if self.index.is_none() {
             let root = lock(self.library.as_ref()?).root().to_path_buf();
-            match Index::open(&self.options.index_dir, &root, &self.options.model_id, self.options.dim) {
+            match Index::open(
+                &self.options.index_dir,
+                &root,
+                &self.options.model_id,
+                self.options.dim,
+            ) {
                 Ok(index) => self.index = Some(index),
                 Err(err) => self.failure = Some(err.to_string()),
             }
@@ -435,16 +455,27 @@ impl Worker {
             return;
         }
         let now = Instant::now();
-        if self.last_check.is_some_and(|at| now.duration_since(at) < CHECK_EVERY) {
+        if self
+            .last_check
+            .is_some_and(|at| now.duration_since(at) < CHECK_EVERY)
+        {
             return;
         }
         self.last_check = Some(now);
-        let Some(library) = self.library.clone() else { return };
-        let full = self.last_full_check.is_none_or(|at| now.duration_since(at) >= FULL_CHECK_EVERY);
+        let Some(library) = self.library.clone() else {
+            return;
+        };
+        let full = self
+            .last_full_check
+            .is_none_or(|at| now.duration_since(at) >= FULL_CHECK_EVERY);
         // Only the list is read under the lock.
         let (signature, entries) = {
             let lib = lock(&library);
-            if self.index.as_ref().is_some_and(|index| !index.is_for(lib.root())) {
+            if self
+                .index
+                .as_ref()
+                .is_some_and(|index| !index.is_for(lib.root()))
+            {
                 self.index = None;
                 self.signature = None;
             }
@@ -463,7 +494,9 @@ impl Worker {
 
     /// Queues what changed and forgets what's gone.
     fn compare(&mut self, entries: &[Entry]) {
-        let Some(index) = self.open_index() else { return };
+        let Some(index) = self.open_index() else {
+            return;
+        };
         let mut queue = VecDeque::new();
         let mut live = std::collections::HashSet::with_capacity(entries.len());
         let (mut total, mut trashed, mut skipped) = (0, 0, 0);
@@ -474,10 +507,18 @@ impl Worker {
                 continue;
             }
             total += 1;
-            let picture = if entry.thumbnail.is_file() { &entry.thumbnail } else { &entry.original };
+            let picture = if entry.thumbnail.is_file() {
+                &entry.thumbnail
+            } else {
+                &entry.original
+            };
             let stamp = file_stamp(picture);
             if index.stamp(&entry.id) != Some(stamp) {
-                queue.push_back(Job { id: entry.id.clone(), stamp, picture: picture.clone() });
+                queue.push_back(Job {
+                    id: entry.id.clone(),
+                    stamp,
+                    picture: picture.clone(),
+                });
             } else if index.vector(&entry.id).is_none() {
                 skipped += 1;
             }
@@ -543,7 +584,12 @@ impl Worker {
             }
         }
         self.last_used = Instant::now();
-        self.next_batch = Instant::now() + if self.options.throttle { elapsed } else { Duration::ZERO };
+        self.next_batch = Instant::now()
+            + if self.options.throttle {
+                elapsed
+            } else {
+                Duration::ZERO
+            };
         self.publish();
         (self.options.notify)();
     }
@@ -560,7 +606,9 @@ impl Worker {
                     self.device = Some(embedder.device());
                     self.embedder = Some(embedder);
                 }
-                Ok(_) => self.failure = Some("the model's vectors have an unexpected length".to_string()),
+                Ok(_) => {
+                    self.failure = Some("the model's vectors have an unexpected length".to_string())
+                }
                 Err(err) => self.failure = Some(err),
             }
             self.publish();
@@ -572,7 +620,10 @@ impl Worker {
     }
 
     fn unload_when_idle(&mut self) {
-        if self.embedder.is_some() && self.queue.is_empty() && self.last_used.elapsed() > UNLOAD_AFTER {
+        if self.embedder.is_some()
+            && self.queue.is_empty()
+            && self.last_used.elapsed() > UNLOAD_AFTER
+        {
             self.embedder = None;
         }
     }
@@ -581,7 +632,9 @@ impl Worker {
         if !self.active() {
             return Err(SearchError::NotReady);
         }
-        let Some(library) = self.library.clone() else { return Err(SearchError::NoLibrary) };
+        let Some(library) = self.library.clone() else {
+            return Err(SearchError::NoLibrary);
+        };
         let mut image_query = true;
         let vector = match query {
             Query::Text(text) => {
@@ -589,19 +642,25 @@ impl Worker {
                 if text.trim().is_empty() {
                     return Ok(Vec::new());
                 }
-                self.embedder_for_search()?.embed_text(&text).map_err(SearchError::Failed)?
+                self.embedder_for_search()?
+                    .embed_text(&text)
+                    .map_err(SearchError::Failed)?
             }
             Query::Image(image) => self.embed_one(&image)?,
             Query::ImageFile(path) => {
-                let image = thumbnail::decode(&path).map_err(|e| SearchError::BadImage(e.to_string()))?;
+                let image =
+                    thumbnail::decode(&path).map_err(|e| SearchError::BadImage(e.to_string()))?;
                 self.embed_one(&image)?
             }
             Query::ImageBytes(bytes) => {
-                let image = image::load_from_memory(&bytes).map_err(|e| SearchError::BadImage(e.to_string()))?;
+                let image = image::load_from_memory(&bytes)
+                    .map_err(|e| SearchError::BadImage(e.to_string()))?;
                 self.embed_one(&image)?
             }
             Query::Item(id) => {
-                let known = self.open_index().and_then(|index| index.vector(&id).map(<[f32]>::to_vec));
+                let known = self
+                    .open_index()
+                    .and_then(|index| index.vector(&id).map(<[f32]>::to_vec));
                 match known {
                     Some(vector) => vector,
                     None => {
@@ -610,16 +669,27 @@ impl Worker {
                             let item = lib.item(&id).ok_or(SearchError::NoItem)?;
                             entry_of(item, lib.root())
                         };
-                        let picture = if entry.thumbnail.is_file() { entry.thumbnail } else { entry.original };
-                        let image = thumbnail::decode(&picture).map_err(|e| SearchError::BadImage(e.to_string()))?;
+                        let picture = if entry.thumbnail.is_file() {
+                            entry.thumbnail
+                        } else {
+                            entry.original
+                        };
+                        let image = thumbnail::decode(&picture)
+                            .map_err(|e| SearchError::BadImage(e.to_string()))?;
                         self.embed_one(&image)?
                     }
                 }
             }
         };
         let want = limit.saturating_add(self.trashed);
-        let Some(index) = self.open_index() else { return Err(SearchError::Failed("no index".to_string())) };
-        let mut hits = index.search(&vector, want, if image_query { IMAGE_MIN } else { TEXT_MIN });
+        let Some(index) = self.open_index() else {
+            return Err(SearchError::Failed("no index".to_string()));
+        };
+        let mut hits = index.search(
+            &vector,
+            want,
+            if image_query { IMAGE_MIN } else { TEXT_MIN },
+        );
         if !image_query && let Some(best) = hits.first().map(|h| h.score) {
             hits.retain(|h| h.score >= best - TEXT_SPREAD);
         }
@@ -632,8 +702,12 @@ impl Worker {
 
     fn embed_one(&mut self, image: &DynamicImage) -> Result<Vec<f32>, SearchError> {
         let embedder = self.embedder_for_search()?;
-        let mut vectors = embedder.embed_images(std::slice::from_ref(image)).map_err(SearchError::Failed)?;
-        vectors.pop().ok_or_else(|| SearchError::Failed("the model gave no result".to_string()))
+        let mut vectors = embedder
+            .embed_images(std::slice::from_ref(image))
+            .map_err(SearchError::Failed)?;
+        vectors
+            .pop()
+            .ok_or_else(|| SearchError::Failed("the model gave no result".to_string()))
     }
 
     fn embedder_for_search(&mut self) -> Result<&mut Box<dyn Embedder>, SearchError> {
@@ -696,7 +770,10 @@ fn signature(lib: &Library) -> u64 {
 }
 
 fn entries(lib: &Library) -> Vec<Entry> {
-    lib.items().iter().map(|item| entry_of(item, lib.root())).collect()
+    lib.items()
+        .iter()
+        .map(|item| entry_of(item, lib.root()))
+        .collect()
 }
 
 /// The pictures that can stand for an item: its thumbnail, or the original
@@ -705,14 +782,22 @@ fn entry_of(item: &falcon_library::model::Item, root: &Path) -> Entry {
     Entry {
         id: item.id.clone(),
         trashed: item.is_deleted,
-        thumbnail: item.info_dir(root).join(format!("{}_thumbnail.png", item.name)),
+        thumbnail: item
+            .info_dir(root)
+            .join(format!("{}_thumbnail.png", item.name)),
         original: item.original_path(root),
     }
 }
 
 /// What says a file changed: its modified time and size.
 fn file_stamp(path: &Path) -> u64 {
-    let Ok(meta) = std::fs::metadata(path) else { return 0 };
-    let time = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+    let Ok(meta) = std::fs::metadata(path) else {
+        return 0;
+    };
+    let time = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64);
     time ^ meta.len().rotate_left(48)
 }

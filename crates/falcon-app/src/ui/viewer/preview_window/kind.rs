@@ -54,7 +54,11 @@ pub enum Turn {
 /// A rotate or flip rewrites the file only in write mode, never for a video,
 /// and only for a format falcon can write; otherwise the view turns.
 pub fn turn_target(mode: crate::prefs::RotateMode, video: bool, writable: bool) -> Turn {
-    if mode == crate::prefs::RotateMode::Write && !video && writable { Turn::File } else { Turn::View }
+    if mode == crate::prefs::RotateMode::Write && !video && writable {
+        Turn::File
+    } else {
+        Turn::View
+    }
 }
 
 /// The window opacities of the Opacity menu, in percent.
@@ -63,7 +67,8 @@ pub const OPACITIES: [u8; 10] = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10];
 /// The page after stepping `delta` pages from `page` in a document of
 /// `count` pages, kept inside the document.
 pub fn step_page(page: usize, delta: isize, count: usize) -> usize {
-    page.saturating_add_signed(delta).min(count.saturating_sub(1))
+    page.saturating_add_signed(delta)
+        .min(count.saturating_sub(1))
 }
 
 /// The most text read from a file, in bytes.
@@ -119,7 +124,11 @@ mod tests {
         assert_eq!(kind_of("FBX"), Kind::Model);
         assert_eq!(kind_of("dae"), Kind::Model);
         assert_eq!(kind_of("ifc"), Kind::Model);
-        assert_eq!(kind_of("skp"), Kind::Picture, "3D formats falcon can't read show their still");
+        assert_eq!(
+            kind_of("skp"),
+            Kind::Picture,
+            "3D formats falcon can't read show their still"
+        );
         assert_eq!(kind_of("url"), Kind::Web);
         assert_eq!(kind_of("html"), Kind::Web);
         assert_eq!(kind_of(""), Kind::Picture);

@@ -56,19 +56,29 @@ pub fn store_path(dir: &Path, root: &Path) -> PathBuf {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Step {
-    AddTags { tags: Vec<String> },
-    RemoveTags { tags: Vec<String> },
+    AddTags {
+        tags: Vec<String>,
+    },
+    RemoveTags {
+        tags: Vec<String>,
+    },
     /// Takes every tag off.
     #[serde(rename = "clearTag")]
     ClearTags,
     /// Folder ids.
-    AddFolders { folders: Vec<String> },
-    RemoveFolders { folders: Vec<String> },
+    AddFolders {
+        folders: Vec<String>,
+    },
+    RemoveFolders {
+        folders: Vec<String>,
+    },
     /// Takes the items out of every folder.
     #[serde(rename = "clearFolder")]
     ClearFolders,
     /// 0 (none) to 5 stars.
-    Rating { rating: u8 },
+    Rating {
+        rating: u8,
+    },
     /// Tags suggested by the default model. Falcon's own: the app asks the
     /// model and hands the result to [`Library::run_steps_with`].
     AutoTag,
@@ -87,8 +97,12 @@ impl Step {
             Step::AddTags { tags: Vec::new() },
             Step::RemoveTags { tags: Vec::new() },
             Step::ClearTags,
-            Step::AddFolders { folders: Vec::new() },
-            Step::RemoveFolders { folders: Vec::new() },
+            Step::AddFolders {
+                folders: Vec::new(),
+            },
+            Step::RemoveFolders {
+                folders: Vec::new(),
+            },
             Step::ClearFolders,
             Step::Rating { rating: 0 },
             Step::AutoTag,
@@ -134,7 +148,10 @@ impl ActionsFile {
     /// as is anything but an array.
     pub fn parse(text: &str) -> serde_json::Result<ActionsFile> {
         let entries: Vec<Map<String, Value>> = serde_json::from_str(text)?;
-        let pretty = text.trim_start().strip_prefix('[').is_some_and(|rest| rest.starts_with(['\n', '\r']));
+        let pretty = text
+            .trim_start()
+            .strip_prefix('[')
+            .is_some_and(|rest| rest.starts_with(['\n', '\r']));
         Ok(ActionsFile { entries, pretty })
     }
 
@@ -183,7 +200,9 @@ impl ActionsFile {
     }
 
     fn index(&self, id: &str) -> Option<usize> {
-        self.entries.iter().position(|e| e.get("id").and_then(Value::as_str) == Some(id))
+        self.entries
+            .iter()
+            .position(|e| e.get("id").and_then(Value::as_str) == Some(id))
     }
 
     /// Adds an action at the end, or replaces the entry with its id. Only
@@ -199,9 +218,15 @@ impl ActionsFile {
         };
         entry.insert("id".into(), def.id.clone().into());
         entry.insert("name".into(), def.name.clone().into());
-        entry.insert("shortcut".into(), def.shortcut.clone().unwrap_or_default().into());
+        entry.insert(
+            "shortcut".into(),
+            def.shortcut.clone().unwrap_or_default().into(),
+        );
         if def.runnable {
-            entry.insert("steps".into(), serde_json::to_value(&def.steps).unwrap_or_default());
+            entry.insert(
+                "steps".into(),
+                serde_json::to_value(&def.steps).unwrap_or_default(),
+            );
         }
     }
 
@@ -243,15 +268,28 @@ impl ActionsFile {
 }
 
 fn read_entry(e: &Map<String, Value>) -> ActionDef {
-    let text = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let text = |k: &str| {
+        e.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
     let shortcut = Some(text("shortcut")).filter(|s| !s.trim().is_empty());
     let steps: Option<Vec<Step>> = match e.get("steps") {
         None => Some(Vec::new()),
         Some(v) => serde_json::from_value(v.clone()).ok(),
     };
     // An entry with fields only another program reads runs elsewhere.
-    let foreign = e.keys().any(|k| !matches!(k.as_str(), "id" | "name" | "shortcut" | "steps"));
-    ActionDef { id: text("id"), name: text("name"), shortcut, runnable: steps.is_some() && !foreign, steps: steps.unwrap_or_default() }
+    let foreign = e
+        .keys()
+        .any(|k| !matches!(k.as_str(), "id" | "name" | "shortcut" | "steps"));
+    ActionDef {
+        id: text("id"),
+        name: text("name"),
+        shortcut,
+        runnable: steps.is_some() && !foreign,
+        steps: steps.unwrap_or_default(),
+    }
 }
 
 /// What a model produced for one item in one AI step. It can only become
@@ -278,15 +316,24 @@ impl Library {
     /// is skipped and reported; a write error stops the run there. AI steps
     /// do nothing here; [`Library::run_steps_with`] applies their results.
     pub fn run_steps(&mut self, ids: &[String], steps: &[Step]) -> Result<RunReport> {
-        let ids: Vec<String> = ids.iter().filter(|id| self.item(id).is_some_and(|i| !i.is_deleted)).cloned().collect();
+        let ids: Vec<String> = ids
+            .iter()
+            .filter(|id| self.item(id).is_some_and(|i| !i.is_deleted))
+            .cloned()
+            .collect();
         let mut report = RunReport::default();
         let mut touched = std::collections::HashSet::new();
-        let known: std::collections::HashSet<String> = self.folder_ids().into_iter().map(str::to_string).collect();
+        let known: std::collections::HashSet<String> =
+            self.folder_ids().into_iter().map(str::to_string).collect();
         for step in steps {
             match step {
                 Step::AddTags { tags } => {
                     for id in &ids {
-                        if self.item(id).is_some_and(|i| tags.iter().filter_map(|t| crate::tagging::clean(t)).any(|t| !i.tags.contains(&t))) {
+                        if self.item(id).is_some_and(|i| {
+                            tags.iter()
+                                .filter_map(|t| crate::tagging::clean(t))
+                                .any(|t| !i.tags.contains(&t))
+                        }) {
                             touched.insert(id.clone());
                         }
                     }
@@ -294,7 +341,10 @@ impl Library {
                 }
                 Step::RemoveTags { tags } => {
                     for id in &ids {
-                        if self.item(id).is_some_and(|i| i.tags.iter().any(|t| tags.contains(t))) {
+                        if self
+                            .item(id)
+                            .is_some_and(|i| i.tags.iter().any(|t| tags.contains(t)))
+                        {
                             touched.insert(id.clone());
                         }
                     }
@@ -317,7 +367,9 @@ impl Library {
                             continue;
                         }
                         for id in &ids {
-                            let Some(mut item) = self.item(id).cloned() else { continue };
+                            let Some(mut item) = self.item(id).cloned() else {
+                                continue;
+                            };
                             if crate::autotag::join_folder(&mut item, &self.metadata.folders, fid) {
                                 self.update_item(item)?;
                                 touched.insert(id.clone());
@@ -327,7 +379,9 @@ impl Library {
                 }
                 Step::RemoveFolders { folders } => {
                     for id in &ids {
-                        let Some(mut item) = self.item(id).cloned() else { continue };
+                        let Some(mut item) = self.item(id).cloned() else {
+                            continue;
+                        };
                         let before = item.folders.len();
                         item.folders.retain(|f| !folders.contains(f));
                         if item.folders.len() != before {
@@ -338,7 +392,9 @@ impl Library {
                 }
                 Step::ClearFolders => {
                     for id in &ids {
-                        let Some(mut item) = self.item(id).cloned() else { continue };
+                        let Some(mut item) = self.item(id).cloned() else {
+                            continue;
+                        };
                         if !item.folders.is_empty() {
                             item.folders.clear();
                             self.update_item(item)?;
@@ -349,7 +405,9 @@ impl Library {
                 Step::Rating { rating } => {
                     let rating = (*rating).min(5);
                     for id in &ids {
-                        let Some(mut item) = self.item(id).cloned() else { continue };
+                        let Some(mut item) = self.item(id).cloned() else {
+                            continue;
+                        };
                         let now = item.extra.get("star").and_then(Value::as_u64).unwrap_or(0);
                         if now == u64::from(rating) {
                             continue;
@@ -374,8 +432,22 @@ impl Library {
     /// each AI step taking its results from `outputs`, keyed by the step's
     /// index and the item's id. An item with no result for an AI step is
     /// left as it is by that step.
-    pub fn run_steps_with(&mut self, ids: &[String], steps: &[Step], outputs: &HashMap<(usize, String), StepOutput>) -> Result<RunReport> {
-        let state = |lib: &Library, id: &String| lib.item(id).filter(|i| !i.is_deleted).map(|i| (i.tags.clone(), i.folders.clone(), i.annotation.clone(), i.extra.get("star").cloned()));
+    pub fn run_steps_with(
+        &mut self,
+        ids: &[String],
+        steps: &[Step],
+        outputs: &HashMap<(usize, String), StepOutput>,
+    ) -> Result<RunReport> {
+        let state = |lib: &Library, id: &String| {
+            lib.item(id).filter(|i| !i.is_deleted).map(|i| {
+                (
+                    i.tags.clone(),
+                    i.folders.clone(),
+                    i.annotation.clone(),
+                    i.extra.get("star").cloned(),
+                )
+            })
+        };
         let before: Vec<_> = ids.iter().map(|id| state(self, id)).collect();
         let mut report = RunReport::default();
         for (n, step) in steps.iter().enumerate() {
@@ -408,7 +480,11 @@ impl Library {
                 }
             }
         }
-        report.changed = ids.iter().zip(&before).filter(|(id, was)| state(self, id) != **was).count();
+        report.changed = ids
+            .iter()
+            .zip(&before)
+            .filter(|(id, was)| state(self, id) != **was)
+            .count();
         Ok(report)
     }
 }
@@ -430,7 +506,12 @@ mod tests {
         assert!(a.iter().all(|a| a.runnable));
         assert_eq!(a[0].shortcut.as_deref(), Some("Command + Shift + 1"));
         assert_eq!(a[1].shortcut, None, "an empty string is no shortcut");
-        assert_eq!(a[0].steps[0], Step::AddTags { tags: s(&["reference", "to sort"]) });
+        assert_eq!(
+            a[0].steps[0],
+            Step::AddTags {
+                tags: s(&["reference", "to sort"])
+            }
+        );
         assert_eq!(a[0].steps[3], Step::Rating { rating: 4 });
         assert_eq!(a[1].steps[..2], [Step::ClearTags, Step::ClearFolders]);
     }
@@ -450,7 +531,10 @@ mod tests {
         let text = r#"[{"name":"Describe","id":"X1","prompt":"Write a note","model":{"n":1.5},"shortcut":"Command + 7"},{"id":"X2","name":"Mine","shortcut":"","steps":[{"type":"rating","rating":2}]}]"#;
         let mut f = ActionsFile::parse(text).unwrap();
         let a = f.actions();
-        assert!(!a[0].runnable, "unknown fields mean another program runs it");
+        assert!(
+            !a[0].runnable,
+            "unknown fields mean another program runs it"
+        );
         assert_eq!(a[0].shortcut.as_deref(), Some("Command + 7"));
         assert!(a[1].runnable);
         let mut mine = a[1].clone();
@@ -464,7 +548,11 @@ mod tests {
         let y = f.actions().remove(0);
         assert!(!y.runnable);
         f.put(&y);
-        assert_eq!(f.to_text(), odd, "an entry falcon can't run keeps its steps");
+        assert_eq!(
+            f.to_text(),
+            odd,
+            "an entry falcon can't run keeps its steps"
+        );
     }
 
     #[test]
@@ -481,7 +569,10 @@ mod tests {
         let id = f.duplicate("MA1B2C3D4E5F6", "Copy").unwrap();
         let a = f.actions();
         assert_eq!(a[1].id, id);
-        assert_eq!((a[1].name.as_str(), a[1].shortcut.as_deref()), ("Copy", None));
+        assert_eq!(
+            (a[1].name.as_str(), a[1].shortcut.as_deref()),
+            ("Copy", None)
+        );
         assert_eq!(a[1].steps, a[0].steps);
         f.reorder(&id, 0);
         assert_eq!(f.actions()[0].id, id);
@@ -499,7 +590,11 @@ mod tests {
         let f = ActionsFile::parse(SAMPLE).unwrap();
         f.save(&path).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), SAMPLE);
-        assert_eq!(fs::read_dir(d.path().join("actions")).unwrap().count(), 1, "no temp file left");
+        assert_eq!(
+            fs::read_dir(d.path().join("actions")).unwrap().count(),
+            1,
+            "no temp file left"
+        );
         assert_eq!(ActionsFile::load(&path).unwrap(), f);
         fs::write(&path, "{oops").unwrap();
         assert!(ActionsFile::load(&path).is_err());
@@ -512,7 +607,10 @@ mod tests {
         let blocked = d.path().join("k.json");
         fs::create_dir(&blocked).unwrap();
         assert!(ActionsFile::parse(SAMPLE).unwrap().save(&blocked).is_err());
-        let names: Vec<_> = fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let names: Vec<_> = fs::read_dir(d.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(names, ["k.json"], "the temp file is gone");
         assert!(blocked.is_dir());
         // The temp file can't be made: the old file stays whole.
@@ -540,11 +638,25 @@ mod tests {
         fs::create_dir_all(&b).unwrap();
         assert_ne!(library_key(&a), library_key(&b));
         assert_eq!(library_key(&a).len(), 16);
-        assert_eq!(library_key(&a), library_key(&d.path().join("A.library/")), "a trailing slash is the same library");
-        assert_eq!(library_key(&a), library_key(&d.path().join("B.library/../A.library")), "resolved before hashing");
+        assert_eq!(
+            library_key(&a),
+            library_key(&d.path().join("A.library/")),
+            "a trailing slash is the same library"
+        );
+        assert_eq!(
+            library_key(&a),
+            library_key(&d.path().join("B.library/../A.library")),
+            "resolved before hashing"
+        );
         let dir = Path::new("/app/actions");
-        assert_eq!(store_path(dir, &a), dir.join(format!("{}.json", library_key(&a))));
-        assert!(!store_path(dir, &a).starts_with(&a), "never inside the library");
+        assert_eq!(
+            store_path(dir, &a),
+            dir.join(format!("{}.json", library_key(&a)))
+        );
+        assert!(
+            !store_path(dir, &a).starts_with(&a),
+            "never inside the library"
+        );
     }
 
     fn folder(lib: &mut Library, name: &str) -> String {
@@ -552,7 +664,12 @@ mod tests {
     }
 
     fn star(lib: &Library, id: &str) -> u64 {
-        lib.item(id).unwrap().extra.get("star").and_then(Value::as_u64).unwrap_or(0)
+        lib.item(id)
+            .unwrap()
+            .extra
+            .get("star")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
     }
 
     #[test]
@@ -561,18 +678,59 @@ mod tests {
         let mut lib = library(d.path(), &[&["inbox", "x"], &["y"], &["inbox"]]);
         let (f1, f2) = (folder(&mut lib, "One"), folder(&mut lib, "Two"));
         let ids = s(&["A1", "A2"]);
-        let r = lib.run_steps(&ids, &[Step::AddTags { tags: s(&["ref"]) }, Step::RemoveTags { tags: s(&["inbox"]) }]).unwrap();
+        let r = lib
+            .run_steps(
+                &ids,
+                &[
+                    Step::AddTags { tags: s(&["ref"]) },
+                    Step::RemoveTags {
+                        tags: s(&["inbox"]),
+                    },
+                ],
+            )
+            .unwrap();
         assert_eq!(r.changed, 2);
         assert_eq!(lib.item("A1").unwrap().tags, s(&["x", "ref"]));
         assert_eq!(lib.item("A2").unwrap().tags, s(&["y", "ref"]));
-        assert_eq!(lib.item("A3").unwrap().tags, s(&["inbox"]), "only the selection");
-        lib.run_steps(&ids, &[Step::AddFolders { folders: vec![f1.clone(), f2.clone()] }]).unwrap();
-        assert_eq!(lib.item("A1").unwrap().folders, vec![f1.clone(), f2.clone()]);
-        lib.run_steps(&ids, &[Step::RemoveFolders { folders: vec![f1.clone()] }]).unwrap();
+        assert_eq!(
+            lib.item("A3").unwrap().tags,
+            s(&["inbox"]),
+            "only the selection"
+        );
+        lib.run_steps(
+            &ids,
+            &[Step::AddFolders {
+                folders: vec![f1.clone(), f2.clone()],
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            lib.item("A1").unwrap().folders,
+            vec![f1.clone(), f2.clone()]
+        );
+        lib.run_steps(
+            &ids,
+            &[Step::RemoveFolders {
+                folders: vec![f1.clone()],
+            }],
+        )
+        .unwrap();
         assert_eq!(lib.item("A2").unwrap().folders, vec![f2.clone()]);
         lib.run_steps(&ids, &[Step::Rating { rating: 3 }]).unwrap();
-        assert_eq!((star(&lib, "A1"), star(&lib, "A2"), star(&lib, "A3")), (3, 3, 0));
-        let r = lib.run_steps(&ids, &[Step::ClearTags, Step::ClearFolders, Step::Rating { rating: 0 }]).unwrap();
+        assert_eq!(
+            (star(&lib, "A1"), star(&lib, "A2"), star(&lib, "A3")),
+            (3, 3, 0)
+        );
+        let r = lib
+            .run_steps(
+                &ids,
+                &[
+                    Step::ClearTags,
+                    Step::ClearFolders,
+                    Step::Rating { rating: 0 },
+                ],
+            )
+            .unwrap();
         assert_eq!(r.changed, 2);
         let a1 = lib.item("A1").unwrap();
         assert!(a1.tags.is_empty() && a1.folders.is_empty() && !a1.extra.contains_key("star"));
@@ -586,9 +744,17 @@ mod tests {
     fn steps_run_in_order() {
         let d = tempfile::tempdir().unwrap();
         let mut lib = library(d.path(), &[&["a"]]);
-        lib.run_steps(&s(&["A1"]), &[Step::ClearTags, Step::AddTags { tags: s(&["b"]) }]).unwrap();
+        lib.run_steps(
+            &s(&["A1"]),
+            &[Step::ClearTags, Step::AddTags { tags: s(&["b"]) }],
+        )
+        .unwrap();
         assert_eq!(lib.item("A1").unwrap().tags, s(&["b"]));
-        lib.run_steps(&s(&["A1"]), &[Step::AddTags { tags: s(&["c"]) }, Step::ClearTags]).unwrap();
+        lib.run_steps(
+            &s(&["A1"]),
+            &[Step::AddTags { tags: s(&["c"]) }, Step::ClearTags],
+        )
+        .unwrap();
         assert!(lib.item("A1").unwrap().tags.is_empty());
     }
 
@@ -600,13 +766,26 @@ mod tests {
         let mut gone = lib.item("A2").unwrap().clone();
         gone.is_deleted = true;
         lib.update_item(gone).unwrap();
-        let r = lib.run_steps(&s(&["A1", "A2"]), &[Step::AddFolders { folders: vec!["NOPE".into(), f.clone()] }, Step::Rating { rating: 9 }]).unwrap();
+        let r = lib
+            .run_steps(
+                &s(&["A1", "A2"]),
+                &[
+                    Step::AddFolders {
+                        folders: vec!["NOPE".into(), f.clone()],
+                    },
+                    Step::Rating { rating: 9 },
+                ],
+            )
+            .unwrap();
         assert_eq!(r.missing_folders, s(&["NOPE"]));
         assert_eq!(r.changed, 1);
         assert_eq!(lib.item("A1").unwrap().folders, vec![f]);
         assert_eq!(star(&lib, "A1"), 5, "ratings cap at five");
         let a2 = lib.item("A2").unwrap();
-        assert!(a2.is_deleted && a2.folders.is_empty(), "a trashed item is not restored");
+        assert!(
+            a2.is_deleted && a2.folders.is_empty(),
+            "a trashed item is not restored"
+        );
     }
 
     #[test]
@@ -615,7 +794,14 @@ mod tests {
         let f = ActionsFile::parse(text).unwrap();
         let a = f.actions().remove(0);
         assert!(a.runnable);
-        assert_eq!(a.steps, [Step::AutoTag, Step::Describe { replace: true }, Step::Describe { replace: false }]);
+        assert_eq!(
+            a.steps,
+            [
+                Step::AutoTag,
+                Step::Describe { replace: true },
+                Step::Describe { replace: false }
+            ]
+        );
         assert!(a.steps.iter().all(Step::is_ai));
         assert!(!Step::Rating { rating: 1 }.is_ai());
         let mut g = ActionsFile::default();
@@ -627,13 +813,26 @@ mod tests {
     fn outputs_apply_in_step_order_with_the_rule_steps() {
         let d = tempfile::tempdir().unwrap();
         let mut lib = library(d.path(), &[&["old"], &["kept"], &[]]);
-        let steps = [Step::ClearTags, Step::AutoTag, Step::Describe { replace: true }, Step::Rating { rating: 2 }];
+        let steps = [
+            Step::ClearTags,
+            Step::AutoTag,
+            Step::Describe { replace: true },
+            Step::Rating { rating: 2 },
+        ];
         let outputs = HashMap::from([
-            ((1, "A1".to_string()), StepOutput::Tags(s(&["new", " new ", ""]))),
-            ((2, "A1".to_string()), StepOutput::Description("A cat.".into())),
+            (
+                (1, "A1".to_string()),
+                StepOutput::Tags(s(&["new", " new ", ""])),
+            ),
+            (
+                (2, "A1".to_string()),
+                StepOutput::Description("A cat.".into()),
+            ),
             ((1, "A3".to_string()), StepOutput::Tags(s(&["other"]))),
         ]);
-        let r = lib.run_steps_with(&s(&["A1", "A3"]), &steps, &outputs).unwrap();
+        let r = lib
+            .run_steps_with(&s(&["A1", "A3"]), &steps, &outputs)
+            .unwrap();
         assert_eq!(r.changed, 2);
         let a1 = lib.item("A1").unwrap();
         assert_eq!(a1.tags, s(&["new"]), "added after the clear, once");
@@ -644,7 +843,12 @@ mod tests {
         assert_eq!(a3.annotation, "");
         assert_eq!(lib.item("A2").unwrap().tags, s(&["kept"]), "not in the run");
         // run_steps alone ignores the AI steps.
-        let r = lib.run_steps(&s(&["A2"]), &[Step::AutoTag, Step::Describe { replace: true }]).unwrap();
+        let r = lib
+            .run_steps(
+                &s(&["A2"]),
+                &[Step::AutoTag, Step::Describe { replace: true }],
+            )
+            .unwrap();
         assert_eq!(r.changed, 0);
     }
 
@@ -661,13 +865,34 @@ mod tests {
             ((0, "A2".to_string()), StepOutput::Tags(s(&["n"]))),
         ]);
         lib.begin_transaction("Run");
-        let r = lib.run_steps_with(&s(&["A1", "A2"]), &[Step::AutoTag, Step::Describe { replace: true }], &outputs).unwrap();
+        let r = lib
+            .run_steps_with(
+                &s(&["A1", "A2"]),
+                &[Step::AutoTag, Step::Describe { replace: true }],
+                &outputs,
+            )
+            .unwrap();
         let tx = lib.end_transaction().unwrap();
         assert_eq!(r.changed, 1);
-        assert!(lib.item("A2").unwrap().tags.is_empty(), "a trashed item is left alone");
-        assert_eq!((lib.item("A1").unwrap().tags.len(), lib.item("A1").unwrap().annotation.as_str()), (2, "d"));
+        assert!(
+            lib.item("A2").unwrap().tags.is_empty(),
+            "a trashed item is left alone"
+        );
+        assert_eq!(
+            (
+                lib.item("A1").unwrap().tags.len(),
+                lib.item("A1").unwrap().annotation.as_str()
+            ),
+            (2, "d")
+        );
         lib.revert(tx).unwrap();
-        assert_eq!((lib.item("A1").unwrap().tags.clone(), lib.item("A1").unwrap().annotation.as_str()), (s(&["a"]), ""));
+        assert_eq!(
+            (
+                lib.item("A1").unwrap().tags.clone(),
+                lib.item("A1").unwrap().annotation.as_str()
+            ),
+            (s(&["a"]), "")
+        );
     }
 
     #[test]
@@ -675,16 +900,39 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let mut lib = library(d.path(), &[&["a"], &["b"]]);
         let f = folder(&mut lib, "F");
-        let snap = |lib: &Library| lib.items().iter().map(|i| (i.tags.clone(), i.folders.clone(), i.extra.get("star").cloned())).collect::<Vec<_>>();
+        let snap = |lib: &Library| {
+            lib.items()
+                .iter()
+                .map(|i| {
+                    (
+                        i.tags.clone(),
+                        i.folders.clone(),
+                        i.extra.get("star").cloned(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
         let before = snap(&lib);
         let tags_before = lib.tags.clone();
         lib.begin_transaction("Run");
-        lib.run_steps(&s(&["A1", "A2"]), &[Step::AddTags { tags: s(&["n"]) }, Step::AddFolders { folders: vec![f] }, Step::Rating { rating: 2 }, Step::RemoveTags { tags: s(&["a"]) }])
-            .unwrap();
+        lib.run_steps(
+            &s(&["A1", "A2"]),
+            &[
+                Step::AddTags { tags: s(&["n"]) },
+                Step::AddFolders { folders: vec![f] },
+                Step::Rating { rating: 2 },
+                Step::RemoveTags { tags: s(&["a"]) },
+            ],
+        )
+        .unwrap();
         let tx = lib.end_transaction().expect("recorded");
         assert_ne!(snap(&lib), before);
         lib.revert(tx).unwrap();
-        assert_eq!(snap(&lib), before, "every step of the run comes back at once");
+        assert_eq!(
+            snap(&lib),
+            before,
+            "every step of the run comes back at once"
+        );
         assert_eq!(lib.tags, tags_before);
     }
 }

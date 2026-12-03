@@ -90,7 +90,17 @@ impl Default for ActionsState {
 impl ActionsState {
     /// Keeps actions files in `dir`.
     pub fn new(dir: Option<PathBuf>) -> Self {
-        ActionsState { dir, root: None, store: None, file: ActionsFile::default(), defs: Vec::new(), broken: None, panel: Panel::default(), editor: None, ai_reports: Default::default() }
+        ActionsState {
+            dir,
+            root: None,
+            store: None,
+            file: ActionsFile::default(),
+            defs: Vec::new(),
+            broken: None,
+            panel: Panel::default(),
+            editor: None,
+            ai_reports: Default::default(),
+        }
     }
 
     /// Follows the open library: reads its actions when the library
@@ -100,7 +110,11 @@ impl ActionsState {
             return false;
         }
         self.root = root.map(Path::to_path_buf);
-        self.store = self.dir.as_deref().zip(root).map(|(dir, root)| falcon_library::actions::store_path(dir, root));
+        self.store = self
+            .dir
+            .as_deref()
+            .zip(root)
+            .map(|(dir, root)| falcon_library::actions::store_path(dir, root));
         self.panel = Panel::default();
         self.editor = None;
         self.reload();
@@ -137,34 +151,55 @@ impl ActionsState {
 
     /// The Actions menu's entries.
     pub fn menu_entries(&self) -> Vec<crate::menu::ActionEntry> {
-        self.defs.iter().map(|d| crate::menu::ActionEntry { id: d.id.clone(), name: d.name.clone(), chord: chord_of(d), runnable: d.runnable }).collect()
+        self.defs
+            .iter()
+            .map(|d| crate::menu::ActionEntry {
+                id: d.id.clone(),
+                name: d.name.clone(),
+                chord: chord_of(d),
+                runnable: d.runnable,
+            })
+            .collect()
     }
 
     /// Names and chords, for the Shortcuts pane.
     pub fn shortcut_list(&self) -> Vec<(String, Option<KeyboardShortcut>)> {
-        self.defs.iter().map(|d| (d.name.clone(), chord_of(d))).collect()
+        self.defs
+            .iter()
+            .map(|d| (d.name.clone(), chord_of(d)))
+            .collect()
     }
 
     /// The action a key press runs. Modifiers must match exactly, as with
     /// Eagle's menu accelerators.
     pub fn by_press(&self, key: Key, pressed: Modifiers) -> Option<&ActionDef> {
         let p = shortcuts::normalize(pressed);
-        self.defs.iter().find(|d| chord_of(d).is_some_and(|c| c.logical_key == key && shortcuts::normalize(c.modifiers) == p))
+        self.defs.iter().find(|d| {
+            chord_of(d)
+                .is_some_and(|c| c.logical_key == key && shortcuts::normalize(c.modifiers) == p)
+        })
     }
 
     /// What already uses `chord`, other than action `own`: another
     /// action (its name) or a command (its label).
     pub fn conflict(&self, chord: KeyboardShortcut, own: &str, keys: &Shortcuts) -> Option<String> {
-        if let Some(d) = self.defs.iter().find(|d| d.id != own && chord_of(d).is_some_and(|c| shortcuts::same_chord(c, chord))) {
+        if let Some(d) = self
+            .defs
+            .iter()
+            .find(|d| d.id != own && chord_of(d).is_some_and(|c| shortcuts::same_chord(c, chord)))
+        {
             return Some(d.name.clone());
         }
-        keys.used_by(chord).map(|c| crate::locale::tr(shortcuts::spec(c).label).to_string())
+        keys.used_by(chord)
+            .map(|c| crate::locale::tr(shortcuts::spec(c).label).to_string())
     }
 
     /// Applies an edit to the file and writes it. Refused while no library
     /// is open or the file couldn't be read.
     pub fn commit(&mut self, edit: impl FnOnce(&mut ActionsFile)) -> Result<(), String> {
-        let Some(path) = self.store.clone() else { return Err(crate::locale::tr("No library is open").into()) };
+        let Some(path) = self.store.clone() else {
+            return Err(crate::locale::tr("No library is open").into());
+        };
         if let Some(e) = &self.broken {
             return Err(e.clone());
         }
@@ -179,7 +214,11 @@ impl ActionsState {
     /// A run of action `id` on `ids`, if falcon can run it.
     pub fn run_of(&self, id: &str, ids: Vec<String>) -> Option<Run> {
         let d = self.find(id).filter(|d| d.runnable)?;
-        Some(Run { name: d.name.clone(), ids, steps: d.steps.clone() })
+        Some(Run {
+            name: d.name.clone(),
+            ids,
+            steps: d.steps.clone(),
+        })
     }
 }
 
@@ -194,13 +233,18 @@ pub fn copy_name(name: &str, taken: &[&str]) -> String {
     if !taken.contains(&base.as_str()) {
         return base;
     }
-    (2..).map(|n| format!("{base} {n}")).find(|c| !taken.contains(&c.as_str())).unwrap_or(base)
+    (2..)
+        .map(|n| format!("{base} {n}"))
+        .find(|c| !taken.contains(&c.as_str()))
+        .unwrap_or(base)
 }
 
 /// The actions whose name contains every word of `query`, ignoring case.
 pub fn filter<'a>(defs: &'a [ActionDef], query: &str) -> Vec<&'a ActionDef> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    defs.iter().filter(|d| words.iter().all(|w| d.name.to_lowercase().contains(w))).collect()
+    defs.iter()
+        .filter(|d| words.iter().all(|w| d.name.to_lowercase().contains(w)))
+        .collect()
 }
 
 /// A state keeping its files in `<tmp>/app/actions`, following the
@@ -231,7 +275,10 @@ mod tests {
     fn follows_the_library() {
         let (d, mut s) = state_with(TWO);
         assert_eq!(s.defs().len(), 2);
-        assert!(!s.follow(Some(&d.path().join("T.library"))), "the same library isn't read again");
+        assert!(
+            !s.follow(Some(&d.path().join("T.library"))),
+            "the same library isn't read again"
+        );
         assert!(s.follow(None));
         assert!(s.menu_entries().is_empty());
         assert!(s.store().is_none());
@@ -244,7 +291,10 @@ mod tests {
         let (_d, mut s) = state_with("{not json");
         assert!(s.defs().is_empty() && s.broken.is_some());
         assert!(s.commit(|f| f.remove("A")).is_err());
-        assert_eq!(std::fs::read_to_string(s.store().unwrap()).unwrap(), "{not json");
+        assert_eq!(
+            std::fs::read_to_string(s.store().unwrap()).unwrap(),
+            "{not json"
+        );
     }
 
     #[test]
@@ -268,11 +318,38 @@ mod tests {
     #[test]
     fn shortcuts_match_exactly() {
         let (_d, s) = state_with(TWO);
-        let cmd_shift = Modifiers { shift: true, ..Modifiers::COMMAND };
-        assert_eq!(s.by_press(Key::Num1, cmd_shift).map(|d| d.id.as_str()), Some("A"));
-        assert_eq!(s.by_press(Key::Num1, Modifiers { shift: true, mac_cmd: true, ..Modifiers::NONE }).map(|d| d.id.as_str()), Some("A"), "⌘ as reported on a Mac");
+        let cmd_shift = Modifiers {
+            shift: true,
+            ..Modifiers::COMMAND
+        };
+        assert_eq!(
+            s.by_press(Key::Num1, cmd_shift).map(|d| d.id.as_str()),
+            Some("A")
+        );
+        assert_eq!(
+            s.by_press(
+                Key::Num1,
+                Modifiers {
+                    shift: true,
+                    mac_cmd: true,
+                    ..Modifiers::NONE
+                }
+            )
+            .map(|d| d.id.as_str()),
+            Some("A"),
+            "⌘ as reported on a Mac"
+        );
         assert!(s.by_press(Key::Num1, Modifiers::COMMAND).is_none());
-        assert!(s.by_press(Key::Num1, Modifiers { alt: true, ..cmd_shift }).is_none());
+        assert!(
+            s.by_press(
+                Key::Num1,
+                Modifiers {
+                    alt: true,
+                    ..cmd_shift
+                }
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -280,8 +357,15 @@ mod tests {
         let (_d, s) = state_with(TWO);
         let keys = Shortcuts::default();
         let c = |text: &str| shortcuts::parse(text).unwrap();
-        assert_eq!(s.conflict(c("Command + Shift + 1"), "B", &keys).as_deref(), Some("Tag as reference"));
-        assert_eq!(s.conflict(c("Command + Shift + 1"), "A", &keys), None, "its own key");
+        assert_eq!(
+            s.conflict(c("Command + Shift + 1"), "B", &keys).as_deref(),
+            Some("Tag as reference")
+        );
+        assert_eq!(
+            s.conflict(c("Command + Shift + 1"), "A", &keys),
+            None,
+            "its own key"
+        );
         // ⌘T adds tags; G opens the Actions panel.
         assert!(s.conflict(c("Command + T"), "B", &keys).is_some());
         assert!(s.conflict(c("G"), "B", &keys).is_some());
@@ -291,26 +375,45 @@ mod tests {
     #[test]
     fn copies_get_free_names_and_search_matches_words() {
         assert_eq!(copy_name("Sort", &[]), "Sort Copy");
-        assert_eq!(copy_name("Sort", &["Sort Copy", "Sort Copy 2"]), "Sort Copy 3");
+        assert_eq!(
+            copy_name("Sort", &["Sort Copy", "Sort Copy 2"]),
+            "Sort Copy 3"
+        );
         let f = ActionsFile::parse(TWO).unwrap().actions();
         assert_eq!(filter(&f, "").len(), 2);
-        assert_eq!(filter(&f, "REF tag").iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["A"]);
+        assert_eq!(
+            filter(&f, "REF tag")
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            ["A"]
+        );
         assert!(filter(&f, "nothing").is_empty());
     }
 
     #[test]
     fn runs_with_ai_steps_are_marked() {
-        let (_d, s) = state_with(r#"[{"id":"A","name":"AI","shortcut":"","steps":[{"type":"rating","rating":1},{"type":"describe"}]},{"id":"B","name":"Rule","shortcut":"","steps":[{"type":"clearTag"}]}]"#);
+        let (_d, s) = state_with(
+            r#"[{"id":"A","name":"AI","shortcut":"","steps":[{"type":"rating","rating":1},{"type":"describe"}]},{"id":"B","name":"Rule","shortcut":"","steps":[{"type":"clearTag"}]}]"#,
+        );
         assert!(s.run_of("A", vec!["I".into()]).unwrap().has_ai());
         assert!(!s.run_of("B", vec!["I".into()]).unwrap().has_ai());
     }
 
     #[test]
     fn runs_only_what_falcon_understands() {
-        let (_d, s) = state_with(r#"[{"id":"P","name":"AI","shortcut":"","prompt":"x"},{"id":"B","name":"Rate","shortcut":"","steps":[{"type":"rating","rating":1}]}]"#);
+        let (_d, s) = state_with(
+            r#"[{"id":"P","name":"AI","shortcut":"","prompt":"x"},{"id":"B","name":"Rate","shortcut":"","steps":[{"type":"rating","rating":1}]}]"#,
+        );
         assert!(s.run_of("P", vec!["I".into()]).is_none());
         let r = s.run_of("B", vec!["I".into()]).unwrap();
         assert_eq!(r.steps, [Step::Rating { rating: 1 }]);
-        assert_eq!(s.menu_entries().iter().map(|e| e.runnable).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(
+            s.menu_entries()
+                .iter()
+                .map(|e| e.runnable)
+                .collect::<Vec<_>>(),
+            [false, true]
+        );
     }
 }

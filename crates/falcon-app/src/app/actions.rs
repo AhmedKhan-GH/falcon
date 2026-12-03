@@ -23,7 +23,9 @@ pub(crate) fn needs_confirm(n: usize, threshold: usize) -> bool {
 
 /// Library changes requested while drawing, applied at the end of a frame.
 pub(crate) enum Action {
-    CreateFolder { parent: Option<String> },
+    CreateFolder {
+        parent: Option<String>,
+    },
     /// A new folder right after this one, among its siblings.
     CreateSibling(String),
     /// Items taken out of a folder (Edit ▸ Remove from Folder).
@@ -96,7 +98,10 @@ pub(crate) enum Action {
     /// values and the rest go to the Trash (`falcon_library::merge`).
     MergeDuplicates(Vec<falcon_library::merge::Merge>),
     /// The duplicate dialog's answer for these held files.
-    ResolveDuplicates(Vec<crate::import_dupes::Pending>, crate::import_dupes::Choice),
+    ResolveDuplicates(
+        Vec<crate::import_dupes::Pending>,
+        crate::import_dupes::Choice,
+    ),
     /// An action's steps run on items (`actions/`).
     RunSteps(crate::actions::Run),
 }
@@ -122,12 +127,20 @@ pub(crate) fn action_label(action: &Action) -> String {
         Action::SetSmartDescription(..) => tr("Edit smart folder description").into(),
         Action::AddToFolder(ids, _) => trf("Add {n} to folder", &[("n", &ids.len())]),
         Action::OpenFiles(files, _) => tr_n(files.len(), "Open {n} file", "Open {n} files"),
-        Action::DropOnFolder(ids, _, logic::FolderDrop::Move(_)) => trf("Move {n} to folder", &[("n", &ids.len())]),
-        Action::DropOnFolder(ids, _, logic::FolderDrop::Add) => trf("Add {n} to folder", &[("n", &ids.len())]),
+        Action::DropOnFolder(ids, _, logic::FolderDrop::Move(_)) => {
+            trf("Move {n} to folder", &[("n", &ids.len())])
+        }
+        Action::DropOnFolder(ids, _, logic::FolderDrop::Add) => {
+            trf("Add {n} to folder", &[("n", &ids.len())])
+        }
         Action::Trash(ids, true) => trf("Move {n} to Trash", &[("n", &ids.len())]),
-        Action::Background(ids, _) => trf("Set the thumbnail background of {n}", &[("n", &ids.len())]),
+        Action::Background(ids, _) => {
+            trf("Set the thumbnail background of {n}", &[("n", &ids.len())])
+        }
         Action::Trash(ids, false) => trf("Restore {n}", &[("n", &ids.len())]),
-        Action::TrashAsk(ids) | Action::TrashInFolder(ids, _, false) => trf("Move {n} to Trash", &[("n", &ids.len())]),
+        Action::TrashAsk(ids) | Action::TrashInFolder(ids, _, false) => {
+            trf("Move {n} to Trash", &[("n", &ids.len())])
+        }
         Action::TrashInFolder(ids, _, true) => trf("Remove {n} from folder", &[("n", &ids.len())]),
         Action::DeletePermanently(ids) => trf("Delete {n}", &[("n", &ids.len())]),
         Action::EmptyTrash => tr("Empty Trash").into(),
@@ -154,7 +167,9 @@ pub(crate) fn action_label(action: &Action) -> String {
         Action::PlaceQuick(..) => tr("Move in Quick Access").into(),
         Action::Organize(a) => organize_label(a),
         Action::MergeDuplicates(m) => tr_n(m.len(), "Merge {n} duplicate", "Merge {n} duplicates"),
-        Action::ResolveDuplicates(files, crate::import_dupes::Choice::UseExisting) => trf("Use existing for {n}", &[("n", &files.len())]),
+        Action::ResolveDuplicates(files, crate::import_dupes::Choice::UseExisting) => {
+            trf("Use existing for {n}", &[("n", &files.len())])
+        }
         Action::ResolveDuplicates(files, _) => trf("Import {n}", &[("n", &files.len())]),
         Action::Edit(op) => op.label(),
         Action::Folders(a) => a.label(),
@@ -202,7 +217,10 @@ pub(crate) fn undo_label(labels: &[String]) -> String {
     match labels {
         [] => tr("Edit item").into(),
         [one] => one.clone(),
-        [first, rest @ ..] => trf("{first} and {n} more", &[("first", first), ("n", &rest.len())]),
+        [first, rest @ ..] => trf(
+            "{first} and {n} more",
+            &[("first", first), ("n", &rest.len())],
+        ),
     }
 }
 
@@ -234,28 +252,36 @@ impl App {
             self.ws.frame_labels.push(action_label(&action));
             let sound = super::sounds::action_sound(&action);
             let result = match action {
-                Action::CreateFolder { parent } => lib.create_folder(parent.as_deref(), tr("Untitled")).and_then(|id| {
-                    if let Some(p) = parent {
-                        // Eagle puts a new subfolder first among its siblings.
-                        lib.reorder_folder(&id, Some(&p), 0)?;
-                        self.ws.collapsed.remove(&p);
-                        self.folder_emoji.store.copy(&p, &id);
-                    }
-                    self.ws.renaming = Some((id, tr("Untitled").into()));
-                    Ok(())
-                }),
-                Action::CreateSibling(of) => match crate::organize::locate(&lib.metadata.folders, &of).map(|(p, at)| (p.map(str::to_string), at)) {
-                    Some((parent, at)) => lib.create_folder(parent.as_deref(), tr("Untitled")).and_then(|id| {
-                        lib.reorder_folder(&id, parent.as_deref(), at + 1)?;
-                        if let Some(p) = &parent {
-                            self.ws.collapsed.remove(p);
-                            self.folder_emoji.store.copy(p, &id);
+                Action::CreateFolder { parent } => lib
+                    .create_folder(parent.as_deref(), tr("Untitled"))
+                    .and_then(|id| {
+                        if let Some(p) = parent {
+                            // Eagle puts a new subfolder first among its siblings.
+                            lib.reorder_folder(&id, Some(&p), 0)?;
+                            self.ws.collapsed.remove(&p);
+                            self.folder_emoji.store.copy(&p, &id);
                         }
                         self.ws.renaming = Some((id, tr("Untitled").into()));
                         Ok(())
                     }),
-                    None => Ok(()),
-                },
+                Action::CreateSibling(of) => {
+                    match crate::organize::locate(&lib.metadata.folders, &of)
+                        .map(|(p, at)| (p.map(str::to_string), at))
+                    {
+                        Some((parent, at)) => lib
+                            .create_folder(parent.as_deref(), tr("Untitled"))
+                            .and_then(|id| {
+                                lib.reorder_folder(&id, parent.as_deref(), at + 1)?;
+                                if let Some(p) = &parent {
+                                    self.ws.collapsed.remove(p);
+                                    self.folder_emoji.store.copy(p, &id);
+                                }
+                                self.ws.renaming = Some((id, tr("Untitled").into()));
+                                Ok(())
+                            }),
+                        None => Ok(()),
+                    }
+                }
                 Action::RemoveFromFolder(ids, fid) => {
                     let mut r = Ok(());
                     let mut n = 0;
@@ -268,8 +294,12 @@ impl App {
                             n += 1;
                         }
                     }
-                    let name = logic::find_folder(&lib.metadata.folders, &fid).map_or_else(String::new, |f| f.name.clone());
-                    self.flash_undo(trf("Removed {n} from {name}", &[("n", &n), ("name", &name)]));
+                    let name = logic::find_folder(&lib.metadata.folders, &fid)
+                        .map_or_else(String::new, |f| f.name.clone());
+                    self.flash_undo(trf(
+                        "Removed {n} from {name}",
+                        &[("n", &n), ("name", &name)],
+                    ));
                     r
                 }
                 Action::RenameFolder(id, name) => lib.rename_folder(&id, &name),
@@ -282,19 +312,26 @@ impl App {
                     r
                 }
                 Action::SetFolderDescription(id, text) => lib.set_folder_description(&id, &text),
-                Action::SetSmartDescription(id, text) => lib.set_smart_folder_description(&id, &text),
+                Action::SetSmartDescription(id, text) => {
+                    lib.set_smart_folder_description(&id, &text)
+                }
                 Action::AddToFolder(ids, fid) => {
                     self.note_folder_use(std::slice::from_ref(&fid));
                     let n = ids.len();
                     let mut r = Ok(());
                     for id in ids {
                         if let Some(mut item) = lib.item(&id).cloned()
-                            && falcon_library::autotag::join_folder(&mut item, &lib.metadata.folders, &fid)
+                            && falcon_library::autotag::join_folder(
+                                &mut item,
+                                &lib.metadata.folders,
+                                &fid,
+                            )
                         {
                             r = r.and(lib.update_item(item));
                         }
                     }
-                    let name = logic::find_folder(&lib.metadata.folders, &fid).map_or_else(String::new, |f| f.name.clone());
+                    let name = logic::find_folder(&lib.metadata.folders, &fid)
+                        .map_or_else(String::new, |f| f.name.clone());
                     self.flash_folder(trf("Added {n} to", &[("n", &n)]), &name, &fid, true);
                     r
                 }
@@ -302,7 +339,8 @@ impl App {
                     self.note_folder_use(std::slice::from_ref(&fid));
                     let mut r = Ok(());
                     let mut moved = Vec::new();
-                    let tags = falcon_library::autotag::folder_auto_tags(&lib.metadata.folders, &fid);
+                    let tags =
+                        falcon_library::autotag::folder_auto_tags(&lib.metadata.folders, &fid);
                     for id in &ids {
                         if let Some(mut item) = lib.item(id).cloned()
                             && logic::apply_folder_drop(&mut item, &fid, &op, &tags)
@@ -319,15 +357,20 @@ impl App {
                         let moved: Vec<String> = moved.into_iter().cloned().collect();
                         self.select_after_removal(&moved);
                     }
-                    let name = logic::find_folder(&lib.metadata.folders, &fid).map_or_else(String::new, |f| f.name.clone());
+                    let name = logic::find_folder(&lib.metadata.folders, &fid)
+                        .map_or_else(String::new, |f| f.name.clone());
                     self.flash_folder(logic::folder_drop_lead(&op, ids.len()), &name, &fid, true);
                     r
                 }
-                Action::CreateSmart(name, conditions) => lib.create_smart_folder(&name, conditions).map(|id| {
-                    self.ws.scope = Scope::Smart(id);
-                    self.ws.selected.clear();
-                }),
-                Action::UpdateSmart(id, name, conditions) => lib.update_smart_folder(&id, &name, conditions),
+                Action::CreateSmart(name, conditions) => {
+                    lib.create_smart_folder(&name, conditions).map(|id| {
+                        self.ws.scope = Scope::Smart(id);
+                        self.ws.selected.clear();
+                    })
+                }
+                Action::UpdateSmart(id, name, conditions) => {
+                    lib.update_smart_folder(&id, &name, conditions)
+                }
                 Action::DeleteSmart(id) => {
                     if self.ws.scope == Scope::Smart(id.clone()) {
                         self.ws.scope = Scope::All;
@@ -335,14 +378,22 @@ impl App {
                     lib.delete_smart_folder(&id)
                 }
                 Action::Arrange(how) => match self.ws.scope.clone() {
-                    Scope::Folder(id) => match crate::organize::arrange(&lib.metadata.folders, &id, how) {
-                        Some((parent, index)) => lib.reorder_folder(&id, parent.as_deref(), index),
-                        None => Ok(()),
-                    },
-                    Scope::Smart(id) => match crate::organize::arrange(&lib.smart_folders(), &id, how) {
-                        Some((parent, index)) => lib.move_smart_folder(&id, parent.as_deref(), index),
-                        None => Ok(()),
-                    },
+                    Scope::Folder(id) => {
+                        match crate::organize::arrange(&lib.metadata.folders, &id, how) {
+                            Some((parent, index)) => {
+                                lib.reorder_folder(&id, parent.as_deref(), index)
+                            }
+                            None => Ok(()),
+                        }
+                    }
+                    Scope::Smart(id) => {
+                        match crate::organize::arrange(&lib.smart_folders(), &id, how) {
+                            Some((parent, index)) => {
+                                lib.move_smart_folder(&id, parent.as_deref(), index)
+                            }
+                            None => Ok(()),
+                        }
+                    }
                     _ => Ok(()),
                 },
                 Action::MoveFolder(id, parent) => {
@@ -351,19 +402,39 @@ impl App {
                     }
                     lib.move_folder(&id, parent.as_deref())
                 }
-                Action::AddTags(ids, tags, group) => lib.add_tags_to_items(&ids, &tags).and_then(|_| match group {
-                    Some((g, new)) if !new.is_empty() => lib.add_tags_to_group(&g, &new),
-                    _ => Ok(()),
+                Action::AddTags(ids, tags, group) => {
+                    lib.add_tags_to_items(&ids, &tags)
+                        .and_then(|_| match group {
+                            Some((g, new)) if !new.is_empty() => lib.add_tags_to_group(&g, &new),
+                            _ => Ok(()),
+                        })
+                }
+                Action::RemoveTags(ids, tags) => {
+                    lib.remove_tags_from_items(&ids, &tags).map(|_| ())
+                }
+                Action::PasteTags(ids, tags) => lib.paste_tags(&ids, &tags).map(|n| {
+                    self.flash_undo(tr_nf(
+                        n,
+                        "Pasted {tags} to {n} item",
+                        "Pasted {tags} to {n} items",
+                        &[("tags", &tr_n(tags.len(), "{n} tag", "{n} tags"))],
+                    ))
                 }),
-                Action::RemoveTags(ids, tags) => lib.remove_tags_from_items(&ids, &tags).map(|_| ()),
-                Action::PasteTags(ids, tags) => lib.paste_tags(&ids, &tags).map(|n| self.flash_undo(tr_nf(n, "Pasted {tags} to {n} item", "Pasted {tags} to {n} items", &[("tags", &tr_n(tags.len(), "{n} tag", "{n} tags"))]))),
                 Action::SetNotes(ids, note) => lib.set_notes(&ids, &note).map(|_| ()),
                 Action::SetUrls(ids, url) => lib.set_urls(&ids, &url).map(|_| ()),
-                Action::ClearTags(ids) => lib.clear_tags(&ids).map(|n| self.flash_undo(tr_n(n, "Cleared the tags of {n} item", "Cleared the tags of {n} items"))),
+                Action::ClearTags(ids) => lib.clear_tags(&ids).map(|n| {
+                    self.flash_undo(tr_n(
+                        n,
+                        "Cleared the tags of {n} item",
+                        "Cleared the tags of {n} items",
+                    ))
+                }),
                 Action::BatchRating(ids, star) => {
                     let mut r = Ok(());
                     for id in &ids {
-                        let Some(mut item) = lib.item(id).cloned() else { continue };
+                        let Some(mut item) = lib.item(id).cloned() else {
+                            continue;
+                        };
                         if star == 0 {
                             item.extra.remove("star");
                         } else {
@@ -375,17 +446,33 @@ impl App {
                 }
                 Action::QuickAdd(kind, id) => lib.add_quick_access(kind, &id),
                 Action::QuickRemove(id) => lib.remove_quick_access(&id),
-                Action::PlaceQuick(kind, id, target, below) => lib.place_quick_access(kind, &id, &target, below),
+                Action::PlaceQuick(kind, id, target, below) => {
+                    lib.place_quick_access(kind, &id, &target, below)
+                }
                 Action::RenameTag(from, to) => lib.rename_tag(&from, &to).map(|n| {
                     if self.ws.scope == Scope::Tag(from.clone()) {
                         self.ws.scope = Scope::Tag(to.clone());
                     }
-                    self.flash_undo(tr_nf(n, "Renamed “{from}” to “{to}” on {n} item", "Renamed “{from}” to “{to}” on {n} items", &[("from", &from), ("to", &to)]));
+                    self.flash_undo(tr_nf(
+                        n,
+                        "Renamed “{from}” to “{to}” on {n} item",
+                        "Renamed “{from}” to “{to}” on {n} items",
+                        &[("from", &from), ("to", &to)],
+                    ));
                 }),
                 Action::DeleteTags(tags) => lib.delete_tags(&tags).map(|n| {
                     self.ws.org.tag_sel.retain(|t| !tags.contains(t));
-                    let what = if let [one] = tags.as_slice() { format!("“{one}”") } else { tr_n(tags.len(), "{n} tag", "{n} tags") };
-                    self.flash_undo(tr_nf(n, "Removed {what} from {n} item", "Removed {what} from {n} items", &[("what", &what)]));
+                    let what = if let [one] = tags.as_slice() {
+                        format!("“{one}”")
+                    } else {
+                        tr_n(tags.len(), "{n} tag", "{n} tags")
+                    };
+                    self.flash_undo(tr_nf(
+                        n,
+                        "Removed {what} from {n} item",
+                        "Removed {what} from {n} items",
+                        &[("what", &what)],
+                    ));
                 }),
                 Action::StarTags(tags, on) => lib.star_tags(&tags, on),
                 Action::MergeTags(tags, into) => lib.merge_tags(&tags, &into).map(|n| {
@@ -396,7 +483,15 @@ impl App {
                         self.ws.scope = Scope::Tag(into.clone());
                     }
                     self.ws.org.tag_sel = vec![into.clone()];
-                    self.flash_undo(tr_nf(n, "Merged {tags} into “{into}” on {n} item", "Merged {tags} into “{into}” on {n} items", &[("tags", &tr_n(tags.len(), "{n} tag", "{n} tags")), ("into", &into)]));
+                    self.flash_undo(tr_nf(
+                        n,
+                        "Merged {tags} into “{into}” on {n} item",
+                        "Merged {tags} into “{into}” on {n} items",
+                        &[
+                            ("tags", &tr_n(tags.len(), "{n} tag", "{n} tags")),
+                            ("into", &into),
+                        ],
+                    ));
                 }),
                 Action::OpenFiles(files, default) => {
                     if default {
@@ -407,7 +502,9 @@ impl App {
                     }
                     Ok(())
                 }
-                Action::ClearTagHistory => lib.clear_tag_history().map(|_| self.flash(tr("Cleared the tag history"))),
+                Action::ClearTagHistory => lib
+                    .clear_tag_history()
+                    .map(|_| self.flash(tr("Cleared the tag history"))),
                 Action::DeletePermanently(ids) => {
                     self.select_after_removal(&ids);
                     let r = lib.delete_permanently(&ids);
@@ -437,7 +534,8 @@ impl App {
                 }
                 Action::TrashAsk(ids) => {
                     let items: Vec<&Item> = ids.iter().filter_map(|id| lib.item(id)).collect();
-                    match logic::trash_question(&self.ws.scope, self.ws.folders.combined(), &items) {
+                    match logic::trash_question(&self.ws.scope, self.ws.folders.combined(), &items)
+                    {
                         Some(fid) => {
                             self.ws.confirm = Some(Confirm::TrashInFolder(ids, fid));
                             Ok(())
@@ -457,7 +555,9 @@ impl App {
                     self.select_after_removal(&ids);
                     let (mut r, mut trash) = (Ok(()), Vec::new());
                     for id in &ids {
-                        let Some(mut item) = lib.item(id).cloned() else { continue };
+                        let Some(mut item) = lib.item(id).cloned() else {
+                            continue;
+                        };
                         if only && logic::leave_folder(&mut item, &fid) {
                             r = r.and(lib.update_item(item));
                         } else {
@@ -469,13 +569,23 @@ impl App {
                     self.flash(match (removed, trash.len()) {
                         (0, t) => trf("Moved {t} to Trash", &[("t", &t)]),
                         (n, 0) => trf("Removed {n} from the folder", &[("n", &n)]),
-                        (n, t) => trf("Removed {n} from the folder and moved {t} to Trash", &[("n", &n), ("t", &t)]),
+                        (n, t) => trf(
+                            "Removed {n} from the folder and moved {t} to Trash",
+                            &[("n", &n), ("t", &t)],
+                        ),
                     });
                     r
                 }
                 Action::MergeDuplicates(merges) => lib.merge_duplicates(&merges).map(|report| {
-                    self.ws.selected.retain(|id| lib.item(id).is_some_and(|i| !i.is_deleted));
-                    self.flash(tr_nf(report.kept, "Merged {n} group and moved {trashed} to the Trash", "Merged {n} groups and moved {trashed} to the Trash", &[("trashed", &report.trashed)]));
+                    self.ws
+                        .selected
+                        .retain(|id| lib.item(id).is_some_and(|i| !i.is_deleted));
+                    self.flash(tr_nf(
+                        report.kept,
+                        "Merged {n} group and moved {trashed} to the Trash",
+                        "Merged {n} groups and moved {trashed} to the Trash",
+                        &[("trashed", &report.trashed)],
+                    ));
                     self.ws.duplicates.merged(report);
                 }),
                 Action::Organize(a) => self.apply_organize(lib, a),
@@ -484,7 +594,10 @@ impl App {
                     let mut r = Ok(());
                     let mut resolved = Vec::new();
                     for p in files {
-                        r = r.and(crate::import_dupes::resolve(lib, p, choice).map(|id| resolved.extend(id)));
+                        r = r.and(
+                            crate::import_dupes::resolve(lib, p, choice)
+                                .map(|id| resolved.extend(id)),
+                        );
                     }
                     self.page_shots_for_links_in(lib, &resolved);
                     self.flash(crate::import_dupes::notice(choice, n));
@@ -495,7 +608,9 @@ impl App {
                 Action::Background(ids, bg) => {
                     let mut r = Ok(());
                     for id in &ids {
-                        let Some(mut item) = lib.item(id).cloned() else { continue };
+                        let Some(mut item) = lib.item(id).cloned() else {
+                            continue;
+                        };
                         if logic::set_thumb_bg(&mut item, bg) {
                             r = r.and(lib.update_item(item));
                         }
@@ -540,9 +655,17 @@ impl App {
             self.flash_error(trf("Could not save: {e}", &[("e", &e)]));
         }
         if let Some(undo) = self.ws.undo_request.take() {
-            let (from, to) = if undo { (&mut self.ws.undo, &mut self.ws.redo) } else { (&mut self.ws.redo, &mut self.ws.undo) };
+            let (from, to) = if undo {
+                (&mut self.ws.undo, &mut self.ws.redo)
+            } else {
+                (&mut self.ws.redo, &mut self.ws.undo)
+            };
             match from.pop() {
-                None => self.flash(if undo { tr("Nothing to undo") } else { tr("Nothing to redo") }),
+                None => self.flash(if undo {
+                    tr("Nothing to undo")
+                } else {
+                    tr("Nothing to redo")
+                }),
                 Some(tx) => {
                     let label = tx.label.clone();
                     match lib.revert(tx) {
@@ -554,9 +677,15 @@ impl App {
                             self.ws.folder_edit = None;
                             // An undone import is in the Trash now, not on the page.
                             if self.ws.scope != Scope::Trash {
-                                self.ws.selected.retain(|id| lib.item(id).is_some_and(|i| !i.is_deleted));
+                                self.ws
+                                    .selected
+                                    .retain(|id| lib.item(id).is_some_and(|i| !i.is_deleted));
                             }
-                            self.flash(if undo { trf("Undid: {label}", &[("label", &label)]) } else { trf("Redid: {label}", &[("label", &label)]) });
+                            self.flash(if undo {
+                                trf("Undid: {label}", &[("label", &label)])
+                            } else {
+                                trf("Redid: {label}", &[("label", &label)])
+                            });
                         }
                         Err(e) => self.flash_error(trf("Could not save: {e}", &[("e", &e)])),
                     }
@@ -599,14 +728,17 @@ impl App {
         let now = Instant::now();
         let mut wait = crate::backups::PERIOD;
         for ws in std::iter::once(&mut self.ws).chain(self.others.parked_mut()) {
-            let (Some(_), Some(root)) = (&ws.lib, &ws.root) else { continue };
+            let (Some(_), Some(root)) = (&ws.lib, &ws.root) else {
+                continue;
+            };
             if let Some(running) = ws.backup.start(now) {
                 crate::backups::spawn(root.clone(), running);
             }
             wait = wait.min(ws.backup.wait(now));
         }
         // A backup that waits for a running one is retried shortly.
-        self.ctx.request_repaint_after(wait.max(std::time::Duration::from_millis(100)));
+        self.ctx
+            .request_repaint_after(wait.max(std::time::Duration::from_millis(100)));
     }
 }
 
@@ -620,19 +752,43 @@ mod undo_tests {
         assert!(needs_confirm(100, BULK_CONFIRM));
         assert!(!needs_confirm(49, 50));
         assert!(needs_confirm(50, 50));
-        assert_eq!(action_label(&Action::OpenFiles(vec!["/a".into(), "/b".into()], false)), "Open 2 files");
+        assert_eq!(
+            action_label(&Action::OpenFiles(vec!["/a".into(), "/b".into()], false)),
+            "Open 2 files"
+        );
     }
 
     #[test]
     fn undo_labels() {
-        assert_eq!(action_label(&Action::Trash(vec!["a".into(), "b".into(), "c".into()], true)), "Move 3 to Trash");
-        assert_eq!(action_label(&Action::RenameFolder("f".into(), "x".into())), "Rename folder");
-        assert_eq!(action_label(&Action::SetExtension("i".into(), "png".into())), "Change extension");
-        assert_eq!(action_label(&Action::SetFolderDescription("f".into(), "x".into())), "Edit folder description");
-        assert_eq!(action_label(&Action::SetSmartDescription("f".into(), "x".into())), "Edit smart folder description");
+        assert_eq!(
+            action_label(&Action::Trash(
+                vec!["a".into(), "b".into(), "c".into()],
+                true
+            )),
+            "Move 3 to Trash"
+        );
+        assert_eq!(
+            action_label(&Action::RenameFolder("f".into(), "x".into())),
+            "Rename folder"
+        );
+        assert_eq!(
+            action_label(&Action::SetExtension("i".into(), "png".into())),
+            "Change extension"
+        );
+        assert_eq!(
+            action_label(&Action::SetFolderDescription("f".into(), "x".into())),
+            "Edit folder description"
+        );
+        assert_eq!(
+            action_label(&Action::SetSmartDescription("f".into(), "x".into())),
+            "Edit smart folder description"
+        );
         assert_eq!(undo_label(&[]), "Edit item");
         assert_eq!(undo_label(&["Rename folder".into()]), "Rename folder");
-        assert_eq!(undo_label(&["New folder".into(), "Tag 2".into(), "Rate 2".into()]), "New folder and 2 more");
+        assert_eq!(
+            undo_label(&["New folder".into(), "Tag 2".into(), "Rate 2".into()]),
+            "New folder and 2 more"
+        );
     }
 
     #[test]

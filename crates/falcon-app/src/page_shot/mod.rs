@@ -24,7 +24,9 @@ pub const PAGE_SIZE: (u32, u32) = (1440, 900);
 pub fn is_web_address(url: &str) -> bool {
     let url = url.trim();
     let lower = url.to_ascii_lowercase();
-    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"));
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"));
     rest.is_some_and(|r| !r.is_empty()) && !url.chars().any(char::is_whitespace)
 }
 
@@ -32,7 +34,8 @@ pub fn is_web_address(url: &str) -> bool {
 /// own blank, inline and blob documents.
 fn scheme_allowed(scheme: &str, main_frame: bool) -> bool {
     let scheme = scheme.to_ascii_lowercase();
-    matches!(scheme.as_str(), "http" | "https") || (!main_frame && matches!(scheme.as_str(), "about" | "data" | "blob"))
+    matches!(scheme.as_str(), "http" | "https")
+        || (!main_frame && matches!(scheme.as_str(), "about" | "data" | "blob"))
 }
 
 /// How long each stage may take.
@@ -49,7 +52,11 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Timing { load: Duration::from_secs(20), settle: Duration::from_millis(2500), shot: Duration::from_secs(10) }
+        Timing {
+            load: Duration::from_secs(20),
+            settle: Duration::from_millis(2500),
+            shot: Duration::from_secs(10),
+        }
     }
 }
 
@@ -140,17 +147,27 @@ pub struct Shots<K, E: Engine> {
 
 impl<K: PartialEq, E: Engine> Shots<K, E> {
     pub fn new(engine: E, timing: Timing) -> Self {
-        Shots { engine, timing, queue: VecDeque::new(), current: None, preparing: None }
+        Shots {
+            engine,
+            timing,
+            queue: VecDeque::new(),
+            current: None,
+            preparing: None,
+        }
     }
 
     /// Queues the page `url` for `key`. False, doing nothing, when it isn't
     /// an http or https address or `key` is already queued or being drawn.
     pub fn enqueue(&mut self, key: K, url: &str) -> bool {
-        let busy = self.current.as_ref().is_some_and(|c| c.job.key == key) || self.queue.iter().any(|j| j.key == key);
+        let busy = self.current.as_ref().is_some_and(|c| c.job.key == key)
+            || self.queue.iter().any(|j| j.key == key);
         if busy || !is_web_address(url) {
             return false;
         }
-        self.queue.push_back(Job { key, url: url.trim().to_string() });
+        self.queue.push_back(Job {
+            key,
+            url: url.trim().to_string(),
+        });
         true
     }
 
@@ -192,16 +209,24 @@ impl<K: PartialEq, E: Engine> Shots<K, E> {
     }
 
     fn step_current(&mut self, now: Instant, out: &mut Vec<Finished<K>>) {
-        let Some(mut c) = self.current.take() else { return };
+        let Some(mut c) = self.current.take() else {
+            return;
+        };
         let mut result = None;
         while result.is_none()
             && let Some(event) = c.page.next_event()
         {
             match (&c.stage, event) {
-                (Stage::Loading, PageEvent::Finished) => c.stage = Stage::Settling { until: now + self.timing.settle },
+                (Stage::Loading, PageEvent::Finished) => {
+                    c.stage = Stage::Settling {
+                        until: now + self.timing.settle,
+                    }
+                }
                 (Stage::Loading, PageEvent::Failed) => result = Some(Err(Failure::Load)),
                 (Stage::Shooting { .. }, PageEvent::Shot(data)) => result = Some(Ok(data)),
-                (Stage::Shooting { .. }, PageEvent::ShotFailed) => result = Some(Err(Failure::Shot)),
+                (Stage::Shooting { .. }, PageEvent::ShotFailed) => {
+                    result = Some(Err(Failure::Shot))
+                }
                 // A frame failing or a later navigation after the page has
                 // finished doesn't change the picture's chances.
                 _ => {}
@@ -209,17 +234,25 @@ impl<K: PartialEq, E: Engine> Shots<K, E> {
         }
         if result.is_none() {
             match c.stage {
-                Stage::Loading if now >= c.since + self.timing.load => result = Some(Err(Failure::TimedOut)),
+                Stage::Loading if now >= c.since + self.timing.load => {
+                    result = Some(Err(Failure::TimedOut))
+                }
                 Stage::Settling { until } if now >= until => {
                     c.page.snapshot();
                     c.stage = Stage::Shooting { since: now };
                 }
-                Stage::Shooting { since } if now >= since + self.timing.shot => result = Some(Err(Failure::Shot)),
+                Stage::Shooting { since } if now >= since + self.timing.shot => {
+                    result = Some(Err(Failure::Shot))
+                }
                 _ => {}
             }
         }
         match result {
-            Some(result) => out.push(Finished { key: c.job.key, url: c.job.url, result }),
+            Some(result) => out.push(Finished {
+                key: c.job.key,
+                url: c.job.url,
+                result,
+            }),
             None => self.current = Some(c),
         }
     }
@@ -235,13 +268,26 @@ impl<K: PartialEq, E: Engine> Shots<K, E> {
         }
         self.preparing = None;
         while let Some(job) = self.queue.pop_front() {
-            let page = if ready == Readiness::Ready { self.engine.open(&job.url, PAGE_SIZE) } else { None };
+            let page = if ready == Readiness::Ready {
+                self.engine.open(&job.url, PAGE_SIZE)
+            } else {
+                None
+            };
             match page {
                 Some(page) => {
-                    self.current = Some(Current { job, page, stage: Stage::Loading, since: now });
+                    self.current = Some(Current {
+                        job,
+                        page,
+                        stage: Stage::Loading,
+                        since: now,
+                    });
                     return;
                 }
-                None => out.push(Finished { key: job.key, url: job.url, result: Err(Failure::Unavailable) }),
+                None => out.push(Finished {
+                    key: job.key,
+                    url: job.url,
+                    result: Err(Failure::Unavailable),
+                }),
             }
         }
     }
@@ -261,7 +307,12 @@ pub fn decode_tiff(data: &[u8]) -> Option<image::RgbaImage> {
     };
     let rgba: Vec<u8> = match color {
         ColorType::RGBA(_) => data,
-        ColorType::RGB(_) => data.as_chunks::<3>().0.iter().flat_map(|[r, g, b]| [*r, *g, *b, 255]).collect(),
+        ColorType::RGB(_) => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|[r, g, b]| [*r, *g, *b, 255])
+            .collect(),
         _ => return None,
     };
     image::RgbaImage::from_raw(w, h, rgba)

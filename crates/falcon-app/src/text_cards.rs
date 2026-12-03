@@ -30,11 +30,26 @@ pub struct Look {
 
 pub fn look(width: f32) -> Look {
     if width < 160.0 {
-        Look { body: 11.0, heading: 13.0, side: width * 0.08, top: width * 0.05 }
+        Look {
+            body: 11.0,
+            heading: 13.0,
+            side: width * 0.08,
+            top: width * 0.05,
+        }
     } else if width < 240.0 {
-        Look { body: 12.0, heading: 14.0, side: width * 0.08, top: width * 0.08 }
+        Look {
+            body: 12.0,
+            heading: 14.0,
+            side: width * 0.08,
+            top: width * 0.08,
+        }
     } else {
-        Look { body: 14.0, heading: 16.0, side: 20.0, top: 20.0 }
+        Look {
+            body: 14.0,
+            heading: 16.0,
+            side: 20.0,
+            top: 20.0,
+        }
     }
 }
 
@@ -56,7 +71,9 @@ const CAPACITY: usize = 2000;
 
 /// The text kept in the item's record, if any.
 pub fn record_text(item: &Item) -> Option<&str> {
-    item.extra.get(falcon_library::text::TEXT_KEY).and_then(|v| v.as_str())
+    item.extra
+        .get(falcon_library::text::TEXT_KEY)
+        .and_then(|v| v.as_str())
 }
 
 impl TextCards {
@@ -97,7 +114,15 @@ mod tests {
 
     #[test]
     fn small_cards_use_smaller_type_and_margins() {
-        assert_eq!(look(400.0), Look { body: 14.0, heading: 16.0, side: 20.0, top: 20.0 });
+        assert_eq!(
+            look(400.0),
+            Look {
+                body: 14.0,
+                heading: 16.0,
+                side: 20.0,
+                top: 20.0
+            }
+        );
         assert_eq!(look(200.0).body, 12.0);
         assert_eq!(look(100.0).heading, 13.0);
         assert!(look(100.0).side < 20.0);
@@ -118,7 +143,11 @@ mod tests {
         assert_eq!(record_text(&item), None);
         assert_eq!(&*cards.read(&item, tmp.path()), "from the file");
         std::fs::write(info.join("Note.txt"), "changed").unwrap();
-        assert_eq!(&*cards.read(&item, tmp.path()), "from the file", "kept until the mtime changes");
+        assert_eq!(
+            &*cards.read(&item, tmp.path()),
+            "from the file",
+            "kept until the mtime changes"
+        );
         item.mtime = 2;
         assert_eq!(&*cards.read(&item, tmp.path()), "changed");
         item.extra.insert("text".into(), "from the record".into());

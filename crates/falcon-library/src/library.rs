@@ -67,14 +67,20 @@ impl Library {
     /// [`Library::open`], calling `progress(read, total)` as item folders
     /// are read (first with 0 once the folder list is known), for a
     /// loading screen.
-    pub fn open_with_progress(path: impl AsRef<Path>, progress: &dyn Fn(usize, usize)) -> Result<Library> {
+    pub fn open_with_progress(
+        path: impl AsRef<Path>,
+        progress: &dyn Fn(usize, usize),
+    ) -> Result<Library> {
         let root = path.as_ref().to_path_buf();
         if !root.join(METADATA).is_file() || !root.join(IMAGES).is_dir() {
             return Err(Error::NotALibrary(root));
         }
         let metadata: LibraryMetadata = read_json(&root.join(METADATA))?;
         if is_newer_than_app(&metadata.application_version) {
-            return Err(Error::NewerLibrary { path: root, version: metadata.application_version });
+            return Err(Error::NewerLibrary {
+                path: root,
+                version: metadata.application_version,
+            });
         }
         let mtime = read_json(&root.join(MTIME))?;
         let tags: Tags = read_json(&root.join(TAGS))?;
@@ -95,7 +101,10 @@ impl Library {
         for (n, dir) in dirs.into_iter().enumerate() {
             // One damaged item must not make the whole library unreadable.
             let file = dir.join(METADATA);
-            match fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| Item::from_json_str(&t).map_err(|e| e.to_string())) {
+            match fs::read_to_string(&file)
+                .map_err(|e| e.to_string())
+                .and_then(|t| Item::from_json_str(&t).map_err(|e| e.to_string()))
+            {
                 Ok(item) => items.push(item),
                 Err(e) => skipped.push((dir, e)),
             }
@@ -105,7 +114,11 @@ impl Library {
         }
         skipped.sort();
         items.sort_by(|a, b| a.id.cmp(&b.id));
-        let committed = Committed { metadata: metadata.clone(), tags: tags.clone(), saved_filters: saved_filters.clone() };
+        let committed = Committed {
+            metadata: metadata.clone(),
+            tags: tags.clone(),
+            saved_filters: saved_filters.clone(),
+        };
         let disk_stamp = metadata.modification_time;
         Ok(Library {
             root,
@@ -137,7 +150,9 @@ impl Library {
             });
         }
         mkdir(&root.join(IMAGES))?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
         let metadata = LibraryMetadata {
             folders: Vec::new(),
             smart_folders: Vec::new(),
@@ -148,7 +163,13 @@ impl Library {
             extra: Default::default(),
         };
         write_json(&root.join(METADATA), &metadata)?;
-        write_json(&root.join(MTIME), &MtimeIndex { entries: Vec::new(), all: Some(0) })?;
+        write_json(
+            &root.join(MTIME),
+            &MtimeIndex {
+                entries: Vec::new(),
+                all: Some(0),
+            },
+        )?;
         write_json(&root.join(TAGS), &Tags::default())?;
         write_json(&root.join(FILTERS), &Vec::<SavedFilter>::new())?;
         Library::open(root)
@@ -185,7 +206,10 @@ impl Library {
 
     /// Ids of all folders in the tree.
     pub fn folder_ids(&self) -> HashSet<&str> {
-        self.all_folders().into_iter().map(|f| f.id.as_str()).collect()
+        self.all_folders()
+            .into_iter()
+            .map(|f| f.id.as_str())
+            .collect()
     }
 
     /// Info directory of `item` in this library.
@@ -300,10 +324,20 @@ impl Library {
     /// that can't be read or parsed is overwritten.
     pub(crate) fn write_metadata_file(&mut self) -> Result<()> {
         let path = self.root.join(METADATA);
-        if let Some(disk) = fs::read(&path).ok().and_then(|b| serde_json::from_slice::<DiskStamp>(&b).ok()) {
-            if disk.application_version.as_deref().is_some_and(is_newer_than_app) {
+        if let Some(disk) = fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<DiskStamp>(&b).ok())
+        {
+            if disk
+                .application_version
+                .as_deref()
+                .is_some_and(is_newer_than_app)
+            {
                 self.conflict = true;
-                return Err(Error::NewerLibrary { path: self.root.clone(), version: disk.application_version.unwrap_or_default() });
+                return Err(Error::NewerLibrary {
+                    path: self.root.clone(),
+                    version: disk.application_version.unwrap_or_default(),
+                });
             }
             if disk.modification_time.is_some_and(|t| t > self.disk_stamp) {
                 self.conflict = true;
@@ -393,7 +427,10 @@ pub fn compare_versions(a: &str, b: &str) -> Option<std::cmp::Ordering> {
             Some((m, p)) => (m, Some(p.split('.').collect::<Vec<_>>())),
             None => (v, None),
         };
-        let nums = main.split('.').map(|p| p.parse::<u64>().ok()).collect::<Option<Vec<_>>>()?;
+        let nums = main
+            .split('.')
+            .map(|p| p.parse::<u64>().ok())
+            .collect::<Option<Vec<_>>>()?;
         (!nums.is_empty() && nums.len() <= 4).then_some((nums, pre))
     }
     let (na, pa) = parse(a)?;
@@ -463,9 +500,16 @@ mod tests {
         assert_eq!(compare_versions("4.0.0", "4.1"), Some(Less));
         assert_eq!(compare_versions("4.0.0", "4"), Some(Equal));
         assert_eq!(compare_versions("4.0.0", "3.0.10"), Some(Greater));
-        assert_eq!(compare_versions("4.0.0", "10.0.0"), Some(Less), "numeric, not text");
+        assert_eq!(
+            compare_versions("4.0.0", "10.0.0"),
+            Some(Less),
+            "numeric, not text"
+        );
         assert_eq!(compare_versions("4.0.0", "4.0.0-beta.2"), Some(Greater));
-        assert_eq!(compare_versions("4.0.0-beta.10", "4.0.0-beta.2"), Some(Greater));
+        assert_eq!(
+            compare_versions("4.0.0-beta.10", "4.0.0-beta.2"),
+            Some(Greater)
+        );
         assert_eq!(compare_versions("4.0.0-alpha", "4.0.0-beta"), Some(Less));
         assert_eq!(compare_versions("v4.0.0", "4.0.0+build7"), Some(Equal));
         assert_eq!(compare_versions("4.0.0", "build 20"), None);
@@ -492,10 +536,12 @@ mod tests {
         for n in 0..3 {
             let src = dir.path().join(format!("{n}.txt"));
             fs::write(&src, b"x").unwrap();
-            lib.import_file(&src, &crate::import::ImportOptions::default()).unwrap();
+            lib.import_file(&src, &crate::import::ImportOptions::default())
+                .unwrap();
         }
         let seen = std::sync::Mutex::new(Vec::new());
-        let again = Library::open_with_progress(&root, &|a, b| seen.lock().unwrap().push((a, b))).unwrap();
+        let again =
+            Library::open_with_progress(&root, &|a, b| seen.lock().unwrap().push((a, b))).unwrap();
         assert_eq!(again.items().len(), 3);
         assert_eq!(seen.into_inner().unwrap(), vec![(0, 3), (3, 3)]);
     }
@@ -529,10 +575,17 @@ mod tests {
             v["folders"] = serde_json::json!([]);
         });
         let before = fs::read(root.join(METADATA)).unwrap();
-        assert!(matches!(lib.create_folder(None, "Lost"), Err(Error::SyncConflict(_))));
+        assert!(matches!(
+            lib.create_folder(None, "Lost"),
+            Err(Error::SyncConflict(_))
+        ));
         assert!(lib.take_conflict());
         assert!(!lib.take_conflict(), "taken once");
-        assert_eq!(fs::read(root.join(METADATA)).unwrap(), before, "nothing written");
+        assert_eq!(
+            fs::read(root.join(METADATA)).unwrap(),
+            before,
+            "nothing written"
+        );
 
         // Batched writes are refused at flush, and not retried.
         let mut lib = Library::open(&root).unwrap();
@@ -545,6 +598,9 @@ mod tests {
         // A newer Eagle's file is never overwritten either.
         let mut lib = Library::open(&root).unwrap();
         set_disk_metadata(&root, |v| v["applicationVersion"] = "9.0.0".into());
-        assert!(matches!(lib.create_folder(None, "No"), Err(Error::NewerLibrary { .. })));
+        assert!(matches!(
+            lib.create_folder(None, "No"),
+            Err(Error::NewerLibrary { .. })
+        ));
     }
 }

@@ -47,7 +47,10 @@ impl HashCache {
     /// Loads a cache saved with [`HashCache::save`]; empty if missing or
     /// unreadable.
     pub fn load(path: &Path) -> HashCache {
-        fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -57,9 +60,19 @@ impl HashCache {
     /// The entry for `id` if it still matches the file's size and mtime;
     /// otherwise a fresh one replaces it.
     fn entry(&mut self, id: &str, size: u64, mtime: u64) -> &mut CacheEntry {
-        let e = self.entries.entry(id.to_string()).or_insert(CacheEntry { size, mtime, content: None, perceptual: None });
+        let e = self.entries.entry(id.to_string()).or_insert(CacheEntry {
+            size,
+            mtime,
+            content: None,
+            perceptual: None,
+        });
         if e.size != size || e.mtime != mtime {
-            *e = CacheEntry { size, mtime, content: None, perceptual: None };
+            *e = CacheEntry {
+                size,
+                mtime,
+                content: None,
+                perceptual: None,
+            };
         }
         e
     }
@@ -68,7 +81,12 @@ impl HashCache {
 /// Size and mtime (ms) of a file.
 fn stamp(path: &Path) -> Option<(u64, u64)> {
     let m = fs::metadata(path).ok()?;
-    let mtime = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+    let mtime = m
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis() as u64;
     Some((m.len(), mtime))
 }
 
@@ -85,7 +103,10 @@ fn tidy(mut groups: Vec<Vec<String>>, order: &HashMap<&str, usize>) -> Vec<Vec<S
 
 /// Items not in the trash, and among `only` when given.
 fn live<'a>(lib: &'a Library, only: Option<&HashSet<String>>) -> Vec<&'a Item> {
-    lib.items().iter().filter(|i| !i.is_deleted && only.is_none_or(|o| o.contains(&i.id))).collect()
+    lib.items()
+        .iter()
+        .filter(|i| !i.is_deleted && only.is_none_or(|o| o.contains(&i.id)))
+        .collect()
 }
 
 /// Groups of items (not in the trash) whose originals are byte-identical.
@@ -101,9 +122,17 @@ pub fn find_exact_duplicates_cached(lib: &Library, cache: &mut HashCache) -> Vec
 
 /// [`find_exact_duplicates_cached`] among the items in `only` (all live
 /// items when `None`), as Eagle scans the selection or the current list.
-pub fn find_exact_duplicates_in(lib: &Library, only: Option<&HashSet<String>>, cache: &mut HashCache) -> Vec<Vec<String>> {
+pub fn find_exact_duplicates_in(
+    lib: &Library,
+    only: Option<&HashSet<String>>,
+    cache: &mut HashCache,
+) -> Vec<Vec<String>> {
     let items = live(lib, only);
-    let order: HashMap<&str, usize> = items.iter().enumerate().map(|(n, i)| (i.id.as_str(), n)).collect();
+    let order: HashMap<&str, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(n, i)| (i.id.as_str(), n))
+        .collect();
     let mut by_size: HashMap<u64, Vec<(&Item, u64)>> = HashMap::new();
     for item in &items {
         if let Some((size, mtime)) = stamp(&item.original_path(lib.root())) {
@@ -131,7 +160,9 @@ pub fn find_exact_duplicates_in(lib: &Library, only: Option<&HashSet<String>>, c
 /// from the median).
 pub fn perceptual_hash(img: &DynamicImage) -> u64 {
     const N: usize = 32;
-    let grey = img.resize_exact(N as u32, N as u32, FilterType::Triangle).to_luma8();
+    let grey = img
+        .resize_exact(N as u32, N as u32, FilterType::Triangle)
+        .to_luma8();
     let px: Vec<f64> = grey.pixels().map(|p| f64::from(p.0[0])).collect();
     let cos: Vec<f64> = (0..8 * N)
         .map(|i| {
@@ -155,7 +186,10 @@ pub fn perceptual_hash(img: &DynamicImage) -> u64 {
     let mut ac: Vec<f64> = coeffs[1..].to_vec();
     ac.sort_by(f64::total_cmp);
     let median = (ac[31] + ac[32]) / 2.0;
-    coeffs.iter().enumerate().fold(0u64, |h, (i, &c)| if c > median { h | (1 << i) } else { h })
+    coeffs
+        .iter()
+        .enumerate()
+        .fold(0u64, |h, (i, &c)| if c > median { h | (1 << i) } else { h })
 }
 
 /// Number of differing bits.
@@ -184,18 +218,33 @@ pub fn find_near_duplicates(lib: &Library, threshold: u32) -> Vec<Vec<String>> {
 /// [`find_near_duplicates`] with a cache. Entries are keyed on the
 /// original's size and mtime, like the content hash, since a thumbnail
 /// only changes with its original.
-pub fn find_near_duplicates_cached(lib: &Library, threshold: u32, cache: &mut HashCache) -> Vec<Vec<String>> {
+pub fn find_near_duplicates_cached(
+    lib: &Library,
+    threshold: u32,
+    cache: &mut HashCache,
+) -> Vec<Vec<String>> {
     find_near_duplicates_in(lib, None, threshold, cache)
 }
 
 /// [`find_near_duplicates_cached`] among the items in `only`; items
 /// outside it never link two groups together.
-pub fn find_near_duplicates_in(lib: &Library, only: Option<&HashSet<String>>, threshold: u32, cache: &mut HashCache) -> Vec<Vec<String>> {
+pub fn find_near_duplicates_in(
+    lib: &Library,
+    only: Option<&HashSet<String>>,
+    threshold: u32,
+    cache: &mut HashCache,
+) -> Vec<Vec<String>> {
     let items = live(lib, only);
-    let order: HashMap<&str, usize> = items.iter().enumerate().map(|(n, i)| (i.id.as_str(), n)).collect();
+    let order: HashMap<&str, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(n, i)| (i.id.as_str(), n))
+        .collect();
     let mut hashes: Vec<(&str, u64)> = Vec::new();
     for item in &items {
-        let Some((size, mtime)) = stamp(&item.original_path(lib.root())) else { continue };
+        let Some((size, mtime)) = stamp(&item.original_path(lib.root())) else {
+            continue;
+        };
         let e = cache.entry(&item.id, size, mtime);
         if e.perceptual.is_none() {
             e.perceptual = picture(item, lib.root()).map(|(_, img)| perceptual_hash(&img));
@@ -243,14 +292,22 @@ mod tests {
         DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| {
             let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
             let disc = ((fx - 0.3).powi(2) + (fy - 0.4).powi(2)).sqrt() < 0.2;
-            if disc { Rgb([240, 200, 40]) } else { Rgb([(fx * 120.0) as u8, 60, (fy * 200.0) as u8]) }
+            if disc {
+                Rgb([240, 200, 40])
+            } else {
+                Rgb([(fx * 120.0) as u8, 60, (fy * 200.0) as u8])
+            }
         }))
     }
 
     fn other(w: u32, h: u32) -> DynamicImage {
         DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| {
             let stripe = (x / 16 + y / 24) % 2 == 0;
-            if stripe { Rgb([20, 20, 20]) } else { Rgb([230, 240, 250]) }
+            if stripe {
+                Rgb([20, 20, 20])
+            } else {
+                Rgb([230, 240, 250])
+            }
         }))
     }
 
@@ -258,8 +315,13 @@ mod tests {
     fn perceptual_distances() {
         let a = perceptual_hash(&scene(400, 300));
         assert_eq!(hamming(a, perceptual_hash(&scene(400, 300))), 0);
-        let resized = perceptual_hash(&scene(400, 300).resize_exact(173, 130, FilterType::CatmullRom));
-        assert!(hamming(a, resized) <= 4, "resized copy: {}", hamming(a, resized));
+        let resized =
+            perceptual_hash(&scene(400, 300).resize_exact(173, 130, FilterType::CatmullRom));
+        assert!(
+            hamming(a, resized) <= 4,
+            "resized copy: {}",
+            hamming(a, resized)
+        );
         let far = hamming(a, perceptual_hash(&other(400, 300)));
         assert!(far >= 20, "unrelated: {far}");
     }
@@ -267,7 +329,13 @@ mod tests {
     #[test]
     fn grouping() {
         let g = group_close(&[("a", 0), ("b", 0b11), ("c", 0b1111), ("d", u64::MAX)], 2);
-        let mut g: Vec<Vec<String>> = g.into_iter().map(|mut x| { x.sort(); x }).collect();
+        let mut g: Vec<Vec<String>> = g
+            .into_iter()
+            .map(|mut x| {
+                x.sort();
+                x
+            })
+            .collect();
         g.sort();
         assert_eq!(g, [vec!["a", "b", "c"], vec!["d"]]);
     }
@@ -276,16 +344,27 @@ mod tests {
     fn finds_duplicates_in_a_library() {
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::create(tmp.path().join("D.library")).unwrap();
-        let opts = ImportOptions { palette: false, ..Default::default() };
+        let opts = ImportOptions {
+            palette: false,
+            ..Default::default()
+        };
         let save = |name: &str, img: &DynamicImage| {
             let p = tmp.path().join(name);
             img.save(&p).unwrap();
             p
         };
-        let a = lib.import_file(save("a.png", &scene(1200, 900)), &opts).unwrap();
-        let b = lib.import_file(save("b.png", &scene(1200, 900)), &opts).unwrap();
-        let c = lib.import_file(save("c.png", &scene(1000, 750)), &opts).unwrap();
-        let d = lib.import_file(save("d.png", &other(1200, 900)), &opts).unwrap();
+        let a = lib
+            .import_file(save("a.png", &scene(1200, 900)), &opts)
+            .unwrap();
+        let b = lib
+            .import_file(save("b.png", &scene(1200, 900)), &opts)
+            .unwrap();
+        let c = lib
+            .import_file(save("c.png", &scene(1000, 750)), &opts)
+            .unwrap();
+        let d = lib
+            .import_file(save("d.png", &other(1200, 900)), &opts)
+            .unwrap();
 
         assert_eq!(find_exact_duplicates(&lib), [vec![a.clone(), b.clone()]]);
         let near = find_near_duplicates(&lib, 10);

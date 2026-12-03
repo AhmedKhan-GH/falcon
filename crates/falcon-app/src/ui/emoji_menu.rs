@@ -13,7 +13,10 @@ const CELL: f32 = 28.0;
 const PER_ROW: f32 = 8.0;
 
 /// The smart folder `id` in a tree of them.
-pub(crate) fn find_smart<'a>(list: &'a [serde_json::Value], id: &str) -> Option<&'a serde_json::Value> {
+pub(crate) fn find_smart<'a>(
+    list: &'a [serde_json::Value],
+    id: &str,
+) -> Option<&'a serde_json::Value> {
     list.iter().find_map(|v| {
         if v["id"].as_str() == Some(id) {
             return Some(v);
@@ -29,7 +32,10 @@ impl App {
         crate::ui::menus::search::submenu(ui, tr("Emoji"), |ui| {
             let store = &self.folder_emoji.store;
             let any = ids.iter().any(|id| store.get(id).is_some());
-            let current = ids.first().and_then(|id| store.get(id)).filter(|c| ids.iter().all(|id| store.get(id) == Some(*c)));
+            let current = ids
+                .first()
+                .and_then(|id| store.get(id))
+                .filter(|c| ids.iter().all(|id| store.get(id) == Some(*c)));
             if any && ui.button(tr("Remove Emoji")).clicked() {
                 for id in ids {
                     self.folder_emoji.store.clear(id);
@@ -47,7 +53,11 @@ impl App {
 
     /// A duplicated folder and its subfolders take the original's emoji.
     /// Both trees have the same shape.
-    pub(crate) fn copy_folder_emoji(&mut self, from: &falcon_library::model::Folder, to: &falcon_library::model::Folder) {
+    pub(crate) fn copy_folder_emoji(
+        &mut self,
+        from: &falcon_library::model::Folder,
+        to: &falcon_library::model::Folder,
+    ) {
         self.folder_emoji.store.copy(&from.id, &to.id);
         for (a, b) in from.children.iter().zip(&to.children) {
             self.copy_folder_emoji(a, b);
@@ -74,7 +84,12 @@ impl App {
         if crate::ui::menus::search::filtering(ui) {
             for (c, name) in CURATED {
                 let clicked = match self.folder_emoji.texture(&ctx, *c) {
-                    Some(tex) => ui.add(egui::Button::image_and_text(egui::Image::new(&tex).fit_to_exact_size(Vec2::splat(16.0)), tr(name))).clicked(),
+                    Some(tex) => ui
+                        .add(egui::Button::image_and_text(
+                            egui::Image::new(&tex).fit_to_exact_size(Vec2::splat(16.0)),
+                            tr(name),
+                        ))
+                        .clicked(),
                     None => ui.button(tr(name)).clicked(),
                 };
                 if clicked {
@@ -83,27 +98,35 @@ impl App {
             }
             return pick;
         }
-        egui::ScrollArea::vertical().id_salt("emoji-grid").max_height(320.0).show(ui, |ui| {
-            ui.set_width(PER_ROW * (CELL + 4.0));
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-                for (c, name) in CURATED {
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(CELL), Sense::click());
-                    if Some(*c) == current {
-                        ui.painter().rect_filled(rect, t::RADIUS, t::p().row_selected);
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(rect, t::RADIUS, t::p().row_hover);
+        egui::ScrollArea::vertical()
+            .id_salt("emoji-grid")
+            .max_height(320.0)
+            .show(ui, |ui| {
+                ui.set_width(PER_ROW * (CELL + 4.0));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                    for (c, name) in CURATED {
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::splat(CELL), Sense::click());
+                        if Some(*c) == current {
+                            ui.painter()
+                                .rect_filled(rect, t::RADIUS, t::p().row_selected);
+                        } else if resp.hovered() {
+                            ui.painter().rect_filled(rect, t::RADIUS, t::p().row_hover);
+                        }
+                        if let Some(tex) = self.folder_emoji.texture(&ctx, *c) {
+                            egui::Image::new(&tex).paint_at(
+                                ui,
+                                egui::Rect::from_center_size(rect.center(), Vec2::splat(20.0)),
+                            );
+                        }
+                        if resp.clicked() {
+                            pick = Some(*c);
+                        }
+                        resp.on_hover_text(tr(name));
                     }
-                    if let Some(tex) = self.folder_emoji.texture(&ctx, *c) {
-                        egui::Image::new(&tex).paint_at(ui, egui::Rect::from_center_size(rect.center(), Vec2::splat(20.0)));
-                    }
-                    if resp.clicked() {
-                        pick = Some(*c);
-                    }
-                    resp.on_hover_text(tr(name));
-                }
+                });
             });
-        });
         pick
     }
 }

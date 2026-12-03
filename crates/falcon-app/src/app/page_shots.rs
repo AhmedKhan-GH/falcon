@@ -83,7 +83,12 @@ impl PageShots {
     fn enqueue(&mut self, ctx: &egui::Context, target: Target, url: &str) -> bool {
         let run = self.running.get_or_insert_with(|| {
             let (tx, rx) = channel();
-            Running { shots: Shots::new(engine(ctx), Timing::default()), tx, rx, saving: 0 }
+            Running {
+                shots: Shots::new(engine(ctx), Timing::default()),
+                tx,
+                rx,
+                saving: 0,
+            }
         });
         run.shots.enqueue(target, url)
     }
@@ -104,15 +109,24 @@ fn page_address(root: &std::path::Path, item: &Item) -> Option<String> {
 /// Scales and saves one picture. The slow part runs without the lock; the
 /// library is checked again once it is held.
 fn save(target: &Target, url: &str, tiff: &[u8]) -> Saved {
-    let Some(shared) = target.lib.upgrade() else { return Saved::Skipped };
-    let Some(img) = decode_tiff(tiff) else { return Saved::Failed("unreadable picture".into()) };
+    let Some(shared) = target.lib.upgrade() else {
+        return Saved::Skipped;
+    };
+    let Some(img) = decode_tiff(tiff) else {
+        return Saved::Failed("unreadable picture".into());
+    };
     let page = match PageThumbnail::draw(image::DynamicImage::ImageRgba8(img)) {
         Ok(page) => page,
         Err(e) => return Saved::Failed(e.to_string()),
     };
     let mut lib = shared.lock().unwrap_or_else(|p| p.into_inner());
     let root = lib.root().to_path_buf();
-    if lib.item(&target.id).and_then(|item| page_address(&root, item)).as_deref() != Some(url) {
+    if lib
+        .item(&target.id)
+        .and_then(|item| page_address(&root, item))
+        .as_deref()
+        != Some(url)
+    {
         return Saved::Skipped;
     }
     match lib.set_page_thumbnail(&target.id, &page, PAGE_SIZE.0, PAGE_SIZE.1) {
@@ -129,7 +143,9 @@ impl App {
         if self.link_import.bookmarks.is_empty() {
             return;
         }
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let lib = shared.lock().unwrap_or_else(|p| p.into_inner());
         self.page_shots_for_links_in(&lib, added);
     }
@@ -139,9 +155,19 @@ impl App {
         let Some(shared) = &self.ws.lib else { return };
         let weak = Arc::downgrade(shared);
         for id in added {
-            let Some(url) = lib.item(id).and_then(|item| page_address(lib.root(), item)) else { continue };
+            let Some(url) = lib.item(id).and_then(|item| page_address(lib.root(), item)) else {
+                continue;
+            };
             if self.link_import.bookmarks.remove(&url) {
-                self.page_shots.enqueue(&self.ctx, Target { lib: weak.clone(), id: id.clone(), asked: false }, &url);
+                self.page_shots.enqueue(
+                    &self.ctx,
+                    Target {
+                        lib: weak.clone(),
+                        id: id.clone(),
+                        asked: false,
+                    },
+                    &url,
+                );
             }
         }
         self.ctx.request_repaint();
@@ -150,18 +176,37 @@ impl App {
     /// Refresh Thumbnail: queues the pages of the bookmarks among `ids` and
     /// returns the other items, which refresh as usual.
     pub(crate) fn page_shots_refresh(&mut self, lib: &Library, ids: Vec<String>) -> Vec<String> {
-        let (Some(shared), true) = (&self.ws.lib, webview::WebView::available()) else { return ids };
+        let (Some(shared), true) = (&self.ws.lib, webview::WebView::available()) else {
+            return ids;
+        };
         let weak = Arc::downgrade(shared);
         let mut rest = Vec::new();
         let mut queued = 0;
         for id in ids {
-            match lib.item(&id).and_then(|item| page_address(lib.root(), item)) {
-                Some(url) => queued += usize::from(self.page_shots.enqueue(&self.ctx, Target { lib: weak.clone(), id, asked: true }, &url)),
+            match lib
+                .item(&id)
+                .and_then(|item| page_address(lib.root(), item))
+            {
+                Some(url) => {
+                    queued += usize::from(self.page_shots.enqueue(
+                        &self.ctx,
+                        Target {
+                            lib: weak.clone(),
+                            id,
+                            asked: true,
+                        },
+                        &url,
+                    ))
+                }
                 None => rest.push(id),
             }
         }
         if queued > 0 {
-            self.flash(tr_n(queued, "Drawing {n} bookmark page", "Drawing {n} bookmark pages"));
+            self.flash(tr_n(
+                queued,
+                "Drawing {n} bookmark page",
+                "Drawing {n} bookmark pages",
+            ));
             self.ctx.request_repaint();
         }
         rest
@@ -169,7 +214,9 @@ impl App {
 
     /// Moves the queue along, once a frame.
     pub(crate) fn page_shots_tick(&mut self, ctx: &egui::Context) {
-        let Some(run) = &mut self.page_shots.running else { return };
+        let Some(run) = &mut self.page_shots.running else {
+            return;
+        };
         run.shots.retain(|t| t.lib.strong_count() > 0);
         let now = Instant::now();
         let mut failed = 0;
@@ -202,24 +249,41 @@ impl App {
                 }
                 Saved::Skipped => {}
                 Saved::Failed(e) => {
-                    crate::errlog::error(&format!("bookmark page: could not save the thumbnail: {e}"));
+                    crate::errlog::error(&format!(
+                        "bookmark page: could not save the thumbnail: {e}"
+                    ));
                     self.page_shots.failed += usize::from(target.asked);
                 }
             }
         }
         if idle {
-            let (drawn, failed) = (std::mem::take(&mut self.page_shots.drawn), std::mem::take(&mut self.page_shots.failed));
+            let (drawn, failed) = (
+                std::mem::take(&mut self.page_shots.drawn),
+                std::mem::take(&mut self.page_shots.failed),
+            );
             if failed > 0 {
-                self.flash_error(tr_n(failed, "{n} bookmark page could not be drawn", "{n} bookmark pages could not be drawn"));
+                self.flash_error(tr_n(
+                    failed,
+                    "{n} bookmark page could not be drawn",
+                    "{n} bookmark pages could not be drawn",
+                ));
             } else if drawn > 0 {
-                self.flash(tr_n(drawn, "Refreshed {n} thumbnail", "Refreshed {n} thumbnails"));
+                self.flash(tr_n(
+                    drawn,
+                    "Refreshed {n} thumbnail",
+                    "Refreshed {n} thumbnails",
+                ));
             }
         }
     }
 
     /// Draws the card again in whichever open library holds the item.
     fn page_shot_saved(&mut self, target: &Target) {
-        let holds = |ws: &super::Workspace| ws.lib.as_ref().is_some_and(|l| std::ptr::eq(Arc::as_ptr(l), target.lib.as_ptr()));
+        let holds = |ws: &super::Workspace| {
+            ws.lib
+                .as_ref()
+                .is_some_and(|l| std::ptr::eq(Arc::as_ptr(l), target.lib.as_ptr()))
+        };
         let now = Instant::now();
         if holds(&self.ws) {
             self.ws.loader.forget(&target.id);
@@ -239,7 +303,14 @@ mod tests {
     fn bookmark(lib: &mut Library, dir: &std::path::Path, url: &str) -> String {
         let src = dir.join("page.url");
         std::fs::write(&src, crate::link_import::shortcut(url)).unwrap();
-        lib.import_file(&src, &ImportOptions { url: url.into(), ..Default::default() }).unwrap()
+        lib.import_file(
+            &src,
+            &ImportOptions {
+                url: url.into(),
+                ..Default::default()
+            },
+        )
+        .unwrap()
     }
 
     #[test]
@@ -248,14 +319,24 @@ mod tests {
         let mut lib = Library::create(dir.path().join("T.library")).unwrap();
         let web = bookmark(&mut lib, dir.path(), "https://example.com/");
         let root = lib.root().to_path_buf();
-        assert_eq!(page_address(&root, lib.item(&web).unwrap()).as_deref(), Some("https://example.com/"));
+        assert_eq!(
+            page_address(&root, lib.item(&web).unwrap()).as_deref(),
+            Some("https://example.com/")
+        );
 
         let mut other = lib.item(&web).unwrap().clone();
         other.url = "file:///etc/hosts".into();
         assert_eq!(page_address(&root, &other), None, "not a web address");
         let mut custom = lib.item(&web).unwrap().clone();
-        custom.extra.insert(falcon_library::thumbnail::CUSTOM_THUMBNAIL_KEY.into(), true.into());
-        assert_eq!(page_address(&root, &custom), None, "the user's own thumbnail stays");
+        custom.extra.insert(
+            falcon_library::thumbnail::CUSTOM_THUMBNAIL_KEY.into(),
+            true.into(),
+        );
+        assert_eq!(
+            page_address(&root, &custom),
+            None,
+            "the user's own thumbnail stays"
+        );
         let mut html = lib.item(&web).unwrap().clone();
         html.ext = "html".into();
         assert_eq!(page_address(&root, &html), None, "not a bookmark");
@@ -268,23 +349,46 @@ mod tests {
         let id = bookmark(&mut lib, dir.path(), "https://example.com/");
         let root = lib.root().to_path_buf();
         let shared = Arc::new(Mutex::new(lib));
-        let target = Target { lib: Arc::downgrade(&shared), id: id.clone(), asked: false };
+        let target = Target {
+            lib: Arc::downgrade(&shared),
+            id: id.clone(),
+            asked: false,
+        };
 
         use tiff::encoder::{TiffEncoder, colortype};
         let mut tiff = std::io::Cursor::new(Vec::new());
         let pixels = vec![200u8; 16 * 10 * 4];
-        TiffEncoder::new(&mut tiff).unwrap().write_image::<colortype::RGBA8>(16, 10, &pixels).unwrap();
+        TiffEncoder::new(&mut tiff)
+            .unwrap()
+            .write_image::<colortype::RGBA8>(16, 10, &pixels)
+            .unwrap();
         let tiff = tiff.into_inner();
 
-        assert!(matches!(save(&target, "https://elsewhere.example/", &tiff), Saved::Skipped));
-        assert!(matches!(save(&target, "https://example.com/", b"junk"), Saved::Failed(_)));
-        assert!(matches!(save(&target, "https://example.com/", &tiff), Saved::Yes));
+        assert!(matches!(
+            save(&target, "https://elsewhere.example/", &tiff),
+            Saved::Skipped
+        ));
+        assert!(matches!(
+            save(&target, "https://example.com/", b"junk"),
+            Saved::Failed(_)
+        ));
+        assert!(matches!(
+            save(&target, "https://example.com/", &tiff),
+            Saved::Yes
+        ));
         let lib = shared.lock().unwrap();
         let item = lib.item(&id).unwrap();
         assert_eq!((item.width, item.height), (1440, 900));
         assert!(item.thumbnail_path(&root).is_some());
         drop(lib);
-        let gone = Target { lib: Weak::new(), id, asked: false };
-        assert!(matches!(save(&gone, "https://example.com/", &tiff), Saved::Skipped), "the library closed");
+        let gone = Target {
+            lib: Weak::new(),
+            id,
+            asked: false,
+        };
+        assert!(
+            matches!(save(&gone, "https://example.com/", &tiff), Saved::Skipped),
+            "the library closed"
+        );
     }
 }

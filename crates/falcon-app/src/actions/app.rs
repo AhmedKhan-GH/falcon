@@ -14,7 +14,8 @@ impl App {
     /// actions chosen in the menu bar or by their keys.
     pub(crate) fn actions_tick(&mut self, ctx: &egui::Context) {
         self.user_actions.follow(self.ws.root.as_deref());
-        self.prefs_window.set_actions(self.user_actions.shortcut_list());
+        self.prefs_window
+            .set_actions(self.user_actions.shortcut_list());
         for click in crate::menu::take_action_clicks() {
             if click.by_key {
                 // AppKit matched a key; it goes back to egui, which runs it below.
@@ -31,12 +32,16 @@ impl App {
         }
         let hits: Vec<String> = ctx.input_mut(|i| {
             let mut hits = Vec::new();
-            i.events.retain(|e| match crate::shortcuts::press(e).and_then(|(key, m)| self.user_actions.by_press(key, m)) {
-                Some(d) => {
-                    hits.push(d.id.clone());
-                    false
+            i.events.retain(|e| {
+                match crate::shortcuts::press(e)
+                    .and_then(|(key, m)| self.user_actions.by_press(key, m))
+                {
+                    Some(d) => {
+                        hits.push(d.id.clone());
+                        false
+                    }
+                    None => true,
                 }
-                None => true,
             });
             hits
         });
@@ -58,7 +63,9 @@ impl App {
     /// Runs action `id` on the selection (or the item in the viewer), as
     /// Eagle's Actions menu does: asking first from `RUN_CONFIRM` items.
     pub(crate) fn run_user_action(&mut self, id: &str) {
-        let Some(def) = self.user_actions.find(id) else { return };
+        let Some(def) = self.user_actions.find(id) else {
+            return;
+        };
         if !def.runnable {
             self.flash_error(tr("This action has steps Falcon can't run"));
             return;
@@ -89,7 +96,12 @@ impl App {
 
     /// Runs one AI step on `ids` straight from the item menu, with no saved
     /// action, under the same checks and confirm as a saved one.
-    pub(crate) fn run_ai_step(&mut self, ids: &[String], name: &str, step: falcon_library::actions::Step) {
+    pub(crate) fn run_ai_step(
+        &mut self,
+        ids: &[String],
+        name: &str,
+        step: falcon_library::actions::Step,
+    ) {
         if let Some(problem) = crate::ai_models::setup_problem(&self.prefs.ai_models) {
             self.flash_error(tr(problem));
             return;
@@ -97,7 +109,11 @@ impl App {
         if self.refuse_second_ai_run() {
             return;
         }
-        let run = Run { name: name.to_string(), ids: ids.to_vec(), steps: vec![step] };
+        let run = Run {
+            name: name.to_string(),
+            ids: ids.to_vec(),
+            steps: vec![step],
+        };
         self.push_bulk_at(ids.len(), RUN_CONFIRM, Action::RunSteps(run));
     }
 
@@ -116,7 +132,12 @@ impl App {
                 &[("name", &run.name)],
             ));
         } else {
-            self.flash_undo(tr_nf(report.changed, "{name} changed {n} item", "{name} changed {n} items", &[("name", &run.name)]));
+            self.flash_undo(tr_nf(
+                report.changed,
+                "{name} changed {n} item",
+                "{name} changed {n} items",
+                &[("name", &run.name)],
+            ));
         }
         Ok(())
     }

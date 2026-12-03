@@ -19,7 +19,11 @@ pub struct WallClock {
 
 impl WallClock {
     pub fn new(pts: f64) -> WallClock {
-        WallClock { pts, since: None, rate: 1.0 }
+        WallClock {
+            pts,
+            since: None,
+            rate: 1.0,
+        }
     }
 
     pub fn now(&self, wall: f64) -> f64 {
@@ -118,7 +122,12 @@ pub struct TempoTimeline {
 
 impl TempoTimeline {
     pub fn new(rate: f64, sample_rate: u32) -> TempoTimeline {
-        TempoTimeline { rate, sample_rate: f64::from(sample_rate), start: None, frames_out: 0 }
+        TempoTimeline {
+            rate,
+            sample_rate: f64::from(sample_rate),
+            start: None,
+            frames_out: 0,
+        }
     }
 
     /// Notes the time of sound going in; only the first known one counts.
@@ -130,7 +139,8 @@ impl TempoTimeline {
 
     /// The media time of the next sample frame out, once one is known.
     pub fn next(&self) -> Option<f64> {
-        self.start.map(|s| s + self.frames_out as f64 * self.rate / self.sample_rate)
+        self.start
+            .map(|s| s + self.frames_out as f64 * self.rate / self.sample_rate)
     }
 
     /// Notes `frames` sample frames coming out.
@@ -147,7 +157,9 @@ pub struct FrameQueue<T> {
 
 impl<T> Default for FrameQueue<T> {
     fn default() -> Self {
-        FrameQueue { items: VecDeque::new() }
+        FrameQueue {
+            items: VecDeque::new(),
+        }
     }
 }
 
@@ -257,13 +269,20 @@ pub fn fit(w: i32, h: i32, max_side: u32) -> (i32, i32) {
         return (w.max(1), h.max(1));
     }
     let s = max / long;
-    (((f64::from(w) * s).round() as i32).max(1), ((f64::from(h) * s).round() as i32).max(1))
+    (
+        ((f64::from(w) * s).round() as i32).max(1),
+        ((f64::from(h) * s).round() as i32).max(1),
+    )
 }
 
 /// Where Eagle's thumbnailer takes a video's picture: ten seconds in, or a
 /// third of the way through a clip shorter than thirty seconds.
 pub fn thumbnail_time(duration: f64) -> f64 {
-    if duration > 0.0 { (duration / 3.0).min(10.0) } else { 0.0 }
+    if duration > 0.0 {
+        (duration / 3.0).min(10.0)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -288,20 +307,38 @@ mod tests {
 
     #[test]
     fn audio_clock_stops_at_the_end_of_its_chunk() {
-        let a = AudioClock { pts: 10.0, taken_at: 50.0, span: 0.01, rate: 1.0 };
+        let a = AudioClock {
+            pts: 10.0,
+            taken_at: 50.0,
+            span: 0.01,
+            rate: 1.0,
+        };
         assert_eq!(a.now(50.0), 10.0);
         assert!((a.now(50.005) - 10.005).abs() < 1e-9);
         assert_eq!(a.now(51.0), 10.01, "a starved output holds the clock");
-        let fast = AudioClock { rate: 2.0, span: 1.0, ..a };
+        let fast = AudioClock {
+            rate: 2.0,
+            span: 1.0,
+            ..a
+        };
         assert_eq!(fast.now(50.25), 10.5);
     }
 
     #[test]
     fn stretched_sound_keeps_the_clock_on_media_time() {
         // A second of output at double speed covers two seconds of the clip.
-        let a = AudioClock { pts: 3.0, taken_at: 10.0, span: 1024.0 * 2.0 / 48_000.0, rate: 2.0 };
+        let a = AudioClock {
+            pts: 3.0,
+            taken_at: 10.0,
+            span: 1024.0 * 2.0 / 48_000.0,
+            rate: 2.0,
+        };
         assert!((a.now(10.01) - 3.02).abs() < 1e-9);
-        assert_eq!(a.now(11.0), 3.0 + a.span, "a starved output holds the clock");
+        assert_eq!(
+            a.now(11.0),
+            3.0 + a.span,
+            "a starved output holds the clock"
+        );
     }
 
     #[test]
@@ -318,11 +355,21 @@ mod tests {
         assert_eq!(tempo_chain(0.5), [0.5]);
         assert_eq!(tempo_chain(16.0), [16.0]);
         assert_eq!(tempo_chain(0.25), [0.5, 0.5]);
-        assert_eq!(tempo_chain(100.0), [16.0], "clamped to the player's fastest");
+        assert_eq!(
+            tempo_chain(100.0),
+            [16.0],
+            "clamped to the player's fastest"
+        );
         for rate in [0.1, 0.13, 0.25, 0.3, 0.49, 0.5, 0.75, 1.25, 3.0, 8.0, 16.0] {
             let chain = tempo_chain(rate);
-            assert!(chain.iter().all(|t| (0.5..=100.0).contains(t)), "{rate}: {chain:?}");
-            assert!((chain.iter().product::<f64>() - rate).abs() < 1e-9, "{rate}: {chain:?}");
+            assert!(
+                chain.iter().all(|t| (0.5..=100.0).contains(t)),
+                "{rate}: {chain:?}"
+            );
+            assert!(
+                (chain.iter().product::<f64>() - rate).abs() < 1e-9,
+                "{rate}: {chain:?}"
+            );
         }
     }
 
@@ -334,9 +381,17 @@ mod tests {
         assert_eq!(t.next(), None);
         t.input(Some(5.0));
         t.input(Some(5.5));
-        assert_eq!(t.next(), Some(5.0), "later times in say nothing of what comes out");
+        assert_eq!(
+            t.next(),
+            Some(5.0),
+            "later times in say nothing of what comes out"
+        );
         t.output(24_000);
-        assert_eq!(t.next(), Some(6.0), "half a second out at 2x is a second of the clip");
+        assert_eq!(
+            t.next(),
+            Some(6.0),
+            "half a second out at 2x is a second of the clip"
+        );
         let mut slow = TempoTimeline::new(0.25, 48_000);
         slow.input(Some(0.0));
         slow.output(48_000);
@@ -351,7 +406,11 @@ mod tests {
         }
         assert_eq!(q.pop_due(-0.01), None, "nothing due before the first");
         assert_eq!(q.pop_due(0.0), Some((0.0, 0)));
-        assert_eq!(q.pop_due(0.1), Some((0.08, 2)), "the frame at 0.04 is skipped");
+        assert_eq!(
+            q.pop_due(0.1),
+            Some((0.08, 2)),
+            "the frame at 0.04 is skipped"
+        );
         assert_eq!(q.len(), 1);
         assert_eq!(q.front_pts(), Some(0.12));
         assert_eq!(q.pop(), Some((0.12, 3)));
@@ -368,9 +427,16 @@ mod tests {
 
     #[test]
     fn timestamps_to_seconds() {
-        let tb = AVRational { num: 1, den: 90_000 };
+        let tb = AVRational {
+            num: 1,
+            den: 90_000,
+        };
         assert_eq!(secs(90_000, tb, 0), Some(1.0));
-        assert_eq!(secs(180_000, tb, 90_000), Some(1.0), "measured from the stream start");
+        assert_eq!(
+            secs(180_000, tb, 90_000),
+            Some(1.0),
+            "measured from the stream start"
+        );
         assert_eq!(secs(45_000, tb, AV_NOPTS_VALUE), Some(0.5));
         assert_eq!(secs(AV_NOPTS_VALUE, tb, 0), None);
         assert_eq!(secs(1, AVRational { num: 1, den: 0 }, 0), None);
@@ -384,8 +450,14 @@ mod tests {
         // Decoding forward from the keyframe: frames that are over by the
         // target are dropped; the one on screen at it is kept.
         assert!(before_target(0.9, 1.0, 25.0));
-        assert!(before_target(0.44, 0.48, 25.0), "frame 11 ends where frame 12 starts");
-        assert!(!before_target(0.48, 0.5, 25.0), "frame 12 shows from 0.48 to 0.52");
+        assert!(
+            before_target(0.44, 0.48, 25.0),
+            "frame 11 ends where frame 12 starts"
+        );
+        assert!(
+            !before_target(0.48, 0.5, 25.0),
+            "frame 12 shows from 0.48 to 0.52"
+        );
         assert!(!before_target(1.0, 1.0, 25.0));
         assert!((step_back(1.0, 1, 25.0) - 0.96).abs() < 1e-9);
         assert!((step_back(1.0, -5, 25.0) - 0.8).abs() < 1e-9);

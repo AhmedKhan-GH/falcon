@@ -79,7 +79,10 @@ pub struct PackImportOptions {
 /// can't be read back.
 pub fn export_pack(lib: &Library, source: PackSource<'_>, dest: &Path) -> Result<usize> {
     let plan = plan_pack(lib, source).map_err(|e| match e {
-        Error::Pack { reason, .. } => Error::Pack { path: dest.to_path_buf(), reason },
+        Error::Pack { reason, .. } => Error::Pack {
+            path: dest.to_path_buf(),
+            reason,
+        },
         e => e,
     })?;
     write_pack(&plan, dest, |_| {})
@@ -89,23 +92,35 @@ pub fn export_pack(lib: &Library, source: PackSource<'_>, dest: &Path) -> Result
 /// item folders to add.
 pub fn plan_pack(lib: &Library, source: PackSource<'_>) -> Result<PackPlan> {
     let dest = lib.root();
-    let refuse = |reason: String| Error::Pack { path: dest.to_path_buf(), reason };
+    let refuse = |reason: String| Error::Pack {
+        path: dest.to_path_buf(),
+        reason,
+    };
     let mut images: Vec<(u64, Value)> = Vec::new();
     let mut folder_record = None;
     match source {
         PackSource::Folder(id) => {
-            let folder = lib.all_folders().into_iter().find(|f| f.id == id).ok_or_else(|| refuse(format!("no folder {id}")))?;
+            let folder = lib
+                .all_folders()
+                .into_iter()
+                .find(|f| f.id == id)
+                .ok_or_else(|| refuse(format!("no folder {id}")))?;
             let mut subtree = HashSet::new();
             folder.walk(&mut |f| {
                 subtree.insert(f.id.as_str());
             });
-            for item in lib.items().iter().filter(|i| !i.is_deleted && i.folders.iter().any(|f| subtree.contains(f.as_str()))) {
+            for item in lib
+                .items()
+                .iter()
+                .filter(|i| !i.is_deleted && i.folders.iter().any(|f| subtree.contains(f.as_str())))
+            {
                 images.push((item.modification_time, to_record(item)?));
             }
             folder_record = Some(clone_tree(folder));
         }
         PackSource::Smart(id) => {
-            let record = find_smart_record(&lib.metadata.smart_folders, id).ok_or_else(|| refuse(format!("no smart folder {id}")))?;
+            let record = find_smart_record(&lib.metadata.smart_folders, id)
+                .ok_or_else(|| refuse(format!("no smart folder {id}")))?;
             let new_id = ids::new_id();
             for item in lib.smart_folder_items(id) {
                 let mut record = to_record(item)?;
@@ -119,7 +134,9 @@ pub fn plan_pack(lib: &Library, source: PackSource<'_>) -> Result<PackPlan> {
         PackSource::Items(ids) => {
             let mut seen = HashSet::new();
             for id in ids.iter().filter(|id| seen.insert(id.as_str())) {
-                let item = lib.item(id).ok_or_else(|| refuse(format!("no item {id}")))?;
+                let item = lib
+                    .item(id)
+                    .ok_or_else(|| refuse(format!("no item {id}")))?;
                 let mut record = to_record(item)?;
                 if let Value::Object(m) = &mut record {
                     m.insert("folders".into(), json!([]));
@@ -135,12 +152,19 @@ pub fn plan_pack(lib: &Library, source: PackSource<'_>) -> Result<PackPlan> {
     images.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
 
     let mut pack = Map::new();
-    pack.insert("images".into(), Value::Array(images.iter().map(|(_, v)| v.clone()).collect()));
+    pack.insert(
+        "images".into(),
+        Value::Array(images.iter().map(|(_, v)| v.clone()).collect()),
+    );
     if let Some(f) = folder_record {
         pack.insert("folder".into(), f);
     }
     let pack_json = serde_json::to_vec(&pack).map_err(|e| Error::json(dest, e))?;
-    Ok(PackPlan { root: lib.root().to_path_buf(), pack_json, ids: images.iter().map(|(_, v)| record_id(v)).collect() })
+    Ok(PackPlan {
+        root: lib.root().to_path_buf(),
+        pack_json,
+        ids: images.iter().map(|(_, v)| record_id(v)).collect(),
+    })
 }
 
 /// Writes a planned pack to `dest`, calling `on_item` with the number of
@@ -157,11 +181,29 @@ pub fn write_pack(plan: &PackPlan, dest: &Path, mut on_item: impl FnMut(usize)) 
 /// Like [`write_pack`], but `on_item` returns whether to go on. Returning
 /// false stops after that item: nothing is left at `dest` (the archive is
 /// built in a temporary file that is removed) and the result is `None`.
-pub fn write_pack_until(plan: &PackPlan, dest: &Path, on_item: impl FnMut(usize) -> bool) -> Result<Option<usize>> {
-    let refuse = |reason: String| Error::Pack { path: dest.to_path_buf(), reason };
-    let parent = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+pub fn write_pack_until(
+    plan: &PackPlan,
+    dest: &Path,
+    on_item: impl FnMut(usize) -> bool,
+) -> Result<Option<usize>> {
+    let refuse = |reason: String| Error::Pack {
+        path: dest.to_path_buf(),
+        reason,
+    };
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|e| Error::io(parent, e))?;
-    let Some(entries) = write_zip(&plan.root, tmp.as_file_mut(), &plan.pack_json, &plan.ids, on_item).map_err(|e| refuse(e.to_string()))? else {
+    let Some(entries) = write_zip(
+        &plan.root,
+        tmp.as_file_mut(),
+        &plan.pack_json,
+        &plan.ids,
+        on_item,
+    )
+    .map_err(|e| refuse(e.to_string()))?
+    else {
         return Ok(None);
     };
     verify(tmp.path(), entries).map_err(refuse)?;
@@ -184,7 +226,10 @@ pub struct PackPreview {
 
 /// Reads `pack.json` and the archive's sizes without extracting anything.
 pub fn preview_pack(lib: &Library, pack: &Path) -> Result<PackPreview> {
-    let refuse = |reason: String| Error::Pack { path: pack.to_path_buf(), reason };
+    let refuse = |reason: String| Error::Pack {
+        path: pack.to_path_buf(),
+        reason,
+    };
     let file = File::open(pack).map_err(|e| Error::io(pack, e))?;
     let mut zip = ZipArchive::new(file).map_err(|e| refuse(e.to_string()))?;
     let mut bytes = 0;
@@ -192,18 +237,44 @@ pub fn preview_pack(lib: &Library, pack: &Path) -> Result<PackPreview> {
         bytes += zip.by_index(i).map_err(|e| refuse(e.to_string()))?.size();
     }
     let mut text = Vec::new();
-    zip.by_name(PACK_JSON).map_err(|_| refuse("pack.json is missing".into()))?.read_to_end(&mut text).map_err(|e| refuse(e.to_string()))?;
-    let manifest: Value = serde_json::from_slice(&text).map_err(|e| refuse(format!("pack.json: {e}")))?;
-    let records = manifest.get("images").and_then(Value::as_array).ok_or_else(|| refuse("pack.json has no images list".into()))?;
-    let existing: HashSet<String> = lib.items().iter().filter(|i| !i.is_deleted).filter_map(duplicate_key).collect();
-    let items: Vec<Item> = records.iter().filter_map(|r| Item::from_json_str(&r.to_string()).ok()).collect();
-    let duplicates = items.iter().filter(|i| duplicate_key(i).is_some_and(|k| existing.contains(&k))).count();
-    Ok(PackPreview { items: records.len(), duplicates, bytes })
+    zip.by_name(PACK_JSON)
+        .map_err(|_| refuse("pack.json is missing".into()))?
+        .read_to_end(&mut text)
+        .map_err(|e| refuse(e.to_string()))?;
+    let manifest: Value =
+        serde_json::from_slice(&text).map_err(|e| refuse(format!("pack.json: {e}")))?;
+    let records = manifest
+        .get("images")
+        .and_then(Value::as_array)
+        .ok_or_else(|| refuse("pack.json has no images list".into()))?;
+    let existing: HashSet<String> = lib
+        .items()
+        .iter()
+        .filter(|i| !i.is_deleted)
+        .filter_map(duplicate_key)
+        .collect();
+    let items: Vec<Item> = records
+        .iter()
+        .filter_map(|r| Item::from_json_str(&r.to_string()).ok())
+        .collect();
+    let duplicates = items
+        .iter()
+        .filter(|i| duplicate_key(i).is_some_and(|k| existing.contains(&k)))
+        .count();
+    Ok(PackPreview {
+        items: records.len(),
+        duplicates,
+        bytes,
+    })
 }
 
 /// Imports the pack at `pack` into `lib` and returns the new item ids.
 /// Items and folders get new ids; a folder pack's tree is added at the root.
-pub fn import_pack(lib: &mut Library, pack: &Path, opts: &PackImportOptions) -> Result<Vec<String>> {
+pub fn import_pack(
+    lib: &mut Library,
+    pack: &Path,
+    opts: &PackImportOptions,
+) -> Result<Vec<String>> {
     check_target(lib, pack, opts)?;
     let extracted = extract_pack(pack)?;
     let mut run = PackImport::prepare(lib, pack, extracted, opts)?;
@@ -217,7 +288,10 @@ pub fn import_pack(lib: &mut Library, pack: &Path, opts: &PackImportOptions) -> 
 
 fn check_target(lib: &Library, pack: &Path, opts: &PackImportOptions) -> Result<()> {
     match &opts.folder {
-        Some(f) if !lib.folder_ids().contains(f.as_str()) => Err(Error::Pack { path: pack.to_path_buf(), reason: format!("no folder {f}") }),
+        Some(f) if !lib.folder_ids().contains(f.as_str()) => Err(Error::Pack {
+            path: pack.to_path_buf(),
+            reason: format!("no folder {f}"),
+        }),
         _ => Ok(()),
     }
 }
@@ -225,8 +299,14 @@ fn check_target(lib: &Library, pack: &Path, opts: &PackImportOptions) -> Result<
 /// Unpacks `pack` into a temporary folder, the slow, library-free part of
 /// an import (an app can do it without holding the library).
 pub fn extract_pack(pack: &Path) -> Result<tempfile::TempDir> {
-    let extracted = tempfile::Builder::new().prefix("falcon-eaglepack").tempdir().map_err(|e| Error::io(pack, e))?;
-    extract(pack, extracted.path()).map_err(|e| Error::Pack { path: pack.to_path_buf(), reason: e.to_string() })?;
+    let extracted = tempfile::Builder::new()
+        .prefix("falcon-eaglepack")
+        .tempdir()
+        .map_err(|e| Error::io(pack, e))?;
+    extract(pack, extracted.path()).map_err(|e| Error::Pack {
+        path: pack.to_path_buf(),
+        reason: e.to_string(),
+    })?;
     Ok(extracted)
 }
 
@@ -248,19 +328,34 @@ pub struct PackImport {
 impl PackImport {
     /// Reads the unpacked pack and works out the new items and ids, without
     /// changing the library.
-    pub fn prepare(lib: &Library, pack: &Path, extracted: tempfile::TempDir, opts: &PackImportOptions) -> Result<PackImport> {
-        let refuse = |reason: String| Error::Pack { path: pack.to_path_buf(), reason };
+    pub fn prepare(
+        lib: &Library,
+        pack: &Path,
+        extracted: tempfile::TempDir,
+        opts: &PackImportOptions,
+    ) -> Result<PackImport> {
+        let refuse = |reason: String| Error::Pack {
+            path: pack.to_path_buf(),
+            reason,
+        };
         check_target(lib, pack, opts)?;
         let manifest = extracted.path().join(PACK_JSON);
         let text = fs::read(&manifest).map_err(|_| refuse("pack.json is missing".into()))?;
-        let mut manifest: Value = serde_json::from_slice(&text).map_err(|e| Error::json(&manifest, e))?;
-        let records = manifest.get_mut("images").and_then(Value::as_array_mut).map(std::mem::take).ok_or_else(|| refuse("pack.json has no images list".into()))?;
+        let mut manifest: Value =
+            serde_json::from_slice(&text).map_err(|e| Error::json(&manifest, e))?;
+        let records = manifest
+            .get_mut("images")
+            .and_then(Value::as_array_mut)
+            .map(std::mem::take)
+            .ok_or_else(|| refuse("pack.json has no images list".into()))?;
 
         // Eagle walks the list oldest first.
         let mut seen = HashSet::new();
         let mut items = Vec::new();
         for mut record in records.into_iter().rev() {
-            let Some(id) = record.get("id").and_then(Value::as_str).map(str::to_string) else { continue };
+            let Some(id) = record.get("id").and_then(Value::as_str).map(str::to_string) else {
+                continue;
+            };
             if !seen.insert(id.clone()) || !extracted.path().join(format!("{id}.info")).is_dir() {
                 continue;
             }
@@ -269,34 +364,62 @@ impl PackImport {
             {
                 m.insert("isDeleted".into(), Value::Bool(false));
             }
-            let item = Item::from_json_str(&record.to_string()).map_err(|e| refuse(format!("item {id}: {e}")))?;
+            let item = Item::from_json_str(&record.to_string())
+                .map_err(|e| refuse(format!("item {id}: {e}")))?;
             items.push(item);
         }
         if opts.skip_duplicates {
-            let existing: HashSet<String> = lib.items().iter().filter(|i| !i.is_deleted).filter_map(duplicate_key).collect();
+            let existing: HashSet<String> = lib
+                .items()
+                .iter()
+                .filter(|i| !i.is_deleted)
+                .filter_map(duplicate_key)
+                .collect();
             items.retain(|i| duplicate_key(i).is_none_or(|k| !existing.contains(&k)));
         }
 
         let mut taken: HashSet<String> = lib.items().iter().map(|i| i.id.clone()).collect();
         let mut fresh_id = || loop {
             let id = ids::new_id();
-            if taken.insert(id.clone()) && !lib.root().join("images").join(format!("{id}.info")).exists() {
+            if taken.insert(id.clone())
+                && !lib
+                    .root()
+                    .join("images")
+                    .join(format!("{id}.info"))
+                    .exists()
+            {
                 return id;
             }
         };
-        let new_ids: HashMap<String, String> = items.iter().map(|i| (i.id.clone(), fresh_id())).collect();
+        let new_ids: HashMap<String, String> =
+            items.iter().map(|i| (i.id.clone(), fresh_id())).collect();
 
         let mut folder = None;
         if let Some(record) = manifest.get_mut("folder").filter(|f| f.is_object()) {
-            let old_root = record.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+            let old_root = record
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
             let mut folder_ids = HashMap::new();
             remap_folder(record, &mut folder_ids, &new_ids, &mut fresh_id);
-            let tree: Folder = serde_json::from_value(record.take()).map_err(|e| refuse(format!("folder: {e}")))?;
+            let tree: Folder = serde_json::from_value(record.take())
+                .map_err(|e| refuse(format!("folder: {e}")))?;
             // Keep the folder's custom order, else oldest first.
-            let rank = |i: &Item| i.extra.get("order").and_then(|o| o.get(&old_root)).and_then(as_number).unwrap_or(i.modification_time as f64);
+            let rank = |i: &Item| {
+                i.extra
+                    .get("order")
+                    .and_then(|o| o.get(&old_root))
+                    .and_then(as_number)
+                    .unwrap_or(i.modification_time as f64)
+            };
             items.sort_by(|a, b| rank(a).total_cmp(&rank(b)));
             for item in &mut items {
-                item.folders = item.folders.iter().filter_map(|f| folder_ids.get(f).cloned()).collect();
+                item.folders = item
+                    .folders
+                    .iter()
+                    .filter_map(|f| folder_ids.get(f).cloned())
+                    .collect();
             }
             folder = Some(tree);
         } else {
@@ -310,7 +433,15 @@ impl PackImport {
         }
 
         let count = items.len();
-        Ok(PackImport { extracted, items: items.into_iter(), count, new_ids, folder, now: now_ms(), index: 0 })
+        Ok(PackImport {
+            extracted,
+            items: items.into_iter(),
+            count,
+            new_ids,
+            folder,
+            now: now_ms(),
+            index: 0,
+        })
     }
 
     /// Items left to import (before the first step: all of them).
@@ -338,7 +469,9 @@ impl PackImport {
 
     /// Imports the next item and returns its new id, or `None` when all are in.
     pub fn step(&mut self, lib: &mut Library) -> Result<Option<String>> {
-        let Some(mut item) = self.items.next() else { return Ok(None) };
+        let Some(mut item) = self.items.next() else {
+            return Ok(None);
+        };
         let from = self.extracted.path().join(format!("{}.info", item.id));
         item.id = self.new_ids[&item.id].clone();
         item.modification_time = lib.next_import_time(self.now + self.index as u64);
@@ -356,7 +489,10 @@ fn to_record(item: &Item) -> Result<Value> {
 }
 
 fn record_id(v: &Value) -> String {
-    v.get("id").and_then(Value::as_str).unwrap_or_default().to_string()
+    v.get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// A folder and its subtree with the keys Eagle copies into a pack, in its
@@ -366,7 +502,10 @@ fn clone_tree(f: &Folder) -> Value {
     m.insert("id".into(), json!(f.id));
     m.insert("name".into(), json!(f.name));
     m.insert("description".into(), json!(f.description));
-    m.insert("children".into(), Value::Array(f.children.iter().map(clone_tree).collect()));
+    m.insert(
+        "children".into(),
+        Value::Array(f.children.iter().map(clone_tree).collect()),
+    );
     m.insert("modificationTime".into(), json!(f.modification_time));
     m.insert("tags".into(), json!(f.tags));
     for key in ["extendTags", "icon", "iconColor", "pinyin"] {
@@ -394,7 +533,12 @@ fn find_smart_record<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
         if v.get("id").and_then(Value::as_str) == Some(id) {
             Some(v)
         } else {
-            find_smart_record(v.get("children").and_then(Value::as_array).map_or(&[][..], Vec::as_slice), id)
+            find_smart_record(
+                v.get("children")
+                    .and_then(Value::as_array)
+                    .map_or(&[][..], Vec::as_slice),
+                id,
+            )
         }
     })
 }
@@ -407,12 +551,24 @@ fn clone_smart(v: &Value, new_id: &str) -> Value {
     let mut m = Map::new();
     m.insert("id".into(), json!(new_id));
     m.insert("name".into(), get("name").cloned().unwrap_or(json!("")));
-    m.insert("description".into(), get("description").filter(|d| truthy(d)).cloned().unwrap_or(json!("")));
+    m.insert(
+        "description".into(),
+        get("description")
+            .filter(|d| truthy(d))
+            .cloned()
+            .unwrap_or(json!("")),
+    );
     m.insert("children".into(), json!([]));
     if let Some(t) = get("modificationTime") {
         m.insert("modificationTime".into(), t.clone());
     }
-    m.insert("tags".into(), get("tags").filter(|t| truthy(t)).cloned().unwrap_or(json!([])));
+    m.insert(
+        "tags".into(),
+        get("tags")
+            .filter(|t| truthy(t))
+            .cloned()
+            .unwrap_or(json!([])),
+    );
     for key in ["extendTags", "icon", "iconColor", "pinyin"] {
         if let Some(x) = get(key) {
             m.insert(key.into(), x.clone());
@@ -434,20 +590,37 @@ fn clone_smart(v: &Value, new_id: &str) -> Value {
 
 /// Gives a pack folder and its children new ids, expands them and points
 /// their covers at the new item ids, filling keys falcon's model requires.
-fn remap_folder(v: &mut Value, folder_ids: &mut HashMap<String, String>, item_ids: &HashMap<String, String>, fresh_id: &mut impl FnMut() -> String) {
+fn remap_folder(
+    v: &mut Value,
+    folder_ids: &mut HashMap<String, String>,
+    item_ids: &HashMap<String, String>,
+    fresh_id: &mut impl FnMut() -> String,
+) {
     let Value::Object(m) = v else { return };
     let new = fresh_id();
     if let Some(old) = m.get("id").and_then(Value::as_str) {
         folder_ids.insert(old.to_string(), new.clone());
     }
     m.insert("id".into(), json!(new));
-    for (key, default) in [("name", json!("")), ("description", json!("")), ("children", json!([])), ("modificationTime", json!(now_ms())), ("tags", json!([])), ("password", json!("")), ("passwordTips", json!(""))] {
+    for (key, default) in [
+        ("name", json!("")),
+        ("description", json!("")),
+        ("children", json!([])),
+        ("modificationTime", json!(now_ms())),
+        ("tags", json!([])),
+        ("password", json!("")),
+        ("passwordTips", json!("")),
+    ] {
         if m.get(key).is_none_or(Value::is_null) {
             m.insert(key.into(), default);
         }
     }
     m.insert("isExpand".into(), Value::Bool(true));
-    let cover = m.get("coverId").and_then(Value::as_str).and_then(|c| item_ids.get(c)).cloned();
+    let cover = m
+        .get("coverId")
+        .and_then(Value::as_str)
+        .and_then(|c| item_ids.get(c))
+        .cloned();
     match cover {
         Some(c) => {
             m.insert("coverId".into(), json!(c));
@@ -468,19 +641,41 @@ fn remap_folder(v: &mut Value, folder_ids: &mut HashMap<String, String>, item_id
 /// duration, other files by size, dimensions and extension. SVG, TIFF and
 /// BMP are never treated as duplicates.
 fn duplicate_key(item: &Item) -> Option<String> {
-    const VIDEO: &[&str] = &["mp4", "mov", "m4v", "webm", "avi", "mkv", "wmv", "flv", "3gp"];
+    const VIDEO: &[&str] = &[
+        "mp4", "mov", "m4v", "webm", "avi", "mkv", "wmv", "flv", "3gp",
+    ];
     match item.ext.as_str() {
         "svg" | "tif" | "tiff" | "bmp" | "url" => None,
-        ext if VIDEO.contains(&ext) => Some(format!("v-{}{}", item.size, item.extra.get("duration").map(Value::to_string).unwrap_or_default())),
-        ext => Some(format!("image-{}{}{}{}", item.size, item.width, item.height, ext)),
+        ext if VIDEO.contains(&ext) => Some(format!(
+            "v-{}{}",
+            item.size,
+            item.extra
+                .get("duration")
+                .map(Value::to_string)
+                .unwrap_or_default()
+        )),
+        ext => Some(format!(
+            "image-{}{}{}{}",
+            item.size, item.width, item.height, ext
+        )),
     }
 }
 
-fn write_zip(root: &Path, file: &mut File, pack_json: &[u8], ids: &[String], mut on_item: impl FnMut(usize) -> bool) -> io::Result<Option<usize>> {
+fn write_zip(
+    root: &Path,
+    file: &mut File,
+    pack_json: &[u8],
+    ids: &[String],
+    mut on_item: impl FnMut(usize) -> bool,
+) -> io::Result<Option<usize>> {
     let mut zip = ZipWriter::new(file);
     let base = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut entries = 1;
-    zip.start_file(PACK_JSON, base.last_modified_time(zip_time(SystemTime::now())).unix_permissions(0o644))?;
+    zip.start_file(
+        PACK_JSON,
+        base.last_modified_time(zip_time(SystemTime::now()))
+            .unix_permissions(0o644),
+    )?;
     zip.write_all(pack_json)?;
     for (n, id) in ids.iter().enumerate() {
         let dir = root.join("images").join(format!("{id}.info"));
@@ -497,9 +692,18 @@ fn write_zip(root: &Path, file: &mut File, pack_json: &[u8], ids: &[String], mut
 
 /// Adds `dir` (as `name`, ending in `/`) and everything under it; returns
 /// the number of entries written.
-fn add_dir<W: Write + io::Seek>(zip: &mut ZipWriter<W>, base: SimpleFileOptions, dir: &Path, name: &str) -> io::Result<usize> {
+fn add_dir<W: Write + io::Seek>(
+    zip: &mut ZipWriter<W>,
+    base: SimpleFileOptions,
+    dir: &Path,
+    name: &str,
+) -> io::Result<usize> {
     let meta = fs::metadata(dir)?;
-    zip.add_directory(name, base.last_modified_time(zip_time(meta.modified()?)).unix_permissions(mode(&meta, 0o755)))?;
+    zip.add_directory(
+        name,
+        base.last_modified_time(zip_time(meta.modified()?))
+            .unix_permissions(mode(&meta, 0o755)),
+    )?;
     let mut count = 1;
     let mut children: Vec<_> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
     children.sort_by_key(|e| e.file_name());
@@ -525,23 +729,33 @@ fn add_dir<W: Write + io::Seek>(zip: &mut ZipWriter<W>, base: SimpleFileOptions,
 /// Eagle's check is the zip signature; falcon also reads the archive back.
 fn verify(path: &Path, expected: usize) -> std::result::Result<(), String> {
     let mut head = [0u8; 4];
-    File::open(path).and_then(|mut f| f.read_exact(&mut head)).map_err(|e| e.to_string())?;
+    File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .map_err(|e| e.to_string())?;
     if head != *b"PK\x03\x04" {
         return Err("written file is not a zip archive".into());
     }
-    let mut zip = ZipArchive::new(File::open(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut zip =
+        ZipArchive::new(File::open(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     if zip.len() != expected {
-        return Err(format!("archive has {} entries, expected {expected}", zip.len()));
+        return Err(format!(
+            "archive has {} entries, expected {expected}",
+            zip.len()
+        ));
     }
     let mut manifest = String::new();
-    zip.by_name(PACK_JSON).map_err(|e| e.to_string())?.read_to_string(&mut manifest).map_err(|e| e.to_string())?;
+    zip.by_name(PACK_JSON)
+        .map_err(|e| e.to_string())?
+        .read_to_string(&mut manifest)
+        .map_err(|e| e.to_string())?;
     serde_json::from_str::<Value>(&manifest).map_err(|e| e.to_string())?;
     Ok(())
 }
 
 /// Unpacks `pack` into `dest`, keeping each file's time as `unzip` does.
 fn extract(pack: &Path, dest: &Path) -> std::result::Result<(), String> {
-    let mut zip = ZipArchive::new(File::open(pack).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut zip =
+        ZipArchive::new(File::open(pack).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         #[cfg(not(windows))]
@@ -573,7 +787,10 @@ fn extract(pack: &Path, dest: &Path) -> std::result::Result<(), String> {
 /// `..` becomes `_`, and separators and colons in it become `_`.
 #[cfg(windows)]
 fn windows_entry_path(name: &str) -> PathBuf {
-    name.split('/').filter(|part| !part.is_empty() && *part != ".").map(|part| crate::disk_name::on_disk(part).into_owned()).collect()
+    name.split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .map(|part| crate::disk_name::on_disk(part).into_owned())
+        .collect()
 }
 
 fn move_dir(from: &Path, to: &Path) -> Result<()> {
@@ -618,7 +835,8 @@ fn zip_time(t: SystemTime) -> zip::DateTime {
 }
 
 fn from_zip_time(t: zip::DateTime) -> Option<SystemTime> {
-    let naive = NaiveDate::from_ymd_opt(t.year().into(), t.month().into(), t.day().into())?.and_hms_opt(t.hour().into(), t.minute().into(), t.second().into())?;
+    let naive = NaiveDate::from_ymd_opt(t.year().into(), t.month().into(), t.day().into())?
+        .and_hms_opt(t.hour().into(), t.minute().into(), t.second().into())?;
     Some(Local.from_local_datetime(&naive).earliest()?.into())
 }
 
@@ -634,7 +852,8 @@ fn mode(_meta: &fs::Metadata, default: u32) -> u32 {
 }
 
 fn as_number(v: &Value) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    v.as_f64()
+        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
 }
 
 fn truthy(v: &Value) -> bool {
@@ -648,7 +867,9 @@ fn truthy(v: &Value) -> bool {
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 #[cfg(test)]
@@ -657,7 +878,11 @@ mod tests {
     use crate::import::ImportOptions;
 
     fn png(path: &Path, w: u32, h: u32, shade: u8) {
-        image::RgbImage::from_fn(w, h, |x, y| image::Rgb([shade, (x * 7) as u8, (y * 5) as u8])).save(path).unwrap();
+        image::RgbImage::from_fn(w, h, |x, y| {
+            image::Rgb([shade, (x * 7) as u8, (y * 5) as u8])
+        })
+        .save(path)
+        .unwrap();
     }
 
     struct Setup {
@@ -681,20 +906,46 @@ mod tests {
         for (i, f) in [&folder, &child].into_iter().enumerate() {
             let src = root.join(format!("pic{i}.png"));
             png(&src, 40 + i as u32, 30, 50 * i as u8);
-            let opts = ImportOptions { folders: vec![f.clone()], tags: vec![format!("t{i}")], palette: false, ..Default::default() };
+            let opts = ImportOptions {
+                folders: vec![f.clone()],
+                tags: vec![format!("t{i}")],
+                palette: false,
+                ..Default::default()
+            };
             ids.push(lib.import_file(&src, &opts).unwrap());
         }
         let src = root.join("loose.png");
         png(&src, 10, 10, 200);
-        ids.push(lib.import_file(&src, &ImportOptions { palette: false, ..Default::default() }).unwrap());
-        Setup { _dir: dir, root, lib, folder, child, ids }
+        ids.push(
+            lib.import_file(
+                &src,
+                &ImportOptions {
+                    palette: false,
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+        );
+        Setup {
+            _dir: dir,
+            root,
+            lib,
+            folder,
+            child,
+            ids,
+        }
     }
 
     fn read_pack(path: &Path) -> (Value, Vec<String>) {
         let mut zip = ZipArchive::new(File::open(path).unwrap()).unwrap();
-        let names = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        let names = (0..zip.len())
+            .map(|i| zip.by_index(i).unwrap().name().unwrap().to_string())
+            .collect();
         let mut text = String::new();
-        zip.by_name(PACK_JSON).unwrap().read_to_string(&mut text).unwrap();
+        zip.by_name(PACK_JSON)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
         (serde_json::from_str(&text).unwrap(), names)
     }
 
@@ -705,7 +956,11 @@ mod tests {
         let out = s.root.join("stopped.eaglepack");
         assert_eq!(write_pack_until(&plan, &out, |n| n < 2).unwrap(), None);
         assert!(!out.exists());
-        let leftovers = fs::read_dir(&s.root).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with(".tmp")).count();
+        let leftovers = fs::read_dir(&s.root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with(".tmp"))
+            .count();
         assert_eq!(leftovers, 0);
         assert_eq!(write_pack_until(&plan, &out, |_| true).unwrap(), Some(3));
         assert!(out.exists());
@@ -717,7 +972,13 @@ mod tests {
         let out = s.root.join("all.eaglepack");
         export_pack(&s.lib, PackSource::Items(&s.ids), &out).unwrap();
         let mut target = Library::create(s.root.join("B.library")).unwrap();
-        let mut run = PackImport::prepare(&target, &out, extract_pack(&out).unwrap(), &PackImportOptions::default()).unwrap();
+        let mut run = PackImport::prepare(
+            &target,
+            &out,
+            extract_pack(&out).unwrap(),
+            &PackImportOptions::default(),
+        )
+        .unwrap();
         run.start(&mut target).unwrap();
         assert_eq!(run.total(), 3);
         assert!(run.step(&mut target).unwrap().is_some());
@@ -734,11 +995,17 @@ mod tests {
         trashed.is_deleted = true;
         s.lib.update_item(trashed).unwrap();
         let out = s.root.join("two.eaglepack");
-        assert_eq!(export_pack(&s.lib, PackSource::Items(&s.ids[..2]), &out).unwrap(), 2);
+        assert_eq!(
+            export_pack(&s.lib, PackSource::Items(&s.ids[..2]), &out).unwrap(),
+            2
+        );
 
         let (pack, names) = read_pack(&out);
         assert_eq!(names[0], "pack.json");
-        assert_eq!(pack.as_object().unwrap().keys().collect::<Vec<_>>(), ["images"]);
+        assert_eq!(
+            pack.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["images"]
+        );
         let images = pack["images"].as_array().unwrap();
         // Newest modificationTime first, folders cleared.
         assert_eq!(images[0]["id"], json!(s.ids[1]));
@@ -746,8 +1013,27 @@ mod tests {
         assert!(images.iter().all(|i| i["folders"] == json!([])));
         // A trashed item loses isDeleted; the other keeps Eagle's key order.
         assert!(images[0].get("isDeleted").is_none());
-        let keys: Vec<_> = images[1].as_object().unwrap().keys().take(9).cloned().collect();
-        assert_eq!(keys, ["id", "name", "size", "btime", "mtime", "ext", "tags", "folders", "isDeleted"]);
+        let keys: Vec<_> = images[1]
+            .as_object()
+            .unwrap()
+            .keys()
+            .take(9)
+            .cloned()
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "id",
+                "name",
+                "size",
+                "btime",
+                "mtime",
+                "ext",
+                "tags",
+                "folders",
+                "isDeleted"
+            ]
+        );
         for id in &s.ids[..2] {
             let item = s.lib.item(id).unwrap();
             assert!(names.contains(&format!("{id}.info/")));
@@ -755,20 +1041,38 @@ mod tests {
             assert!(names.contains(&format!("{id}.info/{}.png", item.name)));
         }
         let mut zip = ZipArchive::new(File::open(&out).unwrap()).unwrap();
-        assert!((0..zip.len()).all(|i| zip.by_index(i).unwrap().compression() == CompressionMethod::Stored));
+        assert!(
+            (0..zip.len())
+                .all(|i| zip.by_index(i).unwrap().compression() == CompressionMethod::Stored)
+        );
     }
 
     #[test]
     fn folder_pack_round_trips() {
         let s = setup();
         let out = s.root.join("refs.eaglepack");
-        assert_eq!(export_pack(&s.lib, PackSource::Folder(&s.folder), &out).unwrap(), 2);
+        assert_eq!(
+            export_pack(&s.lib, PackSource::Folder(&s.folder), &out).unwrap(),
+            2
+        );
         let (pack, _) = read_pack(&out);
         let folder = &pack["folder"];
         assert_eq!(folder["id"], json!(s.folder));
         assert_eq!(folder["children"][0]["id"], json!(s.child));
         let keys: Vec<_> = folder.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys, ["id", "name", "description", "children", "modificationTime", "tags", "password", "passwordTips"]);
+        assert_eq!(
+            keys,
+            [
+                "id",
+                "name",
+                "description",
+                "children",
+                "modificationTime",
+                "tags",
+                "password",
+                "passwordTips"
+            ]
+        );
 
         let mut other = Library::create(s.root.join("B.library")).unwrap();
         let new = import_pack(&mut other, &out, &PackImportOptions::default()).unwrap();
@@ -785,12 +1089,27 @@ mod tests {
             let a = reopened.item(new_id).unwrap();
             let b = s.lib.item(old_id).unwrap();
             assert_ne!(a.id, b.id);
-            assert_eq!((&a.name, &a.ext, a.size, a.width, a.height, &a.tags), (&b.name, &b.ext, b.size, b.width, b.height, &b.tags));
-            assert_eq!(fs::read(a.original_path(reopened.root())).unwrap(), fs::read(b.original_path(s.lib.root())).unwrap());
-            assert_eq!(a.thumbnail_path(reopened.root()).is_some(), b.thumbnail_path(s.lib.root()).is_some());
+            assert_eq!(
+                (&a.name, &a.ext, a.size, a.width, a.height, &a.tags),
+                (&b.name, &b.ext, b.size, b.width, b.height, &b.tags)
+            );
+            assert_eq!(
+                fs::read(a.original_path(reopened.root())).unwrap(),
+                fs::read(b.original_path(s.lib.root())).unwrap()
+            );
+            assert_eq!(
+                a.thumbnail_path(reopened.root()).is_some(),
+                b.thumbnail_path(s.lib.root()).is_some()
+            );
         }
-        assert_eq!(reopened.item(&new[0]).unwrap().folders, vec![tree.id.clone()]);
-        assert_eq!(reopened.item(&new[1]).unwrap().folders, vec![tree.children[0].id.clone()]);
+        assert_eq!(
+            reopened.item(&new[0]).unwrap().folders,
+            vec![tree.id.clone()]
+        );
+        assert_eq!(
+            reopened.item(&new[1]).unwrap().folders,
+            vec![tree.children[0].id.clone()]
+        );
         assert!(reopened.mtime.entries.iter().any(|(id, _)| *id == new[0]));
     }
 
@@ -813,8 +1132,26 @@ mod tests {
         assert_eq!(folder["name"], json!("Tagged"));
         assert_eq!(folder["children"], json!([]));
         let keys: Vec<_> = folder.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys, ["id", "name", "description", "children", "modificationTime", "tags", "password", "passwordTips"]);
-        assert!(pack["images"].as_array().unwrap().iter().all(|i| i["folders"] == json!([new_id])));
+        assert_eq!(
+            keys,
+            [
+                "id",
+                "name",
+                "description",
+                "children",
+                "modificationTime",
+                "tags",
+                "password",
+                "passwordTips"
+            ]
+        );
+        assert!(
+            pack["images"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|i| i["folders"] == json!([new_id]))
+        );
 
         let mut other = Library::create(s.root.join("B.library")).unwrap();
         let new = import_pack(&mut other, &out, &PackImportOptions::default()).unwrap();
@@ -822,7 +1159,10 @@ mod tests {
         let reopened = Library::open(other.root()).unwrap();
         let tree = &reopened.metadata.folders[0];
         assert_eq!((tree.name.as_str(), tree.children.len()), ("Tagged", 0));
-        assert!(new.iter().all(|id| reopened.item(id).unwrap().folders == vec![tree.id.clone()]));
+        assert!(
+            new.iter()
+                .all(|id| reopened.item(id).unwrap().folders == vec![tree.id.clone()])
+        );
         assert!(plan_pack(&s.lib, PackSource::Smart("NOPE")).is_err());
     }
 
@@ -836,19 +1176,39 @@ mod tests {
         let preview = preview_pack(&s.lib, &out).unwrap();
         assert_eq!((preview.items, preview.duplicates), (3, 3));
         assert!(preview.bytes >= fs::metadata(&out).unwrap().len() / 2);
-        assert_eq!(preview_pack(&Library::create(s.root.join("Empty.library")).unwrap(), &out).unwrap().duplicates, 0);
-        let opts = PackImportOptions { skip_duplicates: true, ..Default::default() };
+        assert_eq!(
+            preview_pack(
+                &Library::create(s.root.join("Empty.library")).unwrap(),
+                &out
+            )
+            .unwrap()
+            .duplicates,
+            0
+        );
+        let opts = PackImportOptions {
+            skip_duplicates: true,
+            ..Default::default()
+        };
         assert!(import_pack(&mut s.lib, &out, &opts).unwrap().is_empty());
 
         // Without the check the items come in again with new ids.
-        let opts = PackImportOptions { folder: Some(s.child.clone()), ..Default::default() };
+        let opts = PackImportOptions {
+            folder: Some(s.child.clone()),
+            ..Default::default()
+        };
         let new = import_pack(&mut s.lib, &out, &opts).unwrap();
         assert_eq!(new.len(), 3);
         assert_eq!(s.lib.items().len(), 6);
-        assert!(new.iter().all(|id| s.lib.item(id).unwrap().folders == vec![s.child.clone()]));
+        assert!(
+            new.iter()
+                .all(|id| s.lib.item(id).unwrap().folders == vec![s.child.clone()])
+        );
         assert!(new.iter().all(|id| !s.ids.contains(id)));
 
-        let bad = PackImportOptions { folder: Some("NOPE".into()), ..Default::default() };
+        let bad = PackImportOptions {
+            folder: Some("NOPE".into()),
+            ..Default::default()
+        };
         assert!(import_pack(&mut s.lib, &out, &bad).is_err());
     }
 
@@ -864,7 +1224,8 @@ mod tests {
         fs::write(&out, b"not a zip").unwrap();
         assert!(import_pack(&mut lib, &out, &PackImportOptions::default()).is_err());
         let mut zip = ZipWriter::new(File::create(&out).unwrap());
-        zip.start_file("other.txt", SimpleFileOptions::default()).unwrap();
+        zip.start_file("other.txt", SimpleFileOptions::default())
+            .unwrap();
         zip.finish().unwrap();
         assert!(import_pack(&mut lib, &out, &PackImportOptions::default()).is_err());
         assert!(lib.items().is_empty());

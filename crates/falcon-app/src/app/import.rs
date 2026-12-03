@@ -16,7 +16,10 @@ use crate::theme as t;
 
 /// A path's last component, for messages.
 fn display_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// A failed import, with the options to retry it with.
@@ -31,7 +34,10 @@ pub(crate) struct ImportError {
 fn take_retry(errors: &mut Vec<ImportError>, i: usize) -> Option<Job> {
     (i < errors.len()).then(|| {
         let e = errors.remove(i);
-        Job { path: e.failure.path, opts: e.opts }
+        Job {
+            path: e.failure.path,
+            opts: e.opts,
+        }
     })
 }
 
@@ -120,7 +126,10 @@ impl App {
             return;
         }
         let at = Rect::from_center_size(centre, eframe::egui::vec2(160.0, 26.0));
-        if ui.put(at, eframe::egui::Button::new(tr("Import Folders…"))).clicked() {
+        if ui
+            .put(at, eframe::egui::Button::new(tr("Import Folders…")))
+            .clicked()
+        {
             self.imports.request = Some(Request::Folders { parent });
         }
     }
@@ -128,18 +137,28 @@ impl App {
     /// Shows the dialog asked for during the frame, if any, and starts the
     /// import. Called with the library lock released.
     pub(crate) fn run_import_request(&mut self) {
-        let Some(request) = self.imports.request.take() else { return };
+        let Some(request) = self.imports.request.take() else {
+            return;
+        };
         if self.ws.lib.is_none() {
             return;
         }
         match request {
             Request::Files { folders } => {
-                if let Some(files) = crate::dialog_owner::file_dialog().set_title(tr("Import Files")).pick_files() {
+                if let Some(files) = crate::dialog_owner::file_dialog()
+                    .set_title(tr("Import Files"))
+                    .pick_files()
+                {
                     self.import_into(files, folders);
                 }
             }
             Request::Folders { parent } => {
-                let Some(picked) = crate::dialog_owner::file_dialog().set_title(tr("Import Folders")).pick_folders() else { return };
+                let Some(picked) = crate::dialog_owner::file_dialog()
+                    .set_title(tr("Import Folders"))
+                    .pick_folders()
+                else {
+                    return;
+                };
                 // As in Eagle, a library is opened rather than imported,
                 // and only when it is the only folder picked.
                 let (libraries, dirs) = logic::split_libraries(picked);
@@ -158,7 +177,11 @@ impl App {
     /// top level and loose files are ignored (`onDropSidebar`). A library
     /// among them is opened, wherever it lands.
     pub(crate) fn drop_files(&mut self, paths: Vec<PathBuf>, at: Option<Pos2>) {
-        let target = drop_pos::target(at, self.show_sidebar.then_some(self.imports.sidebar).flatten(), &self.imports.folder_rows);
+        let target = drop_pos::target(
+            at,
+            self.show_sidebar.then_some(self.imports.sidebar).flatten(),
+            &self.imports.folder_rows,
+        );
         match target {
             Target::Grid => self.import(paths),
             Target::Folder(id) => {
@@ -179,10 +202,13 @@ impl App {
                     let folder = self.scope_folders().into_iter().next();
                     self.preview_pack_import(first, folder);
                 }
-                let (dirs, files): (Vec<PathBuf>, Vec<PathBuf>) = rest.into_iter().partition(|p| p.is_dir());
+                let (dirs, files): (Vec<PathBuf>, Vec<PathBuf>) =
+                    rest.into_iter().partition(|p| p.is_dir());
                 self.import_into(libraries, Vec::new());
                 if dirs.is_empty() && !files.is_empty() {
-                    self.flash(tr("Drop folders on the sidebar, or files on the grid or a folder"));
+                    self.flash(tr(
+                        "Drop folders on the sidebar, or files on the grid or a folder",
+                    ));
                 }
                 self.import_folder_trees(dirs, None);
             }
@@ -196,18 +222,31 @@ impl App {
     /// 15 levels or 100,000 files refuse it, 2,000 files ask first.
     /// Pixave libraries are skipped.
     pub(crate) fn import_folder_trees(&mut self, mut dirs: Vec<PathBuf>, parent: Option<String>) {
-        let pixave = dirs.iter().filter(|d| folder_import::is_pixave_library(d)).count();
+        let pixave = dirs
+            .iter()
+            .filter(|d| folder_import::is_pixave_library(d))
+            .count();
         dirs.retain(|d| !folder_import::is_pixave_library(d));
         if pixave > 0 {
-            self.flash(tr_n(pixave, "Skipped {n} Pixave library", "Skipped {n} Pixave libraries"));
+            self.flash(tr_n(
+                pixave,
+                "Skipped {n} Pixave library",
+                "Skipped {n} Pixave libraries",
+            ));
         }
-        dirs.sort_by(|a, b| falcon_library::search::natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
+        dirs.sort_by(|a, b| {
+            falcon_library::search::natural_cmp(&a.to_string_lossy(), &b.to_string_lossy())
+        });
         let mut ready = Vec::new();
         for dir in dirs {
             let tree = folder_import::walk(&dir);
             match folder_import::verdict(tree.stats()) {
                 Verdict::Import => ready.push(tree),
-                Verdict::Confirm(files) => self.imports.pending.push(Pending { tree, parent: parent.clone(), files }),
+                Verdict::Confirm(files) => self.imports.pending.push(Pending {
+                    tree,
+                    parent: parent.clone(),
+                    files,
+                }),
                 Verdict::Refuse => self.imports.refused.push(display_name(&dir)),
             }
         }
@@ -220,17 +259,25 @@ impl App {
         if trees.is_empty() {
             return;
         }
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let mut jobs = Vec::new();
         let mut opened = None;
         for tree in trees {
             let plan = folder_import::plan(&tree, parent.as_deref(), falcon_library::ids::new_id);
             if let Err(e) = lock(&shared).create_folders(&plan.folders) {
-                self.flash_error(trf("Couldn't import {path}: {error}", &[("path", &tree.dir.display()), ("error", &e)]));
+                self.flash_error(trf(
+                    "Couldn't import {path}: {error}",
+                    &[("path", &tree.dir.display()), ("error", &e)],
+                ));
                 continue;
             }
             opened = plan.root().map(String::from);
-            jobs.extend(plan.files.into_iter().map(|(path, folder)| Job { path, opts: self.prefs.import_options(vec![folder]) }));
+            jobs.extend(plan.files.into_iter().map(|(path, folder)| Job {
+                path,
+                opts: self.prefs.import_options(vec![folder]),
+            }));
         }
         if let Some(id) = opened {
             self.go(Scope::Folder(id));
@@ -251,11 +298,20 @@ impl App {
 
     /// The failed imports so far.
     fn import_errors(&self) -> Vec<ImportError> {
-        self.ws.progress.lock().unwrap_or_else(|p| p.into_inner()).errors.clone()
+        self.ws
+            .progress
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .errors
+            .clone()
     }
 
     fn set_import_errors(&mut self, errors: Vec<ImportError>) {
-        self.ws.progress.lock().unwrap_or_else(|p| p.into_inner()).errors = errors;
+        self.ws
+            .progress
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .errors = errors;
     }
 
     /// While imports have failed, a notice under the toolbar ("3 files
@@ -263,26 +319,57 @@ impl App {
     /// list, its × clears the list after a confirmation.
     pub(crate) fn error_toast(&mut self, ui: &mut eframe::egui::Ui, top_center: Pos2) {
         use eframe::egui::{Align2, CornerRadius, Sense, Stroke, StrokeKind, vec2};
-        let n = self.ws.progress.lock().unwrap_or_else(|p| p.into_inner()).errors.len();
+        let n = self
+            .ws
+            .progress
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .errors
+            .len();
         if n == 0 {
             return;
         }
-        let text = tr_n(n, "{n} file failed to import. Click for details.", "{n} files failed to import. Click for details.");
+        let text = tr_n(
+            n,
+            "{n} file failed to import. Click for details.",
+            "{n} files failed to import. Click for details.",
+        );
         let g = super::galley(ui, &text, t::font(13.0), t::p().text, 420.0);
         let size = vec2(g.size().x + 60.0, 32.0);
         let r = Rect::from_center_size(top_center + vec2(0.0, size.y / 2.0), size);
         let p = ui.painter();
-        p.rect(r, CornerRadius::same(8), t::p().panel, Stroke::new(1.0, t::p().divider), StrokeKind::Inside);
-        p.circle_filled(Pos2::new(r.left() + 16.0, r.center().y), 5.0, t::p().icon_red);
-        p.galley(Pos2::new(r.left() + 28.0, r.center().y - g.size().y / 2.0), g, t::p().text);
+        p.rect(
+            r,
+            CornerRadius::same(8),
+            t::p().panel,
+            Stroke::new(1.0, t::p().divider),
+            StrokeKind::Inside,
+        );
+        p.circle_filled(
+            Pos2::new(r.left() + 16.0, r.center().y),
+            5.0,
+            t::p().icon_red,
+        );
+        p.galley(
+            Pos2::new(r.left() + 28.0, r.center().y - g.size().y / 2.0),
+            g,
+            t::p().text,
+        );
         // The toast first, so the × on top of it takes its own clicks.
         let body = ui.interact(r, ui.scope_id().with("import-errors-toast"), Sense::click());
         let x = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), vec2(20.0, 20.0));
         let xr = ui.interact(x, ui.scope_id().with("import-errors-clear"), Sense::click());
         if xr.hovered() {
-            ui.painter().rect_filled(x, CornerRadius::same(4), t::p().button_hover);
+            ui.painter()
+                .rect_filled(x, CornerRadius::same(4), t::p().button_hover);
         }
-        ui.painter().text(x.center(), Align2::CENTER_CENTER, crate::icons::X, t::font(12.0), t::p().text_muted);
+        ui.painter().text(
+            x.center(),
+            Align2::CENTER_CENTER,
+            crate::icons::X,
+            t::font(12.0),
+            t::p().text_muted,
+        );
         if xr.clicked() {
             self.imports.confirm_clear = true;
         } else if body.clicked() {
@@ -305,49 +392,103 @@ impl App {
         let (mut close, mut retry, mut copy) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("import-errors")).show(ctx, |ui| {
             ui.set_width(680.0);
-            ui.label(RichText::new(trf("Failed imports ({n})", &[("n", &errors.len())])).size(15.0));
+            ui.label(
+                RichText::new(trf("Failed imports ({n})", &[("n", &errors.len())])).size(15.0),
+            );
             ui.add_space(6.0);
             let cols = [160.0, 210.0, 170.0];
             ui.horizontal(|ui| {
                 for (w, h) in cols.iter().zip([tr("Name"), tr("Source"), tr("Reason")]) {
-                    ui.add_sized(vec2(*w, 18.0), egui::Label::new(RichText::new(h).size(12.0).color(t::p().text_muted)).truncate());
+                    ui.add_sized(
+                        vec2(*w, 18.0),
+                        egui::Label::new(RichText::new(h).size(12.0).color(t::p().text_muted))
+                            .truncate(),
+                    );
                 }
             });
             ui.separator();
-            egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-                for (i, e) in errors.iter().enumerate() {
-                    let f = &e.failure;
-                    ui.horizontal(|ui| {
-                        let name = display_name(&f.path);
-                        ui.add_sized(vec2(cols[0], 22.0), egui::Label::new(&name).truncate()).on_hover_text(&name);
-                        let src = f.path.parent().map(|d| d.display().to_string()).unwrap_or_default();
-                        let link = ui.add_sized(vec2(cols[1], 22.0), egui::Label::new(RichText::new(&src).color(t::p().text_muted)).truncate().sense(egui::Sense::click()));
-                        if link.on_hover_text(trf("{path}\nClick to show in Finder", &[("path", &f.path.display())])).clicked() {
-                            crate::open_with::reveal(std::slice::from_ref(&f.path));
-                        }
-                        ui.add_sized(vec2(cols[2], 22.0), egui::Label::new(f.kind.describe()).truncate()).on_hover_text(&f.detail);
-                        if ui.small_button(crate::icons::ARROW_CLOCKWISE).on_hover_text(tr("Retry this file")).clicked() {
-                            retry_one = Some(i);
-                        }
-                        let exists = f.path.exists();
-                        if ui.add_enabled(exists, egui::Button::new(crate::icons::FOLDER_OPEN).small()).on_hover_text(tr("Show in Finder")).clicked() {
-                            crate::open_with::reveal(std::slice::from_ref(&f.path));
-                        }
-                        if ui.small_button(crate::icons::X).on_hover_text(tr("Remove from the list")).clicked() {
-                            remove = Some(i);
-                        }
-                    });
-                }
-            });
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for (i, e) in errors.iter().enumerate() {
+                        let f = &e.failure;
+                        ui.horizontal(|ui| {
+                            let name = display_name(&f.path);
+                            ui.add_sized(vec2(cols[0], 22.0), egui::Label::new(&name).truncate())
+                                .on_hover_text(&name);
+                            let src = f
+                                .path
+                                .parent()
+                                .map(|d| d.display().to_string())
+                                .unwrap_or_default();
+                            let link = ui.add_sized(
+                                vec2(cols[1], 22.0),
+                                egui::Label::new(RichText::new(&src).color(t::p().text_muted))
+                                    .truncate()
+                                    .sense(egui::Sense::click()),
+                            );
+                            if link
+                                .on_hover_text(trf(
+                                    "{path}\nClick to show in Finder",
+                                    &[("path", &f.path.display())],
+                                ))
+                                .clicked()
+                            {
+                                crate::open_with::reveal(std::slice::from_ref(&f.path));
+                            }
+                            ui.add_sized(
+                                vec2(cols[2], 22.0),
+                                egui::Label::new(f.kind.describe()).truncate(),
+                            )
+                            .on_hover_text(&f.detail);
+                            if ui
+                                .small_button(crate::icons::ARROW_CLOCKWISE)
+                                .on_hover_text(tr("Retry this file"))
+                                .clicked()
+                            {
+                                retry_one = Some(i);
+                            }
+                            let exists = f.path.exists();
+                            if ui
+                                .add_enabled(
+                                    exists,
+                                    egui::Button::new(crate::icons::FOLDER_OPEN).small(),
+                                )
+                                .on_hover_text(tr("Show in Finder"))
+                                .clicked()
+                            {
+                                crate::open_with::reveal(std::slice::from_ref(&f.path));
+                            }
+                            if ui
+                                .small_button(crate::icons::X)
+                                .on_hover_text(tr("Remove from the list"))
+                                .clicked()
+                            {
+                                remove = Some(i);
+                            }
+                        });
+                    }
+                });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button(tr("Clear All")).clicked() {
                     self.imports.confirm_clear = true;
                 }
-                copy = ui.button(tr("Copy to Clipboard")).on_hover_text(tr("Copies the files, to paste in Finder")).clicked();
+                copy = ui
+                    .button(tr("Copy to Clipboard"))
+                    .on_hover_text(tr("Copies the files, to paste in Finder"))
+                    .clicked();
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     close = ui.button(tr("Close")).clicked();
-                    retry = ui.add(egui::Button::new(RichText::new(tr("Retry All")).color(eframe::egui::Color32::WHITE)).fill(t::p().primary)).clicked();
+                    retry = ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(tr("Retry All")).color(eframe::egui::Color32::WHITE),
+                            )
+                            .fill(t::p().primary),
+                        )
+                        .clicked();
                 });
             });
         });
@@ -377,7 +518,15 @@ impl App {
             // As in Eagle, the list empties and each file is tried again
             // with the folders and tags it had; failures come back.
             self.set_import_errors(Vec::new());
-            self.spawn_import(errors.into_iter().map(|e| Job { path: e.failure.path, opts: e.opts }).collect());
+            self.spawn_import(
+                errors
+                    .into_iter()
+                    .map(|e| Job {
+                        path: e.failure.path,
+                        opts: e.opts,
+                    })
+                    .collect(),
+            );
             close = true;
         }
         if close || (modal.should_close() && !self.imports.confirm_clear) {
@@ -393,7 +542,12 @@ impl App {
             ui.set_width(320.0);
             ui.label(RichText::new(tr("Clear the failed imports?")).size(15.0));
             ui.add_space(4.0);
-            ui.label(RichText::new(tr("The list can't be brought back. The files themselves are not touched.")).color(t::p().text_muted));
+            ui.label(
+                RichText::new(tr(
+                    "The list can't be brought back. The files themselves are not touched.",
+                ))
+                .color(t::p().text_muted),
+            );
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(tr("Clear All")).clicked() {
@@ -465,7 +619,13 @@ impl App {
                 ui.set_width(340.0);
                 ui.label(RichText::new(tr("Import a large folder?")).size(15.0));
                 ui.add_space(4.0);
-                ui.label(RichText::new(trf("“{name}” holds {files} files. Importing them all may take a while.", &[("name", &name), ("files", &files)])).color(t::p().text_muted));
+                ui.label(
+                    RichText::new(trf(
+                        "“{name}” holds {files} files. Importing them all may take a while.",
+                        &[("name", &name), ("files", &files)],
+                    ))
+                    .color(t::p().text_muted),
+                );
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(tr("Import")).clicked() {
@@ -520,7 +680,13 @@ impl App {
     /// with deleting on (`removal`), each file whose import committed is
     /// moved to the Trash (`auto_import::Removal`).
     fn spawn_import_then(&mut self, jobs: Vec<Job>, removal: Option<crate::auto_import::Removal>) {
-        spawn_jobs(&self.ws, self.ctx.clone(), self.prefs.asks_duplicates(), jobs, removal);
+        spawn_jobs(
+            &self.ws,
+            self.ctx.clone(),
+            self.prefs.asks_duplicates(),
+            jobs,
+            removal,
+        );
     }
 
     /// Keeps an auto-import watcher on each open library's folder (none
@@ -537,9 +703,15 @@ impl App {
             .iter(&self.ws)
             .filter(|w| w.lib.is_some())
             .filter_map(|w| w.root.as_ref())
-            .filter_map(|root| self.prefs.auto_import_dir(root).map(|dir| (root.clone(), dir)))
+            .filter_map(|root| {
+                self.prefs
+                    .auto_import_dir(root)
+                    .map(|dir| (root.clone(), dir))
+            })
             .collect();
-        self.auto_import.watchers.retain(|root, w| want.get(root) == Some(&w.dir));
+        self.auto_import
+            .watchers
+            .retain(|root, w| want.get(root) == Some(&w.dir));
         for (root, dir) in want {
             if self.auto_import.watchers.contains_key(&root) {
                 continue;
@@ -554,7 +726,11 @@ impl App {
                 break;
             }
             let ctx = self.ctx.clone();
-            if let Some(w) = crate::auto_import::Watcher::start(dir, self.auto_import.imported.clone(), move || ctx.request_repaint()) {
+            if let Some(w) = crate::auto_import::Watcher::start(
+                dir,
+                self.auto_import.imported.clone(),
+                move || ctx.request_repaint(),
+            ) {
                 self.auto_import.watchers.insert(root, w);
             }
         }
@@ -569,16 +745,36 @@ impl App {
         let (ctx, ask_dupes) = (self.ctx.clone(), self.prefs.asks_duplicates());
         for (root, dir, batches) in found {
             for files in batches {
-                let removal = self.prefs.auto_import_delete.then(|| crate::auto_import::Removal { watched: dir.clone(), imported: self.auto_import.imported.clone() });
-                let jobs: Vec<Job> = files.into_iter().map(|path| Job { path, opts: opts.clone() }).collect();
+                let removal = self
+                    .prefs
+                    .auto_import_delete
+                    .then(|| crate::auto_import::Removal {
+                        watched: dir.clone(),
+                        imported: self.auto_import.imported.clone(),
+                    });
+                let jobs: Vec<Job> = files
+                    .into_iter()
+                    .map(|path| Job {
+                        path,
+                        opts: opts.clone(),
+                    })
+                    .collect();
                 if self.ws.root.as_ref() == Some(&root) {
                     if self.prefs.tells_auto_import() {
                         self.play_sound(crate::sounds::Sound::Notice);
                         let n = jobs.len();
-                        self.flash(tr_n(n, "Importing {n} file from the auto-import folder", "Importing {n} files from the auto-import folder"));
+                        self.flash(tr_n(
+                            n,
+                            "Importing {n} file from the auto-import folder",
+                            "Importing {n} files from the auto-import folder",
+                        ));
                     }
                     self.spawn_import_then(jobs, removal);
-                } else if let Some(ws) = self.others.parked_mut().find(|w| w.root.as_ref() == Some(&root)) {
+                } else if let Some(ws) = self
+                    .others
+                    .parked_mut()
+                    .find(|w| w.root.as_ref() == Some(&root))
+                {
                     // A library in the background imports quietly; its
                     // progress shows when it is brought forward.
                     spawn_jobs(ws, ctx.clone(), ask_dupes, jobs, removal);
@@ -592,7 +788,13 @@ impl App {
 /// into `ws`'s library on a background thread, counting in its progress.
 /// For files from the auto-import folder with deleting on (`removal`),
 /// each file whose import committed is moved to the Trash.
-fn spawn_jobs(ws: &super::Workspace, ctx: eframe::egui::Context, ask_dupes: bool, jobs: Vec<Job>, removal: Option<crate::auto_import::Removal>) {
+fn spawn_jobs(
+    ws: &super::Workspace,
+    ctx: eframe::egui::Context,
+    ask_dupes: bool,
+    jobs: Vec<Job>,
+    removal: Option<crate::auto_import::Removal>,
+) {
     if jobs.is_empty() {
         return;
     }
@@ -639,8 +841,13 @@ fn spawn_jobs(ws: &super::Workspace, ctx: eframe::egui::Context, ask_dupes: bool
                     }
                     _ => None,
                 };
-                if removal.finish(&f, committed.as_deref(), crate::auto_import::trash) == crate::auto_import::After::TrashFailed {
-                    crate::errlog::error(&format!("auto-import: couldn't move {} to the Trash", f.display()));
+                if removal.finish(&f, committed.as_deref(), crate::auto_import::trash)
+                    == crate::auto_import::After::TrashFailed
+                {
+                    crate::errlog::error(&format!(
+                        "auto-import: couldn't move {} to the Trash",
+                        f.display()
+                    ));
                 }
             }
             // Pasted images are staged in falcon's own temp folder; they
@@ -656,9 +863,15 @@ fn spawn_jobs(ws: &super::Workspace, ctx: eframe::egui::Context, ask_dupes: bool
             }
             if let Err(e) = &result {
                 pr.failed += 1;
-                pr.errors.push(ImportError { failure: Failure::new(&f, e), opts: opts.clone() });
+                pr.errors.push(ImportError {
+                    failure: Failure::new(&f, e),
+                    opts: opts.clone(),
+                });
             }
-            pr.current = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            pr.current = f
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             drop(pr);
             ctx.request_repaint();
         }
@@ -666,7 +879,8 @@ fn spawn_jobs(ws: &super::Workspace, ctx: eframe::egui::Context, ask_dupes: bool
 }
 
 pub(crate) fn is_hidden(p: &std::path::Path) -> bool {
-    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+    p.file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
 }
 
 /// A private folder for clipboard images before they are imported.
@@ -678,7 +892,11 @@ pub(crate) fn tempfile_dir() -> std::io::Result<PathBuf> {
 
 /// Splits the `.eaglepack` files off `paths`.
 fn split_packs(paths: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    paths.into_iter().partition(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("eaglepack")))
+    paths.into_iter().partition(|p| {
+        p.is_file()
+            && p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("eaglepack"))
+    })
 }
 
 impl App {
@@ -711,10 +929,15 @@ impl App {
         self.import_files(paths, folders);
         if let Some(first) = libraries.first() {
             // Behind the loading screen, as the switcher's opens are.
-            self.request_switch(crate::ui::dialogs::switch_warning::Target::Open(first.clone()));
+            self.request_switch(crate::ui::dialogs::switch_warning::Target::Open(
+                first.clone(),
+            ));
             let others = libraries.len() - 1;
             if others > 0 {
-                let name = first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = first
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 self.flash(tr_nf(
                     others,
                     "Opening {name}; {n} other library was left closed (one opens at a time)",
@@ -754,7 +977,15 @@ impl App {
         if let Some(meta) = &extra {
             meta.apply(&mut opts, files.len());
         }
-        self.spawn_import(files.into_iter().map(|path| Job { path, opts: opts.clone() }).collect());
+        self.spawn_import(
+            files
+                .into_iter()
+                .map(|path| Job {
+                    path,
+                    opts: opts.clone(),
+                })
+                .collect(),
+        );
     }
 
     /// ⌘C: puts the selected originals on the clipboard as files.
@@ -766,17 +997,28 @@ impl App {
     /// Puts the originals of `ids` on the clipboard as files; one jpg, png or
     /// bmp also as its pixels (`clip_image`).
     pub(crate) fn copy_items(&mut self, ids: &[String]) {
-        let Some(shared) = self.ws.lib.clone() else { return };
+        let Some(shared) = self.ws.lib.clone() else {
+            return;
+        };
         let paths: Vec<PathBuf> = {
             let lib = lock(&shared);
-            ids.iter().filter_map(|id| lib.item(id)).map(|i| i.original_path(lib.root())).collect()
+            ids.iter()
+                .filter_map(|id| lib.item(id))
+                .map(|i| i.original_path(lib.root()))
+                .collect()
         };
         // One jpg, png or bmp goes as pixels and a file reference together.
         // Never for an original still in iCloud: copying the pixels reads it.
         let pixels = match paths.as_slice() {
             [p] => {
-                let kind = p.extension().and_then(|e| e.to_str()).and_then(crate::clip_image::pixel_type);
-                kind.is_some() && p.is_file() && !crate::icloud::is_dataless(p) && crate::clip_image::copy(p).is_ok()
+                let kind = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .and_then(crate::clip_image::pixel_type);
+                kind.is_some()
+                    && p.is_file()
+                    && !crate::icloud::is_dataless(p)
+                    && crate::clip_image::copy(p).is_ok()
             }
             _ => false,
         };
@@ -795,7 +1037,9 @@ impl App {
     }
 
     pub(crate) fn paste_into(&mut self, folders: Vec<String>) {
-        let Ok(mut clip) = arboard::Clipboard::new() else { return };
+        let Ok(mut clip) = arboard::Clipboard::new() else {
+            return;
+        };
         if let Ok(files) = clip.get().file_list()
             && !files.is_empty()
         {
@@ -803,7 +1047,13 @@ impl App {
             return;
         }
         if let Ok(img) = clip.get_image() {
-            let Some(buf) = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned()) else { return };
+            let Some(buf) = image::RgbaImage::from_raw(
+                img.width as u32,
+                img.height as u32,
+                img.bytes.into_owned(),
+            ) else {
+                return;
+            };
             let Ok(dir) = tempfile_dir() else { return };
             let stamp = chrono::Local::now().format("%Y-%m-%d at %H.%M.%S");
             let path = dir.join(format!("Pasted image {stamp}.png"));
@@ -822,7 +1072,13 @@ mod tests {
     fn error(name: &str, folder: &str) -> ImportError {
         let path = PathBuf::from(name);
         let failure = Failure::new(&path, &falcon_library::Error::Refused("bad".into()));
-        ImportError { failure, opts: ImportOptions { folders: vec![folder.into()], ..ImportOptions::default() } }
+        ImportError {
+            failure,
+            opts: ImportOptions {
+                folders: vec![folder.into()],
+                ..ImportOptions::default()
+            },
+        }
     }
 
     #[test]

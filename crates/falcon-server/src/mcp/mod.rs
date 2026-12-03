@@ -84,11 +84,17 @@ struct Context {
 
 impl Context {
     fn library(&self) -> Shared {
-        self.library.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.library
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     fn options(&self) -> Options {
-        self.options.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.options
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     fn push_undo(&self, step: UndoStep) {
@@ -111,12 +117,20 @@ pub struct Handle {
 impl Handle {
     /// Serves `lib` from the next request on, keeping the port.
     pub fn set_library(&self, lib: Shared) {
-        *self.context.library.lock().unwrap_or_else(|p| p.into_inner()) = lib;
+        *self
+            .context
+            .library
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = lib;
     }
 
     /// Applies new options from the next request on, keeping the port.
     pub fn set_options(&self, options: Options) {
-        *self.context.options.lock().unwrap_or_else(|p| p.into_inner()) = options;
+        *self
+            .context
+            .options
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = options;
     }
 
     /// The writes made since the last call, oldest first.
@@ -156,7 +170,10 @@ pub fn start(
         // As for the HTTP API: a 127.0.0.1 bind can succeed beside a wildcard
         // listener on macOS, so skip any port where something already answers.
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-        if port != 0 && std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200)).is_ok() {
+        if port != 0
+            && std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200))
+                .is_ok()
+        {
             last = Some(format!("port {port} is in use"));
             continue;
         }
@@ -168,10 +185,16 @@ pub fn start(
             }
         };
         let port = server.server_addr().to_ip().map_or(port, |a| a.port());
-        let context = Arc::new(Context { library: Mutex::new(lib), options: Mutex::new(options), undo: Mutex::new(Vec::new()), port });
+        let context = Arc::new(Context {
+            library: Mutex::new(lib),
+            options: Mutex::new(options),
+            undo: Mutex::new(Vec::new()),
+            port,
+        });
         let threads = (0..WORKERS)
             .map(|_| {
-                let (server, context, on_request) = (server.clone(), context.clone(), on_request.clone());
+                let (server, context, on_request) =
+                    (server.clone(), context.clone(), on_request.clone());
                 std::thread::spawn(move || {
                     for request in server.incoming_requests() {
                         handle(&context, request);
@@ -180,9 +203,16 @@ pub fn start(
                 })
             })
             .collect();
-        return Ok(Handle { server, threads, context, port });
+        return Ok(Handle {
+            server,
+            threads,
+            context,
+            port,
+        });
     }
-    Err(std::io::Error::other(last.unwrap_or_else(|| "no ports given".to_string())))
+    Err(std::io::Error::other(
+        last.unwrap_or_else(|| "no ports given".to_string()),
+    ))
 }
 
 /// The JSON an MCP client is configured with to reach this server.
@@ -206,7 +236,11 @@ struct Reply {
 impl Reply {
     /// A refusal, as a JSON-RPC error with no id.
     fn refused(status: u16, message: &str) -> Reply {
-        Reply { status, body: Some(rpc::error_body(None, rpc::INVALID_REQUEST, message, None)), header: None }
+        Reply {
+            status,
+            body: Some(rpc::error_body(None, rpc::INVALID_REQUEST, message, None)),
+            header: None,
+        }
     }
 }
 
@@ -216,36 +250,61 @@ fn handle(context: &Context, mut request: Request) {
     let body = reply.body.map_or_else(String::new, |b| b.to_string());
     let mut response = Response::from_string(body).with_status_code(reply.status);
     // `from_string` starts as text/plain.
-    let kind = if has_body { "application/json" } else { "text/plain" };
+    let kind = if has_body {
+        "application/json"
+    } else {
+        "text/plain"
+    };
     if let Ok(h) = Header::from_bytes("Content-Type", kind) {
         response.add_header(h);
     }
-    if let Some(h) = reply.header.and_then(|(k, v)| Header::from_bytes(k, v).ok()) {
+    if let Some(h) = reply
+        .header
+        .and_then(|(k, v)| Header::from_bytes(k, v).ok())
+    {
         response.add_header(h);
     }
     let _ = request.respond(response);
 }
 
 fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
-    request.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str())
+    request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv(name))
+        .map(|h| h.value.as_str())
 }
 
 fn respond(context: &Context, request: &mut Request) -> Reply {
     let options = context.options();
-    let origins_ok = request.headers().iter().filter(|h| h.field.equiv("Origin")).all(|h| origin_allowed(h.value.as_str()));
+    let origins_ok = request
+        .headers()
+        .iter()
+        .filter(|h| h.field.equiv("Origin"))
+        .all(|h| origin_allowed(h.value.as_str()));
     if !origins_ok || !host_allowed(header(request, "Host"), context.port) {
         return Reply::refused(403, "This address or origin is not allowed.");
     }
     if !token_allowed(options.token.as_deref(), header(request, "Authorization")) {
-        return Reply { header: Some(("WWW-Authenticate", "Bearer")), ..Reply::refused(401, "A valid bearer token is required.") };
+        return Reply {
+            header: Some(("WWW-Authenticate", "Bearer")),
+            ..Reply::refused(401, "A valid bearer token is required.")
+        };
     }
     let url = request.url();
-    let path = url.split(['?', '#']).next().unwrap_or(url).trim_end_matches('/');
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .trim_end_matches('/');
     if path != PATH {
         return Reply::refused(404, "The MCP endpoint is /mcp.");
     }
     if *request.method() != Method::Post {
-        return Reply { header: Some(("Allow", "POST")), ..Reply::refused(405, "Only POST is served.") };
+        return Reply {
+            header: Some(("Allow", "POST")),
+            ..Reply::refused(405, "Only POST is served.")
+        };
     }
     if !is_json(header(request, "Content-Type")) {
         return Reply::refused(415, "The body must be application/json.");
@@ -259,32 +318,63 @@ fn respond(context: &Context, request: &mut Request) -> Reply {
         name: header(request, "Mcp-Name").map(String::from),
     };
     let mut body = Vec::new();
-    if request.as_reader().take(MAX_BODY + 1).read_to_end(&mut body).is_err() {
+    if request
+        .as_reader()
+        .take(MAX_BODY + 1)
+        .read_to_end(&mut body)
+        .is_err()
+    {
         return Reply::refused(400, "The body could not be read.");
     }
     if body.len() as u64 > MAX_BODY {
         return Reply::refused(413, "The body is too large.");
     }
     // A decoder's panic on a bad file must not take a worker with it.
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rpc::dispatch(context, &options, &headers, &body)));
-    let (status, body) = done.unwrap_or_else(|_| (500, Some(rpc::error_body(None, rpc::INTERNAL_ERROR, "The request failed.", None))));
-    Reply { status, body, header: None }
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        rpc::dispatch(context, &options, &headers, &body)
+    }));
+    let (status, body) = done.unwrap_or_else(|_| {
+        (
+            500,
+            Some(rpc::error_body(
+                None,
+                rpc::INTERNAL_ERROR,
+                "The request failed.",
+                None,
+            )),
+        )
+    });
+    Reply {
+        status,
+        body,
+        header: None,
+    }
 }
 
 /// Whether `Host` names this server. It stops DNS rebinding even from a
 /// client that sends no `Origin`.
 fn host_allowed(host: Option<&str>, port: u16) -> bool {
-    host.is_some_and(|h| h == format!("127.0.0.1:{port}") || h.eq_ignore_ascii_case(&format!("localhost:{port}")))
+    host.is_some_and(|h| {
+        h == format!("127.0.0.1:{port}") || h.eq_ignore_ascii_case(&format!("localhost:{port}"))
+    })
 }
 
 /// Whether an `Origin` is on the loopback address, at any port. `null` (a
 /// sandboxed page or a local file) is not.
 fn origin_allowed(origin: &str) -> bool {
     let origin = origin.to_ascii_lowercase();
-    let Some(rest) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) else { return false };
+    let Some(rest) = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    else {
+        return false;
+    };
     ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
         rest.strip_prefix(host).is_some_and(|tail| {
-            tail.is_empty() || tail.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            tail.is_empty()
+                || tail
+                    .strip_prefix(':')
+                    .is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
         })
     })
 }
@@ -293,7 +383,10 @@ fn origin_allowed(origin: &str) -> bool {
 /// matches nothing.
 fn token_allowed(token: Option<&str>, authorization: Option<&str>) -> bool {
     let Some(token) = token else { return true };
-    let given = authorization.and_then(|a| a.split_once(' ')).filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer")).map(|(_, t)| t.trim());
+    let given = authorization
+        .and_then(|a| a.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, t)| t.trim());
     !token.is_empty() && given.is_some_and(|g| same_bytes(g.as_bytes(), token.as_bytes()))
 }
 
@@ -303,7 +396,13 @@ fn same_bytes(a: &[u8], b: &[u8]) -> bool {
 }
 
 fn is_json(content_type: Option<&str>) -> bool {
-    content_type.is_some_and(|c| c.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"))
+    content_type.is_some_and(|c| {
+        c.split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .eq_ignore_ascii_case("application/json")
+    })
 }
 
 /// A client must offer JSON and SSE. Answers are always JSON, so only one
@@ -312,7 +411,9 @@ fn accepts_json(accept: Option<&str>) -> bool {
     accept.is_none_or(|a| {
         a.split(',').any(|m| {
             let m = m.split(';').next().unwrap_or("").trim();
-            m.eq_ignore_ascii_case("application/json") || m.eq_ignore_ascii_case("application/*") || m == "*/*"
+            m.eq_ignore_ascii_case("application/json")
+                || m.eq_ignore_ascii_case("application/*")
+                || m == "*/*"
         })
     })
 }
@@ -323,10 +424,28 @@ mod tests {
 
     #[test]
     fn origins() {
-        for good in ["http://localhost", "http://localhost:3000", "http://127.0.0.1:6274", "https://LOCALHOST:1", "http://[::1]:80"] {
+        for good in [
+            "http://localhost",
+            "http://localhost:3000",
+            "http://127.0.0.1:6274",
+            "https://LOCALHOST:1",
+            "http://[::1]:80",
+        ] {
             assert!(origin_allowed(good), "{good}");
         }
-        for bad in ["null", "", "http://evil.example", "http://localhost.evil.example", "http://127.0.0.1.evil.example:80", "http://localhost:", "http://localhost:80/x", "http://localhost@evil.example", "file://", "chrome-extension://abc", "http://192.168.1.2"] {
+        for bad in [
+            "null",
+            "",
+            "http://evil.example",
+            "http://localhost.evil.example",
+            "http://127.0.0.1.evil.example:80",
+            "http://localhost:",
+            "http://localhost:80/x",
+            "http://localhost@evil.example",
+            "file://",
+            "chrome-extension://abc",
+            "http://192.168.1.2",
+        ] {
             assert!(!origin_allowed(bad), "{bad}");
         }
     }
@@ -348,7 +467,10 @@ mod tests {
         assert!(!token_allowed(Some("abc"), None));
         assert!(!token_allowed(Some("abc"), Some("Bearer abd")));
         assert!(!token_allowed(Some("abc"), Some("Basic abc")));
-        assert!(!token_allowed(Some(""), Some("Bearer ")), "an empty token matches nothing");
+        assert!(
+            !token_allowed(Some(""), Some("Bearer ")),
+            "an empty token matches nothing"
+        );
     }
 
     #[test]
@@ -365,9 +487,15 @@ mod tests {
     #[test]
     fn config_names_the_address_and_any_token() {
         let plain: Value = serde_json::from_str(&client_config(41610, None)).unwrap();
-        assert_eq!(plain["mcpServers"]["falcon"]["url"], "http://127.0.0.1:41610/mcp");
+        assert_eq!(
+            plain["mcpServers"]["falcon"]["url"],
+            "http://127.0.0.1:41610/mcp"
+        );
         assert!(plain["mcpServers"]["falcon"].get("headers").is_none());
         let with: Value = serde_json::from_str(&client_config(41610, Some("abc"))).unwrap();
-        assert_eq!(with["mcpServers"]["falcon"]["headers"]["Authorization"], "Bearer abc");
+        assert_eq!(
+            with["mcpServers"]["falcon"]["headers"]["Authorization"],
+            "Bearer abc"
+        );
     }
 }

@@ -48,7 +48,12 @@ impl History {
             last.at = at;
             return;
         }
-        self.entries.push(Entry { text: text.to_string(), kind, at, count: 1 });
+        self.entries.push(Entry {
+            text: text.to_string(),
+            kind,
+            at,
+            count: 1,
+        });
         self.trim();
     }
 
@@ -81,7 +86,9 @@ impl History {
 
 /// Now, in seconds since the Unix epoch.
 pub fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// The time shown beside an entry: "14:05" for today, "2026-10-31 14:05"
@@ -89,8 +96,14 @@ pub fn now() -> i64 {
 pub fn format_time(at: i64, now: i64, offset: i32) -> String {
     use chrono::DateTime;
     let local = |t: i64| DateTime::from_timestamp(t + i64::from(offset), 0);
-    let (Some(then), Some(today)) = (local(at), local(now)) else { return String::new() };
-    if then.date_naive() == today.date_naive() { then.format("%H:%M").to_string() } else { then.format("%Y-%m-%d %H:%M").to_string() }
+    let (Some(then), Some(today)) = (local(at), local(now)) else {
+        return String::new();
+    };
+    if then.date_naive() == today.date_naive() {
+        then.format("%H:%M").to_string()
+    } else {
+        then.format("%Y-%m-%d %H:%M").to_string()
+    }
 }
 
 #[cfg(test)]
@@ -152,7 +165,10 @@ mod tests {
             h.record(&format!("n{i}"), Kind::Info, i as i64);
         }
         assert_eq!(h.len(), CAP);
-        assert_eq!(h.newest_first().next().unwrap().text, format!("n{}", CAP + 24));
+        assert_eq!(
+            h.newest_first().next().unwrap().text,
+            format!("n{}", CAP + 24)
+        );
         assert_eq!(h.newest_first().last().unwrap().text, "n25");
     }
 
@@ -177,7 +193,16 @@ mod tests {
 
     #[test]
     fn over_cap_state_is_trimmed_on_load() {
-        let h = History { entries: (0..CAP + 10).map(|i| Entry { text: format!("n{i}"), kind: Kind::Info, at: 0, count: 1 }).collect() };
+        let h = History {
+            entries: (0..CAP + 10)
+                .map(|i| Entry {
+                    text: format!("n{i}"),
+                    kind: Kind::Info,
+                    at: 0,
+                    count: 1,
+                })
+                .collect(),
+        };
         let ron = serde_json::to_string(&h).unwrap();
         let mut back: History = serde_json::from_str(&ron).unwrap();
         assert_eq!(back.len(), CAP + 10);
@@ -195,6 +220,9 @@ mod tests {
         // Five hours ahead of UTC: 17:00 local.
         assert_eq!(format_time(now, now, 5 * 3600), "17:00");
         // 22:00 UTC is already the next day at +5, so 12:00 UTC is yesterday.
-        assert_eq!(format_time(now, now + 10 * 3600, 5 * 3600), "2026-11-02 17:00");
+        assert_eq!(
+            format_time(now, now + 10 * 3600, 5 * 3600),
+            "2026-11-02 17:00"
+        );
     }
 }

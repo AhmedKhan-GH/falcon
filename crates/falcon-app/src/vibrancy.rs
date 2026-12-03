@@ -84,7 +84,9 @@ impl Surface {
 /// preference says. Separate windows are cleared to nothing by eframe and
 /// fill themselves.
 pub fn clear_color(main: Color32, enabled: bool) -> [f32; 4] {
-    Surface::MainWindow.fill(main, enabled).to_normalized_gamma_f32()
+    Surface::MainWindow
+        .fill(main, enabled)
+        .to_normalized_gamma_f32()
 }
 
 /// Brings the frame's style in line with the preference: egui draws menus,
@@ -103,12 +105,25 @@ pub fn sync_boxes(ctx: &egui::Context, panel: Color32, enabled: bool) {
 #[cfg(target_os = "macos")]
 pub fn sync_main_window(frame: &eframe::Frame, enabled: bool) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let Ok(handle) = frame.window_handle() else { return };
-    let RawWindowHandle::AppKit(h) = handle.as_raw() else { return };
-    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let Ok(handle) = frame.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::AppKit(h) = handle.as_raw() else {
+        return;
+    };
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return;
+    };
     // SAFETY: `ns_view` is winit's live content view, used on the main
     // thread inside `ui`.
-    unsafe { imp::apply(h.ns_view.as_ptr().cast(), Surface::MainWindow.blurred(enabled), false, mtm) };
+    unsafe {
+        imp::apply(
+            h.ns_view.as_ptr().cast(),
+            Surface::MainWindow.blurred(enabled),
+            false,
+            mtm,
+        )
+    };
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -121,14 +136,23 @@ pub fn sync_main_window(_: &eframe::Frame, _: bool) {}
 /// preview window's opacity.
 #[cfg(target_os = "macos")]
 pub fn sync_window(ctx: &egui::Context, title: &str, enabled: bool) {
-    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return;
+    };
     let dark = ctx.theme() == egui::Theme::Dark;
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
     for window in app.windows().iter() {
         if window.title().to_string() == title {
             if let Some(view) = window.contentView() {
                 // SAFETY: the window's live content view, on the main thread.
-                unsafe { imp::apply(objc2::rc::Retained::as_ptr(&view).cast_mut(), Surface::BoxWindow.blurred(enabled), dark, mtm) };
+                unsafe {
+                    imp::apply(
+                        objc2::rc::Retained::as_ptr(&view).cast_mut(),
+                        Surface::BoxWindow.blurred(enabled),
+                        dark,
+                        mtm,
+                    )
+                };
             }
             return;
         }
@@ -144,7 +168,8 @@ mod imp {
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2::{ClassType as _, MainThreadMarker, MainThreadOnly, define_class, msg_send};
     use objc2_app_kit::{
-        NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
+        NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+        NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
     };
     use objc2_foundation::{NSObjectProtocol as _, NSPoint, NSRect, NSString};
 
@@ -169,18 +194,24 @@ mod imp {
     const BACKDROP_Z: f64 = -1.0;
 
     fn find(view: &NSView) -> Option<Retained<NSView>> {
-        view.subviews().iter().find(|v| v.isKindOfClass(Backdrop::class()))
+        view.subviews()
+            .iter()
+            .find(|v| v.isKindOfClass(Backdrop::class()))
     }
 
     fn install(view: &NSView, mtm: MainThreadMarker) -> Retained<NSView> {
         let frame: NSRect = view.bounds();
         // SAFETY: NSView's designated initialiser; Backdrop has no ivars.
-        let backdrop: Retained<Backdrop> = unsafe { msg_send![Backdrop::alloc(mtm), initWithFrame: frame] };
+        let backdrop: Retained<Backdrop> =
+            unsafe { msg_send![Backdrop::alloc(mtm), initWithFrame: frame] };
         backdrop.setMaterial(NSVisualEffectMaterial::Sidebar);
         backdrop.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
         // Collect floats over other apps' windows, so it is seldom the active one.
         backdrop.setState(NSVisualEffectState::Active);
-        backdrop.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+        backdrop.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
         backdrop.setWantsLayer(true);
         view.addSubview_positioned_relativeTo(&backdrop, NSWindowOrderingMode::Below, None);
         Retained::into_super(Retained::into_super(backdrop))
@@ -211,7 +242,11 @@ mod imp {
             // SAFETY: NSColor class methods returning a live colour, and
             // NSWindow's setter, which retains it.
             unsafe {
-                let color: *mut AnyObject = if opaque { msg_send![class, windowBackgroundColor] } else { msg_send![class, clearColor] };
+                let color: *mut AnyObject = if opaque {
+                    msg_send![class, windowBackgroundColor]
+                } else {
+                    msg_send![class, clearColor]
+                };
                 let _: () = msg_send![&*window, setBackgroundColor: color];
             }
         }
@@ -221,8 +256,14 @@ mod imp {
     /// Gives the blur falcon's light or dark look rather than the system's,
     /// when it differs.
     fn set_appearance(view: &NSView, dark: bool) {
-        let Some(class) = AnyClass::get(c"NSAppearance") else { return };
-        let name = NSString::from_str(if dark { "NSAppearanceNameDarkAqua" } else { "NSAppearanceNameAqua" });
+        let Some(class) = AnyClass::get(c"NSAppearance") else {
+            return;
+        };
+        let name = NSString::from_str(if dark {
+            "NSAppearanceNameDarkAqua"
+        } else {
+            "NSAppearanceNameAqua"
+        });
         // SAFETY: NSAppearance's class method returns a live appearance or
         // nil, NSView's accessors take and give either, and the same
         // appearance object is handed out for a name.
@@ -329,7 +370,10 @@ mod tests {
     fn boxes_follow_the_preference_and_a_theme_change() {
         let ctx = egui::Context::default();
         sync_boxes(&ctx, PANEL, true);
-        assert_eq!(ctx.global_style().visuals.window_fill, Surface::Box.fill(PANEL, true));
+        assert_eq!(
+            ctx.global_style().visuals.window_fill,
+            Surface::Box.fill(PANEL, true)
+        );
         // A theme change puts the opaque fill back.
         ctx.global_style_mut(|s| s.visuals.window_fill = Color32::WHITE);
         sync_boxes(&ctx, PANEL, true);
@@ -342,7 +386,10 @@ mod tests {
     /// egui's blending, from `egui_wgpu::renderer`: colour is premultiplied
     /// "over", alpha `src * (1 - dst) + dst`.
     fn over(dst: [f32; 2], src: [f32; 2]) -> [f32; 2] {
-        [src[0] + dst[0] * (1.0 - src[1]), src[1] * (1.0 - dst[1]) + dst[1]]
+        [
+            src[0] + dst[0] * (1.0 - src[1]),
+            src[1] * (1.0 - dst[1]) + dst[1],
+        ]
     }
 
     #[test]
@@ -371,8 +418,19 @@ mod tests {
         let saved = Prefs::default();
         let mut w = Window::default();
         assert_eq!(w.live_vibrancy(), None, "closed, the saved value counts");
-        let prefs = Prefs { vibrancy: true, ..Prefs::default() };
-        w.show_with(Draft { prefs, panels: Panels { sidebar: true, inspector: true }, keys: Default::default(), launch_at_login: false });
+        let prefs = Prefs {
+            vibrancy: true,
+            ..Prefs::default()
+        };
+        w.show_with(Draft {
+            prefs,
+            panels: Panels {
+                sidebar: true,
+                inspector: true,
+            },
+            keys: Default::default(),
+            launch_at_login: false,
+        });
         assert_eq!(w.live_vibrancy(), Some(true));
         w.close();
         assert!(!w.live_vibrancy().unwrap_or(saved.vibrancy));
@@ -381,7 +439,10 @@ mod tests {
     #[test]
     fn off_is_the_default_and_the_choice_is_kept() {
         let mut p = crate::prefs::Prefs::default();
-        assert!(!p.vibrancy, "falcon's boxes can't blur as Eagle's do, so it is off by default");
+        assert!(
+            !p.vibrancy,
+            "falcon's boxes can't blur as Eagle's do, so it is off by default"
+        );
         p.vibrancy = true;
         let text = serde_json::to_string(&p).unwrap();
         let back: crate::prefs::Prefs = serde_json::from_str(&text).unwrap();

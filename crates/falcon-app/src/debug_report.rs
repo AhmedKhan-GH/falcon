@@ -8,7 +8,12 @@ use std::process::Command;
 
 /// The library files copied into the report, and listed in its Library
 /// section.
-pub const LIBRARY_FILES: [&str; 4] = ["metadata.json", "mtime.json", "tags.json", "saved-filters.json"];
+pub const LIBRARY_FILES: [&str; 4] = [
+    "metadata.json",
+    "mtime.json",
+    "tags.json",
+    "saved-filters.json",
+];
 
 /// What the report calls the system's version line.
 const OS_NAME: &str = if cfg!(windows) { "Windows" } else { "macOS" };
@@ -70,7 +75,10 @@ pub fn render(info: &Info) -> String {
         }
         out.push('\n');
     };
-    section("Falcon Debug Report", vec![format!("created: {}", info.created)]);
+    section(
+        "Falcon Debug Report",
+        vec![format!("created: {}", info.created)],
+    );
     section("App", vec![format!("version: {}", info.version)]);
     let s = &info.system;
     section(
@@ -86,7 +94,10 @@ pub fn render(info: &Info) -> String {
     );
     section(
         "Display",
-        vec![format!("window: {:.0} x {:.0} points", info.window.0, info.window.1), format!("pixels per point: {}", info.pixels_per_point)],
+        vec![
+            format!("window: {:.0} x {:.0} points", info.window.0, info.window.1),
+            format!("pixels per point: {}", info.pixels_per_point),
+        ],
     );
     let mut lib = Vec::new();
     match &info.library {
@@ -98,7 +109,11 @@ pub fn render(info: &Info) -> String {
             lib.push(format!("tags: {}", l.tags));
             for f in &l.files {
                 lib.push(match f.kb {
-                    Some(kb) => format!("{}: {kb} KB, {}", f.name, if f.writable { "writable" } else { "read-only" }),
+                    Some(kb) => format!(
+                        "{}: {kb} KB, {}",
+                        f.name,
+                        if f.writable { "writable" } else { "read-only" }
+                    ),
                     None => format!("{}: missing", f.name),
                 });
             }
@@ -149,10 +164,17 @@ pub fn desktop() -> Option<PathBuf> {
     // SAFETY: the out-pointer is filled with a NUL-terminated string on
     // success, freed here with the allocator the call documents.
     let found = unsafe {
-        let result = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT as u32, std::ptr::null_mut(), &mut path);
+        let result = SHGetKnownFolderPath(
+            &FOLDERID_Desktop,
+            KF_FLAG_DEFAULT as u32,
+            std::ptr::null_mut(),
+            &mut path,
+        );
         let found = (result >= 0).then(|| {
             let len = (0..).take_while(|&i| *path.add(i) != 0).count();
-            PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(path, len)))
+            PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(
+                path, len,
+            )))
         });
         CoTaskMemFree(path.cast());
         found
@@ -166,8 +188,15 @@ pub fn system() -> System {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     // `ver` prints "Microsoft Windows [Version 10.0.26200.1234]".
     let line = run("cmd", &["/C", "ver"]);
-    let version = line.rsplit_once(' ').map_or(line.as_str(), |(_, v)| v).trim_end_matches(']').to_string();
-    let mut memory = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    let version = line
+        .rsplit_once(' ')
+        .map_or(line.as_str(), |(_, v)| v)
+        .trim_end_matches(']')
+        .to_string();
+    let mut memory = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
     // SAFETY: the struct's size is set as the call requires.
     let bytes = (unsafe { GlobalMemoryStatusEx(&mut memory) } != 0).then_some(memory.ullTotalPhys);
     System {
@@ -176,7 +205,10 @@ pub fn system() -> System {
         model: "unknown".to_string(),
         cpu: std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_else(|_| "unknown".to_string()),
         cpus: std::thread::available_parallelism().map_or(0, |n| n.get()),
-        memory_gb: bytes.map_or_else(|| "unknown".to_string(), |b| format!("{:.1}", b as f64 / (1u64 << 30) as f64)),
+        memory_gb: bytes.map_or_else(
+            || "unknown".to_string(),
+            |b| format!("{:.1}", b as f64 / (1u64 << 30) as f64),
+        ),
     }
 }
 
@@ -190,7 +222,10 @@ pub fn system() -> System {
         model: run("sysctl", &["-n", "hw.model"]),
         cpu: run("sysctl", &["-n", "machdep.cpu.brand_string"]),
         cpus: std::thread::available_parallelism().map_or(0, |n| n.get()),
-        memory_gb: bytes.map_or_else(|| "unknown".to_string(), |b| format!("{:.1}", b as f64 / (1u64 << 30) as f64)),
+        memory_gb: bytes.map_or_else(
+            || "unknown".to_string(),
+            |b| format!("{:.1}", b as f64 / (1u64 << 30) as f64),
+        ),
     }
 }
 
@@ -200,14 +235,23 @@ pub fn library_files(root: &Path) -> Vec<FileInfo> {
         .iter()
         .map(|name| {
             let meta = std::fs::metadata(root.join(name)).ok();
-            FileInfo { name: name.to_string(), kb: meta.as_ref().map(|m| m.len().div_ceil(1024)), writable: meta.is_some_and(|m| !m.permissions().readonly()) }
+            FileInfo {
+                name: name.to_string(),
+                kb: meta.as_ref().map(|m| m.len().div_ceil(1024)),
+                writable: meta.is_some_and(|m| !m.permissions().readonly()),
+            }
         })
         .collect()
 }
 
 /// Puts the report's files in `dir`: the text, the library's files that
 /// exist and the error log (as `falcon.log`).
-pub fn stage(dir: &Path, text: &str, library: Option<&Path>, log: Option<&Path>) -> std::io::Result<()> {
+pub fn stage(
+    dir: &Path,
+    text: &str,
+    library: Option<&Path>,
+    log: Option<&Path>,
+) -> std::io::Result<()> {
     std::fs::write(dir.join("debug-report.txt"), text)?;
     if let Some(root) = library {
         for name in LIBRARY_FILES {
@@ -226,11 +270,22 @@ pub fn stage(dir: &Path, text: &str, library: Option<&Path>, log: Option<&Path>)
 /// Writes the report zip to `dest`, using a fresh temp folder that is
 /// removed afterwards.
 pub fn export(info: &Info, library: Option<&Path>, dest: &Path) -> Result<(), String> {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let dir: PathBuf = std::env::temp_dir().join(format!("falcon-debug-report-{}-{nanos}", std::process::id()));
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir: PathBuf = std::env::temp_dir().join(format!(
+        "falcon-debug-report-{}-{nanos}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let result = (|| {
-        stage(&dir, &render(info), library, crate::errlog::path().as_deref()).map_err(|e| e.to_string())?;
+        stage(
+            &dir,
+            &render(info),
+            library,
+            crate::errlog::path().as_deref(),
+        )
+        .map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(dest);
         zip_folder(&dir, dest)
     })();
@@ -240,7 +295,13 @@ pub fn export(info: &Info, library: Option<&Path>, dest: &Path) -> Result<(), St
 
 #[cfg(target_os = "macos")]
 fn zip_folder(dir: &Path, dest: &Path) -> Result<(), String> {
-    let out = Command::new("/usr/bin/ditto").arg("-c").arg("-k").arg(dir).arg(dest).output().map_err(|e| e.to_string())?;
+    let out = Command::new("/usr/bin/ditto")
+        .arg("-c")
+        .arg("-k")
+        .arg(dir)
+        .arg(dest)
+        .output()
+        .map_err(|e| e.to_string())?;
     if out.status.success() {
         Ok(())
     } else {
@@ -250,14 +311,24 @@ fn zip_folder(dir: &Path, dest: &Path) -> Result<(), String> {
 
 #[cfg(not(target_os = "macos"))]
 fn zip_folder(dir: &Path, dest: &Path) -> Result<(), String> {
-    fn add(zip: &mut zip::ZipWriter<std::fs::File>, root: &Path, dir: &Path) -> std::io::Result<()> {
+    fn add(
+        zip: &mut zip::ZipWriter<std::fs::File>,
+        root: &Path,
+        dir: &Path,
+    ) -> std::io::Result<()> {
         for entry in std::fs::read_dir(dir)? {
             let path = entry?.path();
             if path.is_dir() {
                 add(zip, root, &path)?;
             } else {
                 // Names in a zip use forward slashes on every system.
-                let name = path.strip_prefix(root).map_err(std::io::Error::other)?.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+                let name = path
+                    .strip_prefix(root)
+                    .map_err(std::io::Error::other)?
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
                 zip.start_file(name, zip::write::SimpleFileOptions::default())?;
                 std::io::copy(&mut std::fs::File::open(&path)?, zip)?;
             }
@@ -277,7 +348,14 @@ mod tests {
         Info {
             created: "2026-11-01 12:00:00".into(),
             version: "0.1.0".into(),
-            system: System { macos: "15.1".into(), build: "24B83".into(), model: "Mac14,2".into(), cpu: "Apple M2".into(), cpus: 8, memory_gb: "16.0".into() },
+            system: System {
+                macos: "15.1".into(),
+                build: "24B83".into(),
+                model: "Mac14,2".into(),
+                cpu: "Apple M2".into(),
+                cpus: 8,
+                memory_gb: "16.0".into(),
+            },
             window: (1280.0, 800.0),
             pixels_per_point: 2.0,
             library: Some(LibraryInfo {
@@ -286,9 +364,21 @@ mod tests {
                 folders: 7,
                 tags: 31,
                 files: vec![
-                    FileInfo { name: "metadata.json".into(), kb: Some(12), writable: true },
-                    FileInfo { name: "mtime.json".into(), kb: Some(4), writable: false },
-                    FileInfo { name: "tags.json".into(), kb: None, writable: false },
+                    FileInfo {
+                        name: "metadata.json".into(),
+                        kb: Some(12),
+                        writable: true,
+                    },
+                    FileInfo {
+                        name: "mtime.json".into(),
+                        kb: Some(4),
+                        writable: false,
+                    },
+                    FileInfo {
+                        name: "tags.json".into(),
+                        kb: None,
+                        writable: false,
+                    },
                 ],
             }),
             other_libraries: vec!["/Users/me/Pictures/Two.library".into()],
@@ -357,7 +447,12 @@ recent: /Users/me/Pictures/Old.library
 
     #[test]
     fn without_a_library_the_section_says_so() {
-        let text = render(&Info { library: None, other_libraries: vec![], recent: vec![], ..info() });
+        let text = render(&Info {
+            library: None,
+            other_libraries: vec![],
+            recent: vec![],
+            ..info()
+        });
         assert!(text.ends_with("Library\nno library is open\n"));
     }
 
@@ -380,16 +475,36 @@ recent: /Users/me/Pictures/Old.library
         let out = tmp.path().join("out");
         std::fs::create_dir(&out).unwrap();
         stage(&out, "report", Some(&lib), Some(&log)).unwrap();
-        let mut names: Vec<String> = std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut names: Vec<String> = std::fs::read_dir(&out)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         names.sort();
-        assert_eq!(names, ["debug-report.txt", "falcon.log", "metadata.json", "tags.json"]);
-        assert_eq!(std::fs::read_to_string(out.join("falcon.log")).unwrap(), "Falcon error log\n");
+        assert_eq!(
+            names,
+            [
+                "debug-report.txt",
+                "falcon.log",
+                "metadata.json",
+                "tags.json"
+            ]
+        );
+        assert_eq!(
+            std::fs::read_to_string(out.join("falcon.log")).unwrap(),
+            "Falcon error log\n"
+        );
     }
 
     #[test]
     fn staging_without_a_library_or_log() {
         let tmp = tempfile::tempdir().unwrap();
-        stage(tmp.path(), "report", None, Some(&tmp.path().join("missing.log"))).unwrap();
+        stage(
+            tmp.path(),
+            "report",
+            None,
+            Some(&tmp.path().join("missing.log")),
+        )
+        .unwrap();
         assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 
@@ -399,7 +514,14 @@ recent: /Users/me/Pictures/Old.library
         std::fs::write(tmp.path().join("metadata.json"), vec![b'x'; 1500]).unwrap();
         let files = library_files(tmp.path());
         assert_eq!(files.len(), 4);
-        assert_eq!(files[0], FileInfo { name: "metadata.json".into(), kb: Some(2), writable: true });
+        assert_eq!(
+            files[0],
+            FileInfo {
+                name: "metadata.json".into(),
+                kb: Some(2),
+                writable: true
+            }
+        );
         assert_eq!(files[1].kb, None);
     }
 }

@@ -53,11 +53,24 @@ impl Engine for Fake {
     }
 }
 
-const TIMING: Timing = Timing { load: Duration::from_secs(20), settle: Duration::from_millis(2500), shot: Duration::from_secs(10) };
+const TIMING: Timing = Timing {
+    load: Duration::from_secs(20),
+    settle: Duration::from_millis(2500),
+    shot: Duration::from_secs(10),
+};
 
 fn shots(readiness: Readiness) -> (Shots<u32, Fake>, Rc<RefCell<Log>>) {
     let log = Rc::new(RefCell::new(Log::default()));
-    (Shots::new(Fake { log: log.clone(), readiness }, TIMING), log)
+    (
+        Shots::new(
+            Fake {
+                log: log.clone(),
+                readiness,
+            },
+            TIMING,
+        ),
+        log,
+    )
 }
 
 fn push(log: &Rc<RefCell<Log>>, event: PageEvent) {
@@ -71,7 +84,18 @@ fn secs(s: u64) -> Duration {
 #[test]
 fn only_http_and_https_are_queued() {
     let (mut s, log) = shots(Readiness::Ready);
-    for (i, url) in ["file:///etc/passwd", "javascript:alert(1)", "someapp://open", "ftp://example.com/", "about:blank", "https://", "https://exa mple.com"].iter().enumerate() {
+    for (i, url) in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "someapp://open",
+        "ftp://example.com/",
+        "about:blank",
+        "https://",
+        "https://exa mple.com",
+    ]
+    .iter()
+    .enumerate()
+    {
         assert!(!s.enqueue(i as u32, url), "{url}");
     }
     assert!(s.is_idle());
@@ -105,7 +129,14 @@ fn a_page_goes_from_loading_to_a_picture_after_settling() {
     assert_eq!(log.borrow().snapshots, 1);
     push(&log, PageEvent::Shot(vec![1, 2, 3]));
     let out = s.tick(done + secs(4));
-    assert_eq!(out, vec![Finished { key: 1, url: "https://example.com/".into(), result: Ok(vec![1, 2, 3]) }]);
+    assert_eq!(
+        out,
+        vec![Finished {
+            key: 1,
+            url: "https://example.com/".into(),
+            result: Ok(vec![1, 2, 3])
+        }]
+    );
     assert!(s.is_idle());
     assert_eq!(log.borrow().dropped, 1, "the web view goes with the page");
 }
@@ -185,7 +216,11 @@ fn events_after_finishing_do_not_fail_the_page() {
 fn one_page_at_a_time_in_order() {
     let (mut s, log) = shots(Readiness::Ready);
     let t = Instant::now();
-    for (key, url) in [(1, "https://a.example/"), (2, "https://b.example/"), (3, "https://c.example/")] {
+    for (key, url) in [
+        (1, "https://a.example/"),
+        (2, "https://b.example/"),
+        (3, "https://c.example/"),
+    ] {
         assert!(s.enqueue(key, url));
     }
     let mut ended = Vec::new();
@@ -201,7 +236,14 @@ fn one_page_at_a_time_in_order() {
         }
     }
     assert_eq!(ended, [1, 2, 3]);
-    assert_eq!(log.borrow().opened, ["https://a.example/", "https://b.example/", "https://c.example/"]);
+    assert_eq!(
+        log.borrow().opened,
+        [
+            "https://a.example/",
+            "https://b.example/",
+            "https://c.example/"
+        ]
+    );
     assert_eq!(log.borrow().most_open, 1);
     assert_eq!(log.borrow().open_now, 0);
 }
@@ -228,7 +270,15 @@ fn waits_for_the_engine_and_gives_up_on_it() {
     assert!(s.tick(t + secs(9)).is_empty());
     assert!(log.borrow().opened.is_empty());
     let out = s.tick(t + secs(10));
-    assert_eq!(out.iter().map(|f| (f.key, f.result.clone())).collect::<Vec<_>>(), [(1, Err(Failure::Unavailable)), (2, Err(Failure::Unavailable))]);
+    assert_eq!(
+        out.iter()
+            .map(|f| (f.key, f.result.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (1, Err(Failure::Unavailable)),
+            (2, Err(Failure::Unavailable))
+        ]
+    );
     assert!(s.is_idle());
 }
 
@@ -263,7 +313,10 @@ fn retain_drops_queued_jobs_and_stops_the_open_page() {
     s.retain(|k| *k == 3);
     assert_eq!(log.borrow().open_now, 0, "1's page stopped");
     s.tick(t);
-    assert_eq!(log.borrow().opened, ["https://a.example/", "https://c.example/"]);
+    assert_eq!(
+        log.borrow().opened,
+        ["https://a.example/", "https://c.example/"]
+    );
 }
 
 #[test]
@@ -286,13 +339,22 @@ fn next_wake_follows_the_stage() {
 fn tiff_pictures_are_read() {
     use tiff::encoder::{TiffEncoder, colortype};
     let mut data = std::io::Cursor::new(Vec::new());
-    TiffEncoder::new(&mut data).unwrap().write_image::<colortype::RGBA8>(2, 1, &[10, 20, 30, 255, 40, 50, 60, 255]).unwrap();
+    TiffEncoder::new(&mut data)
+        .unwrap()
+        .write_image::<colortype::RGBA8>(2, 1, &[10, 20, 30, 255, 40, 50, 60, 255])
+        .unwrap();
     let img = decode_tiff(data.get_ref()).unwrap();
     assert_eq!((img.width(), img.height()), (2, 1));
     assert_eq!(img.get_pixel(1, 0).0, [40, 50, 60, 255]);
     let mut data = std::io::Cursor::new(Vec::new());
-    TiffEncoder::new(&mut data).unwrap().write_image::<colortype::RGB8>(1, 1, &[1, 2, 3]).unwrap();
-    assert_eq!(decode_tiff(data.get_ref()).unwrap().get_pixel(0, 0).0, [1, 2, 3, 255]);
+    TiffEncoder::new(&mut data)
+        .unwrap()
+        .write_image::<colortype::RGB8>(1, 1, &[1, 2, 3])
+        .unwrap();
+    assert_eq!(
+        decode_tiff(data.get_ref()).unwrap().get_pixel(0, 0).0,
+        [1, 2, 3, 255]
+    );
     assert!(decode_tiff(b"not a tiff").is_none());
 }
 
@@ -306,7 +368,10 @@ fn navigation_schemes() {
         }
     }
     for s in ["about", "data", "blob"] {
-        assert!(!scheme_allowed(s, true), "{s}: a page never navigates there");
+        assert!(
+            !scheme_allowed(s, true),
+            "{s}: a page never navigates there"
+        );
         assert!(scheme_allowed(s, false), "{s}: a frame may");
     }
 }

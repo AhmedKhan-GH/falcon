@@ -9,14 +9,18 @@ use std::path::Path;
 
 use image::{DynamicImage, RgbaImage};
 
-use super::{read_head, HEAD};
+use super::{HEAD, read_head};
 
 /// The longest side of a thumbnail that is accepted.
 const MAX_SIDE: u32 = 4096;
 
 pub(super) fn read(mut file: File, _path: &Path) -> Option<DynamicImage> {
     let head = read_head(&mut file, HEAD)?;
-    let data = if head.starts_with(&[0x1F, 0x8B]) { gunzip_prefix(&head)? } else { head };
+    let data = if head.starts_with(&[0x1F, 0x8B]) {
+        gunzip_prefix(&head)?
+    } else {
+        head
+    };
     thumbnail(&data)
 }
 
@@ -44,8 +48,8 @@ fn gunzip_prefix(gz: &[u8]) -> Option<Vec<u8>> {
 /// Up to `max` bytes inflated from `input`. A cut or over-long stream still
 /// gives what was inflated before the cut; no output at all gives `None`.
 fn inflate_prefix(mut input: &[u8], max: usize) -> Option<Vec<u8>> {
-    use miniz_oxide::inflate::core::{decompress, inflate_flags, DecompressorOxide};
     use miniz_oxide::inflate::TINFLStatus;
+    use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
     let flags = inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
     let mut out = vec![0u8; input.len().saturating_mul(2).clamp(1, max)];
     let mut state = Box::<DecompressorOxide>::default();
@@ -63,11 +67,7 @@ fn inflate_prefix(mut input: &[u8], max: usize) -> Option<Vec<u8>> {
         }
     }
     out.truncate(pos);
-    if out.is_empty() {
-        None
-    } else {
-        Some(out)
-    }
+    if out.is_empty() { None } else { Some(out) }
 }
 
 fn thumbnail(d: &[u8]) -> Option<DynamicImage> {
@@ -82,21 +82,35 @@ fn thumbnail(d: &[u8]) -> Option<DynamicImage> {
         let n: usize = std::str::from_utf8(&hdr[7..9]).ok()?.parse().ok()?;
         (n, false, 8usize, true)
     } else {
-        (12, hdr[8] == b'V', if hdr[7] == b'_' { 4 } else { 8 }, false)
+        (
+            12,
+            hdr[8] == b'V',
+            if hdr[7] == b'_' { 4 } else { 8 },
+            false,
+        )
     };
     let u32_at = |p: usize| -> Option<u32> {
         let b: [u8; 4] = d.get(p..p.checked_add(4)?)?.try_into().ok()?;
-        Some(if big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) })
+        Some(if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        })
     };
     let u64_at = |p: usize| -> Option<u64> {
-        Some(u64::from_le_bytes(d.get(p..p.checked_add(8)?)?.try_into().ok()?))
+        Some(u64::from_le_bytes(
+            d.get(p..p.checked_add(8)?)?.try_into().ok()?,
+        ))
     };
     while at < d.len() {
         let code = d.get(at..at.checked_add(4)?)?;
         let (len, hlen) = if wide {
             (u64_at(at.checked_add(16)?)?, 32usize)
         } else {
-            (u64::from(u32_at(at.checked_add(4)?)?), 16usize.checked_add(ptr)?)
+            (
+                u64::from(u32_at(at.checked_add(4)?)?),
+                16usize.checked_add(ptr)?,
+            )
         };
         let body = at.checked_add(hlen)?;
         if code == b"ENDB" {
@@ -138,7 +152,13 @@ mod tests {
             b"BLENDER_v305".to_vec()
         };
         let ptr = if !new && !big { 4 } else { 8 };
-        let put = |v: u32| if big { v.to_be_bytes() } else { v.to_le_bytes() };
+        let put = |v: u32| {
+            if big {
+                v.to_be_bytes()
+            } else {
+                v.to_le_bytes()
+            }
+        };
         let block = |out: &mut Vec<u8>, code: &[u8; 4], body: &[u8]| {
             out.extend(code);
             if new {
@@ -181,7 +201,11 @@ mod tests {
 
     #[test]
     fn thumbnail_is_read_upright_in_each_header_style() {
-        for (name, new, big) in [("new", true, false), ("old4", false, false), ("big8", false, true)] {
+        for (name, new, big) in [
+            ("new", true, false),
+            ("old4", false, false),
+            ("big8", false, true),
+        ] {
             let img = run(&blend_file(new, big, 5, 3)).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(img.dimensions(), (5, 3), "{name}");
             // Rows are stored bottom first: the last stored row (2) is on top.

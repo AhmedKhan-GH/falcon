@@ -62,9 +62,9 @@ pub fn set(on: bool) -> Result<Status, String> {
 
 #[cfg(target_os = "macos")]
 mod platform {
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2::msg_send;
     use objc2_foundation::{NSBundle, NSError};
 
     use super::{NOT_BUNDLED, Status, is_app_bundle, status_from_code};
@@ -84,10 +84,14 @@ mod platform {
             return Err(Status::Unavailable(tr(NOT_BUNDLED).into()));
         }
         let Some(class) = AnyClass::get(c"SMAppService") else {
-            return Err(Status::Unavailable(tr("Opening at login needs macOS 13 or later").into()));
+            return Err(Status::Unavailable(
+                tr("Opening at login needs macOS 13 or later").into(),
+            ));
         };
         let service: Option<Retained<AnyObject>> = unsafe { msg_send![class, mainAppService] };
-        service.ok_or_else(|| Status::Unavailable(tr("The system has no login item for this app").into()))
+        service.ok_or_else(|| {
+            Status::Unavailable(tr("The system has no login item for this app").into())
+        })
     }
 
     fn read(service: &AnyObject) -> Status {
@@ -107,8 +111,11 @@ mod platform {
             Status::Unavailable(why) => why,
             _ => String::new(),
         })?;
-        let done: Result<(), Retained<NSError>> =
-            if on { unsafe { msg_send![&*service, registerAndReturnError: _] } } else { unsafe { msg_send![&*service, unregisterAndReturnError: _] } };
+        let done: Result<(), Retained<NSError>> = if on {
+            unsafe { msg_send![&*service, registerAndReturnError: _] }
+        } else {
+            unsafe { msg_send![&*service, unregisterAndReturnError: _] }
+        };
         done.map_err(|e| e.localizedDescription().to_string())?;
         Ok(read(&service))
     }

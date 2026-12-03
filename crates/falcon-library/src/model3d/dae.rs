@@ -57,8 +57,13 @@ type Side<'s> = &'s dyn Fn(&str) -> Option<Vec<u8>>;
 
 pub fn parse(bytes: &[u8], side: Side) -> Result<Model> {
     let text = String::from_utf8_lossy(bytes);
-    let opts = roxmltree::ParsingOptions { allow_dtd: true, nodes_limit: MAX_XML_NODES, ..Default::default() };
-    let doc = Document::parse_with_options(&text, opts).map_err(|e| ParseError(format!("not a COLLADA file: {e}")))?;
+    let opts = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        nodes_limit: MAX_XML_NODES,
+        ..Default::default()
+    };
+    let doc = Document::parse_with_options(&text, opts)
+        .map_err(|e| ParseError(format!("not a COLLADA file: {e}")))?;
     let root = doc.root_element();
     if root.tag_name().name() != "COLLADA" {
         return Err(ParseError::new("not a COLLADA file"));
@@ -71,11 +76,13 @@ pub fn parse(bytes: &[u8], side: Side) -> Result<Model> {
 // ---- XML helpers -----------------------------------------------------------
 
 fn child<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
-    n.children().find(|c| c.is_element() && c.tag_name().name() == name)
+    n.children()
+        .find(|c| c.is_element() && c.tag_name().name() == name)
 }
 
 fn children<'a, 'i: 'a>(n: Node<'a, 'i>, name: &'a str) -> impl Iterator<Item = Node<'a, 'i>> + 'a {
-    n.children().filter(move |c| c.is_element() && c.tag_name().name() == name)
+    n.children()
+        .filter(move |c| c.is_element() && c.tag_name().name() == name)
 }
 
 /// `#id` (or a bare id) to the id.
@@ -84,18 +91,36 @@ fn url_id(s: &str) -> &str {
 }
 
 fn floats(n: Node) -> Vec<f32> {
-    n.text().unwrap_or("").split_ascii_whitespace().map(|t| t.parse::<f32>().ok().filter(|v| v.is_finite()).unwrap_or(0.0)).collect()
+    n.text()
+        .unwrap_or("")
+        .split_ascii_whitespace()
+        .map(|t| {
+            t.parse::<f32>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+        })
+        .collect()
 }
 
 /// Integers of a `p` or `vcount`; anything that is not a valid index
 /// becomes `u32::MAX`, which no source is long enough to reach.
 fn indices(n: Node) -> Vec<u32> {
-    n.text().unwrap_or("").split_ascii_whitespace().map(|t| t.parse::<u32>().unwrap_or(u32::MAX)).collect()
+    n.text()
+        .unwrap_or("")
+        .split_ascii_whitespace()
+        .map(|t| t.parse::<u32>().unwrap_or(u32::MAX))
+        .collect()
 }
 
 // ---- transforms --------------------------------------------------------------
 
-const IDENTITY: M4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+const IDENTITY: M4 = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
 
 /// A COLLADA `matrix` (16 values, row by row) as falcon's column-major
 /// matrix.
@@ -145,7 +170,9 @@ fn rotation(axis: V3, deg: f32) -> M4 {
 /// `lookat`: eye, target, up; places the node at the eye looking at the
 /// target (the inverse of a view matrix).
 fn lookat(v: &[f32]) -> M4 {
-    let [ex, ey, ez, tx, ty, tz, ux, uy, uz] = v[..] else { return IDENTITY };
+    let [ex, ey, ez, tx, ty, tz, ux, uy, uz] = v[..] else {
+        return IDENTITY;
+    };
     let eye = [ex, ey, ez];
     let f = math::normalize(math::sub([tx, ty, tz], eye));
     let s = math::normalize(math::cross(f, [ux, uy, uz]));
@@ -153,7 +180,12 @@ fn lookat(v: &[f32]) -> M4 {
     if s == [0.0; 3] || f == [0.0; 3] {
         return translation(eye);
     }
-    [[s[0], s[1], s[2], 0.0], [u[0], u[1], u[2], 0.0], [-f[0], -f[1], -f[2], 0.0], [ex, ey, ez, 1.0]]
+    [
+        [s[0], s[1], s[2], 0.0],
+        [u[0], u[1], u[2], 0.0],
+        [-f[0], -f[1], -f[2], 0.0],
+        [ex, ey, ez, 1.0],
+    ]
 }
 
 /// The node's own transform: its transform elements in document order.
@@ -176,7 +208,9 @@ fn local_transform(node: Node) -> M4 {
 
 fn det3(m: &M4) -> f32 {
     let c = |i: usize, j: usize| m[j][i];
-    c(0, 0) * (c(1, 1) * c(2, 2) - c(1, 2) * c(2, 1)) - c(0, 1) * (c(1, 0) * c(2, 2) - c(1, 2) * c(2, 0)) + c(0, 2) * (c(1, 0) * c(2, 1) - c(1, 1) * c(2, 0))
+    c(0, 0) * (c(1, 1) * c(2, 2) - c(1, 2) * c(2, 1))
+        - c(0, 1) * (c(1, 0) * c(2, 2) - c(1, 2) * c(2, 0))
+        + c(0, 2) * (c(1, 0) * c(2, 1) - c(1, 1) * c(2, 0))
 }
 
 /// The matrix that carries normals: the inverse transpose of the upper
@@ -201,16 +235,36 @@ fn apply3(n: &[[f32; 3]; 3], v: V3) -> V3 {
 
 /// The root `asset`'s up axis and unit as one matrix into Y-up metres.
 fn asset_matrix(root: Node) -> M4 {
-    let Some(asset) = child(root, "asset") else { return IDENTITY };
-    let up = child(asset, "up_axis").and_then(|n| n.text()).unwrap_or("Y_UP").trim().to_ascii_uppercase();
+    let Some(asset) = child(root, "asset") else {
+        return IDENTITY;
+    };
+    let up = child(asset, "up_axis")
+        .and_then(|n| n.text())
+        .unwrap_or("Y_UP")
+        .trim()
+        .to_ascii_uppercase();
     let axes = match up.as_str() {
         // (x, y, z) -> (x, z, -y): three.js turns Z-up scenes -90° about X.
-        "Z_UP" => [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+        "Z_UP" => [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, -1.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
         // (x, y, z) -> (-y, x, z): +X becomes up.
-        "X_UP" => [[0.0, 1.0, 0.0, 0.0], [-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+        "X_UP" => [
+            [0.0, 1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
         _ => IDENTITY,
     };
-    let meter = child(asset, "unit").and_then(|n| n.attribute("meter")).and_then(|s| s.trim().parse::<f32>().ok()).filter(|m| m.is_finite() && *m > 0.0).unwrap_or(1.0);
+    let meter = child(asset, "unit")
+        .and_then(|n| n.attribute("meter"))
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .filter(|m| m.is_finite() && *m > 0.0)
+        .unwrap_or(1.0);
     math::mul(&scaling([meter; 3]), &axes)
 }
 
@@ -231,16 +285,30 @@ struct Prim {
 /// A source's values through its accessor, `k` components per element
 /// (missing ones are 0).
 fn read_source(src: Node, k: usize) -> Vec<V3> {
-    let Some(arr) = child(src, "float_array") else { return Vec::new() };
+    let Some(arr) = child(src, "float_array") else {
+        return Vec::new();
+    };
     let data = floats(arr);
     let acc = child(src, "technique_common").and_then(|t| child(t, "accessor"));
-    let attr = |name: &str, default: usize| acc.and_then(|a| a.attribute(name)).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(default);
+    let attr = |name: &str, default: usize| {
+        acc.and_then(|a| a.attribute(name))
+            .and_then(|s| s.trim().parse::<usize>().ok())
+            .unwrap_or(default)
+    };
     let stride = attr("stride", 1).max(1);
     let offset = attr("offset", 0);
     let avail = data.len().saturating_sub(offset) / stride;
     let count = attr("count", avail).min(avail);
     // The components to read: the named params, else the first ones.
-    let mut cols: Vec<usize> = acc.map(|a| children(a, "param").enumerate().filter(|(_, p)| p.attribute("name").is_some_and(|n| !n.is_empty())).map(|(i, _)| i).collect()).unwrap_or_default();
+    let mut cols: Vec<usize> = acc
+        .map(|a| {
+            children(a, "param")
+                .enumerate()
+                .filter(|(_, p)| p.attribute("name").is_some_and(|n| !n.is_empty()))
+                .map(|(i, _)| i)
+                .collect()
+        })
+        .unwrap_or_default();
     if cols.is_empty() {
         cols = (0..stride.min(k)).collect();
     }
@@ -277,10 +345,23 @@ struct Inputs {
 }
 
 fn read_inputs(prim: Node, mesh: Node, ids: &HashMap<&str, Node>) -> Inputs {
-    let mut out = Inputs { position: None, normal: None, color: None, texcoords: Vec::new(), stride: 1 };
-    let source = |id: &str, k: usize| ids.get(url_id(id)).map(|n| read_source(*n, k)).unwrap_or_default();
+    let mut out = Inputs {
+        position: None,
+        normal: None,
+        color: None,
+        texcoords: Vec::new(),
+        stride: 1,
+    };
+    let source = |id: &str, k: usize| {
+        ids.get(url_id(id))
+            .map(|n| read_source(*n, k))
+            .unwrap_or_default()
+    };
     for input in children(prim, "input") {
-        let offset = input.attribute("offset").and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(0);
+        let offset = input
+            .attribute("offset")
+            .and_then(|s| s.trim().parse::<usize>().ok())
+            .unwrap_or(0);
         // A corner never has more than a few dozen indices; a silly offset
         // is ignored rather than allowed to stretch every read.
         if offset > 64 {
@@ -292,20 +373,30 @@ fn read_inputs(prim: Node, mesh: Node, ids: &HashMap<&str, Node>) -> Inputs {
             "VERTEX" => {
                 // The `vertices` element of this mesh: POSITION and friends,
                 // all indexed at this offset.
-                let Some(v) = children(mesh, "vertices").find(|v| v.attribute("id") == Some(url_id(src))) else { continue };
+                let Some(v) =
+                    children(mesh, "vertices").find(|v| v.attribute("id") == Some(url_id(src)))
+                else {
+                    continue;
+                };
                 for vi in children(v, "input") {
                     let s = vi.attribute("source").unwrap_or("");
                     match vi.attribute("semantic").unwrap_or("") {
-                        "TEXCOORD" if out.texcoords.len() < MAX_UV_SETS => out.texcoords.push((set_of(vi), source(s, 2), offset)),
+                        "TEXCOORD" if out.texcoords.len() < MAX_UV_SETS => {
+                            out.texcoords.push((set_of(vi), source(s, 2), offset))
+                        }
                         "POSITION" => out.position = Some((source(s, 3), offset)),
-                        "NORMAL" if out.normal.is_none() => out.normal = Some((source(s, 3), offset)),
+                        "NORMAL" if out.normal.is_none() => {
+                            out.normal = Some((source(s, 3), offset))
+                        }
                         "COLOR" if out.color.is_none() => out.color = Some((source(s, 3), offset)),
                         _ => {}
                     }
                 }
             }
             "NORMAL" => out.normal = Some((source(src, 3), offset)),
-            "TEXCOORD" if out.texcoords.len() < MAX_UV_SETS => out.texcoords.push((set_of(input), source(src, 2), offset)),
+            "TEXCOORD" if out.texcoords.len() < MAX_UV_SETS => {
+                out.texcoords.push((set_of(input), source(src, 2), offset))
+            }
             "COLOR" if out.color.is_none() => out.color = Some((source(src, 3), offset)),
             _ => {}
         }
@@ -324,8 +415,20 @@ struct Builder<'a> {
 
 impl<'a> Builder<'a> {
     fn new(inputs: &'a Inputs, p: &'a [u32], material: Option<String>) -> Self {
-        let prim = Prim { positions: Vec::new(), normals: inputs.normal.as_ref().map(|_| Vec::new()), colors: inputs.color.as_ref().map(|_| Vec::new()), uvs: inputs.texcoords.iter().map(|t| (t.0, Vec::new())).collect(), indices: Vec::new(), material };
-        Builder { inputs, p, prim, seen: HashMap::new() }
+        let prim = Prim {
+            positions: Vec::new(),
+            normals: inputs.normal.as_ref().map(|_| Vec::new()),
+            colors: inputs.color.as_ref().map(|_| Vec::new()),
+            uvs: inputs.texcoords.iter().map(|t| (t.0, Vec::new())).collect(),
+            indices: Vec::new(),
+            material,
+        };
+        Builder {
+            inputs,
+            p,
+            prim,
+            seen: HashMap::new(),
+        }
     }
 
     /// The output vertex of corner number `c` of `p`, if its indices are
@@ -341,7 +444,11 @@ impl<'a> Builder<'a> {
                 }
             }
         };
-        let (pos, nrm, col) = (at(&self.inputs.position)??, at(&self.inputs.normal)?, at(&self.inputs.color)?);
+        let (pos, nrm, col) = (
+            at(&self.inputs.position)??,
+            at(&self.inputs.normal)?,
+            at(&self.inputs.color)?,
+        );
         let mut tcs = [0u32; MAX_UV_SETS];
         for (slot, (_, vals, off)) in tcs.iter_mut().zip(&self.inputs.texcoords) {
             let i = *self.p.get(base + off)?;
@@ -355,11 +462,17 @@ impl<'a> Builder<'a> {
             return Some(v);
         }
         let v = self.prim.positions.len() as u32;
-        self.prim.positions.push(self.inputs.position.as_ref()?.0[pos as usize]);
-        if let (Some(out), Some((vals, _)), Some(i)) = (self.prim.normals.as_mut(), &self.inputs.normal, nrm) {
+        self.prim
+            .positions
+            .push(self.inputs.position.as_ref()?.0[pos as usize]);
+        if let (Some(out), Some((vals, _)), Some(i)) =
+            (self.prim.normals.as_mut(), &self.inputs.normal, nrm)
+        {
             out.push(vals[i as usize]);
         }
-        if let (Some(out), Some((vals, _)), Some(i)) = (self.prim.colors.as_mut(), &self.inputs.color, col) {
+        if let (Some(out), Some((vals, _)), Some(i)) =
+            (self.prim.colors.as_mut(), &self.inputs.color, col)
+        {
             out.push(vals[i as usize]);
         }
         for (k, (_, vals, _)) in self.inputs.texcoords.iter().enumerate() {
@@ -372,16 +485,27 @@ impl<'a> Builder<'a> {
 
     /// A polygon of `n` corners starting at corner `first`, fanned.
     fn polygon(&mut self, first: usize, n: usize) {
-        let Some(vs) = (first..first + n).map(|c| self.corner(c)).collect::<Option<Vec<u32>>>() else { return };
+        let Some(vs) = (first..first + n)
+            .map(|c| self.corner(c))
+            .collect::<Option<Vec<u32>>>()
+        else {
+            return;
+        };
         for k in 1..n.saturating_sub(1) {
             self.prim.indices.extend([vs[0], vs[k], vs[k + 1]]);
         }
     }
 
     fn strip(&mut self, n: usize) {
-        let Some(vs) = (0..n).map(|c| self.corner(c)).collect::<Option<Vec<u32>>>() else { return };
+        let Some(vs) = (0..n).map(|c| self.corner(c)).collect::<Option<Vec<u32>>>() else {
+            return;
+        };
         for k in 0..n.saturating_sub(2) {
-            let t = if k % 2 == 0 { [vs[k], vs[k + 1], vs[k + 2]] } else { [vs[k + 1], vs[k], vs[k + 2]] };
+            let t = if k % 2 == 0 {
+                [vs[k], vs[k + 1], vs[k + 2]]
+            } else {
+                [vs[k + 1], vs[k], vs[k + 2]]
+            };
             self.prim.indices.extend(t);
         }
     }
@@ -396,7 +520,10 @@ fn read_mesh(mesh: Node, ids: &HashMap<&str, Node>) -> Vec<Prim> {
     let mut out = Vec::new();
     for prim in mesh.children().filter(|c| c.is_element()) {
         let kind = prim.tag_name().name();
-        if !matches!(kind, "triangles" | "polylist" | "polygons" | "tristrips" | "trifans") {
+        if !matches!(
+            kind,
+            "triangles" | "polylist" | "polygons" | "tristrips" | "trifans"
+        ) {
             continue;
         }
         let inputs = read_inputs(prim, mesh, ids);
@@ -407,11 +534,15 @@ fn read_mesh(mesh: Node, ids: &HashMap<&str, Node>) -> Vec<Prim> {
         // Each `p` (or the `p` of each `ph`) as its own polygon or strip.
         let lists: Vec<Vec<u32>> = match kind {
             "triangles" | "polylist" => child(prim, "p").map(indices).into_iter().collect(),
-            _ => prim.children().filter(|c| c.is_element()).filter_map(|c| match c.tag_name().name() {
-                "p" => Some(indices(c)),
-                "ph" => child(c, "p").map(indices),
-                _ => None,
-            }).collect(),
+            _ => prim
+                .children()
+                .filter(|c| c.is_element())
+                .filter_map(|c| match c.tag_name().name() {
+                    "p" => Some(indices(c)),
+                    "ph" => child(c, "p").map(indices),
+                    _ => None,
+                })
+                .collect(),
         };
         let mut b = Builder::new(&inputs, &[], material);
         for p in &lists {
@@ -459,7 +590,9 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%'
-            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+            && let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
         {
             out.push(v);
             i += 3;
@@ -506,7 +639,17 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
                 ids.entry(id).or_insert(n);
             }
         }
-        Reader { root, ids, loader, up: asset_matrix(root), prims: HashMap::new(), materials: HashMap::new(), visits: 0, triangles: 0, meshes: Vec::new() }
+        Reader {
+            root,
+            ids,
+            loader,
+            up: asset_matrix(root),
+            prims: HashMap::new(),
+            materials: HashMap::new(),
+            visits: 0,
+            triangles: 0,
+            meshes: Vec::new(),
+        }
     }
 
     fn read(&mut self) -> Result<()> {
@@ -514,7 +657,9 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             .and_then(|s| child(s, "instance_visual_scene"))
             .and_then(|i| i.attribute("url"))
             .and_then(|u| self.ids.get(url_id(u)).copied())
-            .or_else(|| child(self.root, "library_visual_scenes").and_then(|l| child(l, "visual_scene")));
+            .or_else(|| {
+                child(self.root, "library_visual_scenes").and_then(|l| child(l, "visual_scene"))
+            });
         match scene {
             Some(vs) => {
                 let up = self.up;
@@ -524,7 +669,9 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             }
             None => {
                 // No scene: every geometry once, untransformed.
-                let geoms: Vec<Node> = child(self.root, "library_geometries").map(|l| children(l, "geometry").collect()).unwrap_or_default();
+                let geoms: Vec<Node> = child(self.root, "library_geometries")
+                    .map(|l| children(l, "geometry").collect())
+                    .unwrap_or_default();
                 for g in geoms {
                     let up = self.up;
                     self.emit(g, &up, None, "")?;
@@ -540,9 +687,15 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             return Ok(());
         }
         let world = math::mul(&parent, &local_transform(node));
-        let name = node.attribute("name").or(node.attribute("id")).unwrap_or("");
+        let name = node
+            .attribute("name")
+            .or(node.attribute("id"))
+            .unwrap_or("");
         for c in node.children().filter(|c| c.is_element()) {
-            let target = || c.attribute("url").and_then(|u| self.ids.get(url_id(u)).copied());
+            let target = || {
+                c.attribute("url")
+                    .and_then(|u| self.ids.get(url_id(u)).copied())
+            };
             match c.tag_name().name() {
                 "node" => self.visit(c, world, depth + 1)?,
                 "instance_node" => {
@@ -575,7 +728,9 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             match ctl.tag_name().name() {
                 "geometry" => return Some((ctl, bind)),
                 "controller" => {
-                    let inner = ctl.children().find(|c| c.is_element() && matches!(c.tag_name().name(), "skin" | "morph"))?;
+                    let inner = ctl.children().find(|c| {
+                        c.is_element() && matches!(c.tag_name().name(), "skin" | "morph")
+                    })?;
                     if inner.tag_name().name() == "skin"
                         && let Some(b) = child(inner, "bind_shape_matrix")
                     {
@@ -590,18 +745,35 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
     }
 
     fn geometry_prims(&mut self, g: Node<'a, 'i>) -> Rc<Vec<Prim>> {
-        let key = g.attribute("id").map(str::to_string).unwrap_or_else(|| format!("@{}", g.range().start));
+        let key = g
+            .attribute("id")
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("@{}", g.range().start));
         if let Some(p) = self.prims.get(&key) {
             return p.clone();
         }
-        let prims = Rc::new(child(g, "mesh").map(|m| read_mesh(m, &self.ids)).unwrap_or_default());
+        let prims = Rc::new(
+            child(g, "mesh")
+                .map(|m| read_mesh(m, &self.ids))
+                .unwrap_or_default(),
+        );
         self.prims.insert(key, prims.clone());
         prims
     }
 
-    fn emit(&mut self, g: Node<'a, 'i>, m: &M4, bind: Option<Node<'a, 'i>>, node_name: &str) -> Result<()> {
+    fn emit(
+        &mut self,
+        g: Node<'a, 'i>,
+        m: &M4,
+        bind: Option<Node<'a, 'i>>,
+        node_name: &str,
+    ) -> Result<()> {
         let prims = self.geometry_prims(g);
-        let name = if node_name.is_empty() { g.attribute("name").or(g.attribute("id")).unwrap_or("") } else { node_name };
+        let name = if node_name.is_empty() {
+            g.attribute("name").or(g.attribute("id")).unwrap_or("")
+        } else {
+            node_name
+        };
         let nm = normal_matrix(m);
         let flip = det3(m) < 0.0;
         for prim in prims.iter() {
@@ -609,16 +781,28 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             if self.triangles > MAX_TRIANGLES {
                 return Err(ParseError::new("the COLLADA file has too many triangles"));
             }
-            let resolved = prim.material.as_deref().and_then(|sym| self.bound_material(bind, sym));
+            let resolved = prim
+                .material
+                .as_deref()
+                .and_then(|sym| self.bound_material(bind, sym));
             let (material, texture, extra) = match resolved {
                 Some((m, t, e)) => (Some(m), t, Some(e)),
                 None => (None, None, None),
             };
             // The UV set the texture's `texcoord` is bound to, else the first;
             // the normal map's own name chooses when there is no texture.
-            let tc = texture.as_ref().map(|(_, tc)| tc.as_str()).or(extra.as_ref().and_then(|e| e.normal.as_ref()).map(|(_, tc)| tc.as_str()));
-            let want = tc.and_then(|tc| bound_set(bind, prim.material.as_deref().unwrap_or(""), tc));
-            let uvs = prim.uvs.iter().find(|(set, _)| want.is_some() && *set == want).or(prim.uvs.first()).map(|(_, v)| v.clone());
+            let tc = texture.as_ref().map(|(_, tc)| tc.as_str()).or(extra
+                .as_ref()
+                .and_then(|e| e.normal.as_ref())
+                .map(|(_, tc)| tc.as_str()));
+            let want =
+                tc.and_then(|tc| bound_set(bind, prim.material.as_deref().unwrap_or(""), tc));
+            let uvs = prim
+                .uvs
+                .iter()
+                .find(|(set, _)| want.is_some() && *set == want)
+                .or(prim.uvs.first())
+                .map(|(_, v)| v.clone());
             let mut indices = prim.indices.clone();
             if flip {
                 for t in indices.as_chunks_mut::<3>().0 {
@@ -627,14 +811,25 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             }
             self.meshes.push(Mesh {
                 name: name.to_string(),
-                positions: prim.positions.iter().map(|&p| math::transform_point(m, p)).collect(),
-                normals: prim.normals.as_ref().map(|ns| ns.iter().map(|&n| apply3(&nm, n)).collect()),
+                positions: prim
+                    .positions
+                    .iter()
+                    .map(|&p| math::transform_point(m, p))
+                    .collect(),
+                normals: prim
+                    .normals
+                    .as_ref()
+                    .map(|ns| ns.iter().map(|&n| apply3(&nm, n)).collect()),
                 colors: prim.colors.clone(),
                 indices,
                 material,
                 texture: texture.filter(|_| uvs.is_some()).map(|(t, _)| t),
                 surface: match extra {
-                    Some(e) => Surface { normal_map: e.normal.map(|(t, _)| t).filter(|_| uvs.is_some()), blend: e.blend, ..Default::default() },
+                    Some(e) => Surface {
+                        normal_map: e.normal.map(|(t, _)| t).filter(|_| uvs.is_some()),
+                        blend: e.blend,
+                        ..Default::default()
+                    },
                     None => Surface::default(),
                 },
                 uvs,
@@ -648,7 +843,9 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
     fn bound_material(&mut self, bind: Option<Node<'a, 'i>>, sym: &str) -> Option<Resolved> {
         let target = bind
             .and_then(|b| child(b, "technique_common"))
-            .and_then(|t| children(t, "instance_material").find(|im| im.attribute("symbol") == Some(sym)))
+            .and_then(|t| {
+                children(t, "instance_material").find(|im| im.attribute("symbol") == Some(sym))
+            })
             .and_then(|im| im.attribute("target"))
             .map(url_id)
             .unwrap_or(sym)
@@ -662,19 +859,44 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
     }
 
     fn material(&mut self, id: &str) -> Option<Resolved> {
-        let mat = self.ids.get(id).copied().filter(|n| n.tag_name().name() == "material")?;
+        let mat = self
+            .ids
+            .get(id)
+            .copied()
+            .filter(|n| n.tag_name().name() == "material")?;
         let name = mat.attribute("name").unwrap_or(id).to_string();
-        let effect = child(mat, "instance_effect").and_then(|i| i.attribute("url")).and_then(|u| self.ids.get(url_id(u)).copied());
+        let effect = child(mat, "instance_effect")
+            .and_then(|i| i.attribute("url"))
+            .and_then(|u| self.ids.get(url_id(u)).copied());
         let (color, texture) = effect.map(|e| self.effect_color(e)).unwrap_or((None, None));
-        let (extra, opacity) = effect.map(|e| self.effect_extra(e)).unwrap_or((Extra { normal: None, blend: false }, 1.0));
-        Some((Material { name, color: color.unwrap_or(DEFAULT_COLOR), opacity }, texture, extra))
+        let (extra, opacity) = effect.map(|e| self.effect_extra(e)).unwrap_or((
+            Extra {
+                normal: None,
+                blend: false,
+            },
+            1.0,
+        ));
+        Some((
+            Material {
+                name,
+                color: color.unwrap_or(DEFAULT_COLOR),
+                opacity,
+            },
+            texture,
+            extra,
+        ))
     }
 
     /// The effect's normal map (a `bump` texture), its opacity and whether
     /// it blends.
     fn effect_extra(&mut self, effect: Node<'a, 'i>) -> (Extra, f32) {
-        let mut extra = Extra { normal: None, blend: false };
-        let Some(profile) = child(effect, "profile_COMMON") else { return (extra, 1.0) };
+        let mut extra = Extra {
+            normal: None,
+            blend: false,
+        };
+        let Some(profile) = child(effect, "profile_COMMON") else {
+            return (extra, 1.0);
+        };
         let technique = child(profile, "technique");
         let shader = technique.and_then(shader_of);
         // `extra` techniques first, then the shader's own child.
@@ -694,12 +916,19 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
                     Source::Hex(bytes) => l.embedded("embedded", &bytes),
                 });
                 if let Some(image) = image {
-                    let texture = Texture { image, tint: [1.0; 3], alpha_cutoff: None };
-                    extra.normal = Some((texture, tex.attribute("texcoord").unwrap_or("").to_string()));
+                    let texture = Texture {
+                        image,
+                        tint: [1.0; 3],
+                        alpha_cutoff: None,
+                    };
+                    extra.normal =
+                        Some((texture, tex.attribute("texcoord").unwrap_or("").to_string()));
                 }
             }
         }
-        let Some(shader) = shader else { return (extra, 1.0) };
+        let Some(shader) = shader else {
+            return (extra, 1.0);
+        };
         let transparent = child(shader, "transparent");
         let transparency = child(shader, "transparency");
         if transparent.is_none() && transparency.is_none() {
@@ -709,14 +938,21 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             extra.blend = true;
             return (extra, 1.0);
         }
-        let factor = transparency.and_then(|t| child(t, "float")).and_then(|f| f.text()).and_then(|t| t.trim().parse::<f32>().ok()).unwrap_or(1.0);
+        let factor = transparency
+            .and_then(|t| child(t, "float"))
+            .and_then(|f| f.text())
+            .and_then(|t| t.trim().parse::<f32>().ok())
+            .unwrap_or(1.0);
         let mut c = [1.0f32; 4];
         if let Some(v) = transparent.and_then(|t| child(t, "color")).map(floats) {
             for (slot, x) in c.iter_mut().zip(v) {
                 *slot = x;
             }
         }
-        let mode = transparent.and_then(|t| t.attribute("opaque")).map(str::trim).unwrap_or("A_ONE");
+        let mode = transparent
+            .and_then(|t| t.attribute("opaque"))
+            .map(str::trim)
+            .unwrap_or("A_ONE");
         let opacity = match mode {
             "A_ONE" => c[3] * factor,
             "RGB_ZERO" => 1.0 - c[0] * factor,
@@ -724,7 +960,11 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
             "RGB_ONE" => c[0] * factor,
             _ => 1.0,
         };
-        let opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 };
+        let opacity = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         extra.blend = opacity < 1.0;
         (extra, opacity)
     }
@@ -732,56 +972,99 @@ impl<'a, 'i, 's> Reader<'a, 'i, 's> {
     /// The effect's colour (the diffuse's, the emission's for `constant`,
     /// the picture's average for a texture) and the texture to draw.
     fn effect_color(&mut self, effect: Node<'a, 'i>) -> (Option<V3>, Option<(Texture, String)>) {
-        let Some(profile) = child(effect, "profile_COMMON") else { return (None, None) };
-        let Some(technique) = child(profile, "technique") else { return (None, None) };
-        let Some(shader) = shader_of(technique) else { return (None, None) };
-        let slot = if shader.tag_name().name() == "constant" { "emission" } else { "diffuse" };
-        let Some(value) = child(shader, slot) else { return (None, None) };
+        let Some(profile) = child(effect, "profile_COMMON") else {
+            return (None, None);
+        };
+        let Some(technique) = child(profile, "technique") else {
+            return (None, None);
+        };
+        let Some(shader) = shader_of(technique) else {
+            return (None, None);
+        };
+        let slot = if shader.tag_name().name() == "constant" {
+            "emission"
+        } else {
+            "diffuse"
+        };
+        let Some(value) = child(shader, slot) else {
+            return (None, None);
+        };
         if let Some(c) = child(value, "color") {
             let v = floats(c);
-            return ((v.len() >= 3).then(|| [v[0], v[1], v[2]].map(|x| x.clamp(0.0, 1.0))), None);
+            return (
+                (v.len() >= 3).then(|| [v[0], v[1], v[2]].map(|x| x.clamp(0.0, 1.0))),
+                None,
+            );
         }
-        let Some(tex) = child(value, "texture") else { return (None, None) };
-        let Some(name) = tex.attribute("texture") else { return (None, None) };
-        let Some(source) = self.texture_source(profile, name) else { return (None, None) };
+        let Some(tex) = child(value, "texture") else {
+            return (None, None);
+        };
+        let Some(name) = tex.attribute("texture") else {
+            return (None, None);
+        };
+        let Some(source) = self.texture_source(profile, name) else {
+            return (None, None);
+        };
         let image = match source {
             Source::Uri(uri) => self.loader.file(&percent_decode(uri.trim())),
             Source::Hex(bytes) => self.loader.embedded("embedded", &bytes),
         };
-        let Some(image) = image else { return (None, None) };
+        let Some(image) = image else {
+            return (None, None);
+        };
         let color = image.average();
-        let texture = Texture { image, tint: [1.0; 3], alpha_cutoff: None };
-        (color, Some((texture, tex.attribute("texcoord").unwrap_or("").to_string())))
+        let texture = Texture {
+            image,
+            tint: [1.0; 3],
+            alpha_cutoff: None,
+        };
+        (
+            color,
+            Some((texture, tex.attribute("texcoord").unwrap_or("").to_string())),
+        )
     }
 
     /// The image a `texture` attribute names: through the profile's sampler and surface
     /// params (1.4.1), the sampler's `instance_image` (1.5), or an image
     /// id used directly (wrapping around).
     fn texture_source(&self, profile: Node<'a, 'i>, tex: &str) -> Option<Source> {
-        let param = |sid: &str| children(profile, "newparam").find(|p| p.attribute("sid") == Some(sid));
+        let param =
+            |sid: &str| children(profile, "newparam").find(|p| p.attribute("sid") == Some(sid));
         let mut image = None;
         if let Some(sampler) = param(tex).and_then(|p| child(p, "sampler2D")) {
             if let Some(url) = child(sampler, "instance_image").and_then(|i| i.attribute("url")) {
                 image = self.ids.get(url_id(url)).copied();
             } else if let Some(surface_sid) = child(sampler, "source").and_then(|s| s.text()) {
-                let init = param(surface_sid.trim()).and_then(|p| child(p, "surface")).and_then(|s| child(s, "init_from")).and_then(|i| i.text());
+                let init = param(surface_sid.trim())
+                    .and_then(|p| child(p, "surface"))
+                    .and_then(|s| child(s, "init_from"))
+                    .and_then(|i| i.text());
                 image = init.and_then(|id| self.ids.get(id.trim()).copied());
             }
         }
-        let image = image.or_else(|| self.ids.get(tex).copied()).filter(|n| n.tag_name().name() == "image")?;
+        let image = image
+            .or_else(|| self.ids.get(tex).copied())
+            .filter(|n| n.tag_name().name() == "image")?;
         let init = child(image, "init_from")?;
         if let Some(hex) = child(init, "hex") {
             return Some(Source::Hex(hex_bytes(hex.text().unwrap_or(""))?));
         }
         // 1.5 wraps the path in `ref`.
         let text = child(init, "ref").and_then(|r| r.text()).or(init.text())?;
-        Some(Source::Uri(text.trim().to_string())).filter(|s| matches!(s, Source::Uri(u) if !u.is_empty()))
+        Some(Source::Uri(text.trim().to_string()))
+            .filter(|s| matches!(s, Source::Uri(u) if !u.is_empty()))
     }
 }
 
 /// The shading model element of a profile's technique.
 fn shader_of<'a, 'i>(technique: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
-    technique.children().find(|c| c.is_element() && matches!(c.tag_name().name(), "phong" | "lambert" | "blinn" | "constant"))
+    technique.children().find(|c| {
+        c.is_element()
+            && matches!(
+                c.tag_name().name(),
+                "phong" | "lambert" | "blinn" | "constant"
+            )
+    })
 }
 
 /// Where a texture's picture is.
@@ -796,14 +1079,21 @@ fn hex_bytes(s: &str) -> Option<Vec<u8>> {
     if !digits.len().is_multiple_of(2) {
         return None;
     }
-    digits.chunks(2).map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()).collect()
+    digits
+        .chunks(2)
+        .map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok())
+        .collect()
 }
 
 /// The `input_set` the instance's `bind_vertex_input` gives the `texcoord`
 /// name for the material symbol `sym`.
 fn bound_set(bind: Option<Node>, sym: &str, texcoord: &str) -> Option<u32> {
-    let im = children(child(bind?, "technique_common")?, "instance_material").find(|im| im.attribute("symbol") == Some(sym))?;
-    let b = children(im, "bind_vertex_input").find(|b| b.attribute("semantic") == Some(texcoord) && b.attribute("input_semantic") == Some("TEXCOORD"))?;
+    let im = children(child(bind?, "technique_common")?, "instance_material")
+        .find(|im| im.attribute("symbol") == Some(sym))?;
+    let b = children(im, "bind_vertex_input").find(|b| {
+        b.attribute("semantic") == Some(texcoord)
+            && b.attribute("input_semantic") == Some("TEXCOORD")
+    })?;
     b.attribute("input_set").and_then(|s| s.trim().parse().ok())
 }
 
@@ -818,13 +1108,30 @@ mod tests {
 
     const CUBE_POS: &str = "-1 -1 -1 1 -1 -1 1 1 -1 -1 1 -1 -1 -1 1 1 -1 1 1 1 1 -1 1 1";
     /// Six outward quads over the corners above.
-    const QUADS: [[u32; 4]; 6] = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]];
-    const NORMALS: [V3; 6] = [[0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]];
+    const QUADS: [[u32; 4]; 6] = [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [2, 3, 7, 6],
+        [1, 2, 6, 5],
+        [0, 4, 7, 3],
+    ];
+    const NORMALS: [V3; 6] = [
+        [0.0, 0.0, -1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+    ];
 
     /// A cube document: `prim` is the primitive element, `node` the inner
     /// part of the scene node, `asset` the asset's contents.
     fn doc(asset: &str, prim: &str, node: &str, extra: &str) -> String {
-        let normals: Vec<String> = NORMALS.iter().map(|n| format!("{} {} {}", n[0], n[1], n[2])).collect();
+        let normals: Vec<String> = NORMALS
+            .iter()
+            .map(|n| format!("{} {} {}", n[0], n[1], n[2]))
+            .collect();
         format!(
             r##"<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
@@ -869,7 +1176,11 @@ mod tests {
 
     /// A polylist of the six quads with normals at offset 1.
     fn polylist() -> String {
-        let p: Vec<String> = QUADS.iter().enumerate().flat_map(|(f, q)| q.iter().map(move |v| format!("{v} {f}"))).collect();
+        let p: Vec<String> = QUADS
+            .iter()
+            .enumerate()
+            .flat_map(|(f, q)| q.iter().map(move |v| format!("{v} {f}")))
+            .collect();
         format!(
             r##"<polylist material="m" count="6"><input semantic="VERTEX" source="#cube-vtx" offset="0"/><input semantic="NORMAL" source="#cube-nrm" offset="1"/><vcount>4 4 4 4 4 4</vcount><p>{}</p></polylist>"##,
             p.join(" ")
@@ -877,13 +1188,26 @@ mod tests {
     }
 
     fn triangles() -> String {
-        let p: Vec<String> = QUADS.iter().flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]]).map(|v| v.to_string()).collect();
-        format!(r##"<triangles material="m" count="12"><input semantic="VERTEX" source="#cube-vtx" offset="0"/><p>{}</p></triangles>"##, p.join(" "))
+        let p: Vec<String> = QUADS
+            .iter()
+            .flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]])
+            .map(|v| v.to_string())
+            .collect();
+        format!(
+            r##"<triangles material="m" count="12"><input semantic="VERTEX" source="#cube-vtx" offset="0"/><p>{}</p></triangles>"##,
+            p.join(" ")
+        )
     }
 
     fn polygons() -> String {
-        let ps: Vec<String> = QUADS.iter().map(|q| format!("<p>{} {} {} {}</p>", q[0], q[1], q[2], q[3])).collect();
-        format!(r##"<polygons material="m" count="6"><input semantic="VERTEX" source="#cube-vtx" offset="0"/>{}</polygons>"##, ps.concat())
+        let ps: Vec<String> = QUADS
+            .iter()
+            .map(|q| format!("<p>{} {} {} {}</p>", q[0], q[1], q[2], q[3]))
+            .collect();
+        format!(
+            r##"<polygons material="m" count="6"><input semantic="VERTEX" source="#cube-vtx" offset="0"/>{}</polygons>"##,
+            ps.concat()
+        )
     }
 
     fn read(s: &str) -> Model {
@@ -902,7 +1226,10 @@ mod tests {
             mesh.indices.as_chunks::<3>().0.iter().all(|t| {
                 let [a, b, d] = t.map(|i| mesh.positions[i as usize]);
                 let n = super::super::geom::face_normal(a, b, d);
-                math::dot(n, math::sub(math::scale(math::add(math::add(a, b), d), 1.0 / 3.0), c)) > 0.0
+                math::dot(
+                    n,
+                    math::sub(math::scale(math::add(math::add(a, b), d), 1.0 / 3.0), c),
+                ) > 0.0
             })
         })
     }
@@ -920,7 +1247,11 @@ mod tests {
         // One vertex per (corner, face normal) pair: 24.
         assert_eq!(mesh.positions.len(), 24);
         let normals = mesh.normals.as_ref().unwrap();
-        assert!(normals.iter().all(|n| NORMALS.iter().any(|&f| close(*n, f))));
+        assert!(
+            normals
+                .iter()
+                .all(|n| NORMALS.iter().any(|&f| close(*n, f)))
+        );
         assert!(outward(&m));
     }
 
@@ -931,7 +1262,10 @@ mod tests {
             assert_eq!(m.triangle_count(), 12);
             assert_eq!(m.vertex_count(), 8);
             assert!(m.meshes[0].normals.is_none());
-            assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [1.0, 0.0, 0.0]);
+            assert_eq!(
+                m.meshes[0].material.as_ref().unwrap().color,
+                [1.0, 0.0, 0.0]
+            );
             assert!(outward(&m));
         }
     }
@@ -947,7 +1281,11 @@ mod tests {
             for t in mesh.indices.as_chunks::<3>().0 {
                 let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
                 let n = super::super::geom::face_normal(a, b, c);
-                assert_eq!(n[2].signum(), if prim == strip { 1.0 } else { -1.0 }, "{prim}");
+                assert_eq!(
+                    n[2].signum(),
+                    if prim == strip { 1.0 } else { -1.0 },
+                    "{prim}"
+                );
             }
         }
     }
@@ -960,11 +1298,17 @@ mod tests {
         assert_eq!(m.bounds(), Some(([8.0, -2.0, -2.0], [12.0, 2.0, 2.0])));
         // The same as a row-major matrix.
         let node = format!("<matrix>2 0 0 10 0 2 0 0 0 0 2 0 0 0 0 1</matrix>{BIND_RED}");
-        assert_eq!(read(&doc("", &triangles(), &node, "")).bounds(), Some(([8.0, -2.0, -2.0], [12.0, 2.0, 2.0])));
+        assert_eq!(
+            read(&doc("", &triangles(), &node, "")).bounds(),
+            Some(([8.0, -2.0, -2.0], [12.0, 2.0, 2.0]))
+        );
         // Rotating 90° about Z carries a stretched X onto Y.
         let node = format!("<rotate>0 0 1 90</rotate><scale>3 1 1</scale>{BIND_RED}");
         let (lo, hi) = read(&doc("", &triangles(), &node, "")).bounds().unwrap();
-        assert!(close(lo, [-1.0, -3.0, -1.0]) && close(hi, [1.0, 3.0, 1.0]), "{lo:?} {hi:?}");
+        assert!(
+            close(lo, [-1.0, -3.0, -1.0]) && close(hi, [1.0, 3.0, 1.0]),
+            "{lo:?} {hi:?}"
+        );
         // Normals turn with the node.
         let node = format!("<rotate>0 0 1 90</rotate>{BIND_RED}");
         let m = read(&doc("", &polylist(), &node, ""));
@@ -973,13 +1317,18 @@ mod tests {
         for t in mesh.indices.as_chunks::<3>().0 {
             let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
             let f = super::super::geom::face_normal(a, b, c);
-            assert!(t.iter().all(|&i| close(mesh.normals.as_ref().unwrap()[i as usize], f)));
+            assert!(
+                t.iter()
+                    .all(|&i| close(mesh.normals.as_ref().unwrap()[i as usize], f))
+            );
         }
     }
 
     #[test]
     fn nested_and_instanced_nodes() {
-        let lib = format!(r##"<library_nodes><node id="part"><translate>0 5 0</translate>{BIND_RED}</node></library_nodes>"##);
+        let lib = format!(
+            r##"<library_nodes><node id="part"><translate>0 5 0</translate>{BIND_RED}</node></library_nodes>"##
+        );
         let node = r##"<translate>10 0 0</translate><node><instance_node url="#part"/></node><instance_node url="#part"/>"##;
         let m = read(&doc("", &triangles(), node, &lib));
         assert_eq!(m.meshes.len(), 2);
@@ -991,7 +1340,14 @@ mod tests {
         let node = format!("<scale>-1 1 1</scale>{BIND_RED}");
         let m = read(&doc("", &polylist(), &node, ""));
         assert!(outward(&m));
-        assert!(m.meshes[0].normals.as_ref().unwrap().iter().all(|n| NORMALS.iter().any(|&f| close(*n, f))));
+        assert!(
+            m.meshes[0]
+                .normals
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|n| NORMALS.iter().any(|&f| close(*n, f)))
+        );
     }
 
     #[test]
@@ -1000,19 +1356,41 @@ mod tests {
         let asset = r#"<unit name="centimeter" meter="0.01"/><up_axis>Z_UP</up_axis>"#;
         let (lo, hi) = read(&doc(asset, &triangles(), &node, "")).bounds().unwrap();
         // File z (up) 9..11 cm becomes y 0.09..0.11 m.
-        assert!(close(lo, [-0.01, 0.09, -0.01]) && close(hi, [0.01, 0.11, 0.01]), "{lo:?} {hi:?}");
-        let (lo, hi) = read(&doc("<up_axis>X_UP</up_axis>", &triangles(), &format!("<translate>10 0 0</translate>{BIND_RED}"), "")).bounds().unwrap();
-        assert!(close(lo, [-1.0, 9.0, -1.0]) && close(hi, [1.0, 11.0, 1.0]), "{lo:?} {hi:?}");
+        assert!(
+            close(lo, [-0.01, 0.09, -0.01]) && close(hi, [0.01, 0.11, 0.01]),
+            "{lo:?} {hi:?}"
+        );
+        let (lo, hi) = read(&doc(
+            "<up_axis>X_UP</up_axis>",
+            &triangles(),
+            &format!("<translate>10 0 0</translate>{BIND_RED}"),
+            "",
+        ))
+        .bounds()
+        .unwrap();
+        assert!(
+            close(lo, [-1.0, 9.0, -1.0]) && close(hi, [1.0, 11.0, 1.0]),
+            "{lo:?} {hi:?}"
+        );
         // Converting keeps faces outward and normals unit length.
         let m = read(&doc(asset, &polylist(), BIND_RED, ""));
         assert!(outward(&m));
-        assert!(m.meshes[0].normals.as_ref().unwrap().iter().all(|n| (math::length(*n) - 1.0).abs() < 1e-4));
+        assert!(
+            m.meshes[0]
+                .normals
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|n| (math::length(*n) - 1.0).abs() < 1e-4)
+        );
     }
 
     #[test]
     fn diffuse_texture_gives_its_average_colour() {
         let mut png = Vec::new();
-        image::RgbImage::from_pixel(4, 4, image::Rgb([0, 255, 0])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        image::RgbImage::from_pixel(4, 4, image::Rgb([0, 255, 0]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
         let side = |name: &str| (name == "textures/green tex.png").then(|| png.clone());
         let node = r##"<instance_geometry url="#cube"><bind_material><technique_common><instance_material symbol="m" target="#tex-mat"/></technique_common></bind_material></instance_geometry>"##;
         let m = parse(doc("", &triangles(), node, "").as_bytes(), &side).unwrap();
@@ -1030,7 +1408,10 @@ mod tests {
             <library_materials><material id="m15"><instance_effect url="#fx15"/></material></library_materials>"##;
         let node = r##"<instance_geometry url="#cube"><bind_material><technique_common><instance_material symbol="m" target="#m15"/></technique_common></bind_material></instance_geometry>"##;
         let m = parse(doc("", &triangles(), node, extra).as_bytes(), &side).unwrap();
-        assert!(close(m.meshes[0].material.as_ref().unwrap().color, [0.0, 1.0, 0.0]));
+        assert!(close(
+            m.meshes[0].material.as_ref().unwrap().color,
+            [0.0, 1.0, 0.0]
+        ));
     }
 
     /// A document with a UV source (three corners) and a triangle using it
@@ -1040,8 +1421,12 @@ mod tests {
             <technique_common><accessor source="#cube-uv-arr" count="3" stride="2"><param name="S" type="float"/><param name="T" type="float"/></accessor></technique_common></source>
             <vertices id="cube-vtx">"##;
         let prim = r##"<triangles material="m" count="1"><input semantic="VERTEX" source="#cube-vtx" offset="0"/><input semantic="TEXCOORD" source="#cube-uv" offset="1" set="0"/><p>0 0 1 1 2 2</p></triangles>"##;
-        let extra = format!(r##"{images}<library_effects>{effect}</library_effects><library_materials><material id="m141"><instance_effect url="#fx"/></material></library_materials>"##);
-        let node = format!(r##"<instance_geometry url="#cube"><bind_material><technique_common><instance_material symbol="m" target="#m141">{bind}</instance_material></technique_common></bind_material></instance_geometry>"##);
+        let extra = format!(
+            r##"{images}<library_effects>{effect}</library_effects><library_materials><material id="m141"><instance_effect url="#fx"/></material></library_materials>"##
+        );
+        let node = format!(
+            r##"<instance_geometry url="#cube"><bind_material><technique_common><instance_material symbol="m" target="#m141">{bind}</instance_material></technique_common></bind_material></instance_geometry>"##
+        );
         doc("", prim, &node, &extra).replace(r#"<vertices id="cube-vtx">"#, uv)
     }
 
@@ -1058,13 +1443,19 @@ mod tests {
         let m = parse(textured(SAMPLER_141, images, "").as_bytes(), &side).unwrap();
         let mesh = &m.meshes[0];
         // v is flipped into picture space.
-        assert_eq!(mesh.uvs.as_deref(), Some(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.75]][..]));
+        assert_eq!(
+            mesh.uvs.as_deref(),
+            Some(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.75]][..])
+        );
         let t = mesh.texture.as_ref().unwrap();
         assert_eq!((t.image.width, t.image.height), (2, 2));
         assert_eq!((t.tint, t.alpha_cutoff), ([1.0; 3], None));
         assert!(mesh.textured().is_some());
         // The colour is the picture's average, as before: red, green, blue, white.
-        assert!(close(mesh.material.as_ref().unwrap().color, [0.5, 0.5, 0.5]));
+        assert!(close(
+            mesh.material.as_ref().unwrap().color,
+            [0.5, 0.5, 0.5]
+        ));
     }
 
     #[test]
@@ -1072,7 +1463,11 @@ mod tests {
         let png = texture::tests::png_2x2();
         let side = |name: &str| (name == "a.png").then(|| png.clone());
         let images = r#"<library_images><image id="img"><init_from>a.png</init_from></image></library_images>"#;
-        let s = textured(SAMPLER_141, images, r#"<bind_vertex_input semantic="UVSET0" input_semantic="TEXCOORD" input_set="1"/>"#);
+        let s = textured(
+            SAMPLER_141,
+            images,
+            r#"<bind_vertex_input semantic="UVSET0" input_semantic="TEXCOORD" input_set="1"/>"#,
+        );
         // A second set, 1, with other values, in front of set 0.
         let s = s.replace(
             r##"<input semantic="TEXCOORD" source="#cube-uv" offset="1" set="0"/>"##,
@@ -1087,7 +1482,10 @@ mod tests {
         );
         let m = parse(s.as_bytes(), &side).unwrap();
         // Set 1 through offset 2: indices 2, 1, 0 of its source.
-        assert_eq!(m.meshes[0].uvs.as_deref(), Some(&[[1.0, 0.0], [0.0, 0.0], [0.5, 0.5]][..]));
+        assert_eq!(
+            m.meshes[0].uvs.as_deref(),
+            Some(&[[1.0, 0.0], [0.0, 0.0], [0.5, 0.5]][..])
+        );
     }
 
     #[test]
@@ -1102,13 +1500,16 @@ mod tests {
         assert_eq!(t.image.width, 2);
         // The same picture inline.
         let hex: String = png.iter().map(|b| format!("{b:02x}")).collect();
-        let images = format!(r#"<library_images><image id="img"><init_from><hex format="PNG">{hex}</hex></init_from></image></library_images>"#);
+        let images = format!(
+            r#"<library_images><image id="img"><init_from><hex format="PNG">{hex}</hex></init_from></image></library_images>"#
+        );
         let m = parse(textured(fx, &images, "").as_bytes(), &none).unwrap();
         assert_eq!(m.meshes[0].texture.as_ref().unwrap().image.height, 2);
         assert_ne!(m.meshes[0].material.as_ref().unwrap().color, DEFAULT_COLOR);
     }
 
-    const IMG: &str = r#"<library_images><image id="img"><init_from>a.png</init_from></image></library_images>"#;
+    const IMG: &str =
+        r#"<library_images><image id="img"><init_from>a.png</init_from></image></library_images>"#;
 
     /// An effect with a sampler `samp` for `a.png` and `shader` as its shader.
     fn fx_with(shader: &str, extra: &str) -> String {
@@ -1121,15 +1522,24 @@ mod tests {
 
     fn opacity_of(shader: &str) -> (f32, bool) {
         let m = read(&textured(&fx_with(shader, ""), "", ""));
-        (m.meshes[0].material.as_ref().unwrap().opacity, m.meshes[0].surface.blend)
+        (
+            m.meshes[0].material.as_ref().unwrap().opacity,
+            m.meshes[0].surface.blend,
+        )
     }
 
     #[test]
     fn transparency_modes() {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-5;
         let sh = |opaque: &str, c: &str, f: &str| {
-            let op = if opaque.is_empty() { String::new() } else { format!(r#" opaque="{opaque}""#) };
-            format!("<phong><transparent{op}><color>{c}</color></transparent><transparency><float>{f}</float></transparency></phong>")
+            let op = if opaque.is_empty() {
+                String::new()
+            } else {
+                format!(r#" opaque="{opaque}""#)
+            };
+            format!(
+                "<phong><transparent{op}><color>{c}</color></transparent><transparency><float>{f}</float></transparency></phong>"
+            )
         };
         let (o, b) = opacity_of(&sh("A_ONE", "1 1 1 0.8", "0.5"));
         assert!(near(o, 0.4) && b);
@@ -1142,7 +1552,10 @@ mod tests {
         // No attribute: A_ONE. Unknown mode: opaque. Opaque result: no blend.
         let (o, b) = opacity_of(&sh("", "1 1 1 0.25", "1"));
         assert!(near(o, 0.25) && b);
-        assert_eq!(opacity_of(&sh("SOMETHING", "1 1 1 0.25", "1")), (1.0, false));
+        assert_eq!(
+            opacity_of(&sh("SOMETHING", "1 1 1 0.25", "1")),
+            (1.0, false)
+        );
         assert_eq!(opacity_of(&sh("A_ONE", "1 1 1 1", "1")), (1.0, false));
         // Clamped; fewer than four numbers count as ones.
         assert_eq!(opacity_of(&sh("RGB_ONE", "1 1 1 1", "5")), (1.0, false));
@@ -1154,18 +1567,37 @@ mod tests {
     #[test]
     fn transparency_defaults_and_garbage() {
         // Neither element.
-        assert_eq!(opacity_of("<phong><diffuse><color>1 0 0 1</color></diffuse></phong>"), (1.0, false));
+        assert_eq!(
+            opacity_of("<phong><diffuse><color>1 0 0 1</color></diffuse></phong>"),
+            (1.0, false)
+        );
         // `transparent` alone: factor 1.
-        let (o, b) = opacity_of(r#"<phong><transparent opaque="A_ZERO"><color>0 0 0 0.25</color></transparent></phong>"#);
+        let (o, b) = opacity_of(
+            r#"<phong><transparent opaque="A_ZERO"><color>0 0 0 0.25</color></transparent></phong>"#,
+        );
         assert!((o - 0.75).abs() < 1e-5 && b);
         // `transparency` alone: A_ONE with white, so the factor is the opacity.
         let (o, b) = opacity_of("<phong><transparency><float>0.3</float></transparency></phong>");
         assert!((o - 0.3).abs() < 1e-5 && b);
         // Garbage and non-finite factors.
-        assert_eq!(opacity_of("<phong><transparency><float>abc</float></transparency></phong>"), (1.0, false));
-        assert_eq!(opacity_of("<phong><transparency><float>NaN</float></transparency></phong>"), (1.0, false));
-        assert_eq!(opacity_of("<phong><transparency><float>inf</float></transparency></phong>"), (1.0, false));
-        assert_eq!(opacity_of(r#"<phong><transparent opaque="A_ONE"><color>x y z w</color></transparent></phong>"#), (0.0, true));
+        assert_eq!(
+            opacity_of("<phong><transparency><float>abc</float></transparency></phong>"),
+            (1.0, false)
+        );
+        assert_eq!(
+            opacity_of("<phong><transparency><float>NaN</float></transparency></phong>"),
+            (1.0, false)
+        );
+        assert_eq!(
+            opacity_of("<phong><transparency><float>inf</float></transparency></phong>"),
+            (1.0, false)
+        );
+        assert_eq!(
+            opacity_of(
+                r#"<phong><transparent opaque="A_ONE"><color>x y z w</color></transparent></phong>"#
+            ),
+            (0.0, true)
+        );
     }
 
     #[test]
@@ -1186,7 +1618,14 @@ mod tests {
         // In an extra technique of the shader's technique, the profile or the effect.
         let ex = r#"<extra><technique profile="X"><bump><texture texture="samp" texcoord="UV"/></bump></technique></extra>"#;
         let plain = r#"<phong><diffuse><color>1 0 0 1</color></diffuse></phong>"#;
-        for fx in [fx_with(plain, ex), fx_with(plain, "").replace("</technique></profile_COMMON>", &format!("</technique>{ex}</profile_COMMON>")), fx_with(plain, "").replace("</profile_COMMON>", &format!("</profile_COMMON>{ex}"))] {
+        for fx in [
+            fx_with(plain, ex),
+            fx_with(plain, "").replace(
+                "</technique></profile_COMMON>",
+                &format!("</technique>{ex}</profile_COMMON>"),
+            ),
+            fx_with(plain, "").replace("</profile_COMMON>", &format!("</profile_COMMON>{ex}")),
+        ] {
             let m = parse(textured(&fx, IMG, "").as_bytes(), &side).unwrap();
             assert!(m.meshes[0].surface.normal_map.is_some(), "{fx}");
             assert!(m.meshes[0].texture.is_none());
@@ -1205,7 +1644,11 @@ mod tests {
         assert_eq!(m.meshes.len(), 1);
         assert!(m.meshes[0].surface.normal_map.is_none());
         // Unknown sampler, and undecodable hex.
-        let m = read(&textured(&fx_with(&direct.replace("samp", "nope"), ""), IMG, ""));
+        let m = read(&textured(
+            &fx_with(&direct.replace("samp", "nope"), ""),
+            IMG,
+            "",
+        ));
         assert!(m.meshes[0].surface.normal_map.is_none());
         let images = r#"<library_images><image id="img"><init_from><hex>zz</hex></init_from></image></library_images>"#;
         let m = read(&textured(&fx_with(direct, ""), images, ""));
@@ -1217,7 +1660,12 @@ mod tests {
         let png = texture::tests::png_2x2();
         let side = |name: &str| (name == "a.png").then(|| png.clone());
         let direct = r#"<phong><bump><texture texture="samp" texcoord="UV"/></bump></phong>"#;
-        let s = textured(&fx_with(direct, ""), IMG, "").replace(r##"<input semantic="TEXCOORD" source="#cube-uv" offset="1" set="0"/>"##, "").replace("<p>0 0 1 1 2 2</p>", "<p>0 1 2</p>");
+        let s = textured(&fx_with(direct, ""), IMG, "")
+            .replace(
+                r##"<input semantic="TEXCOORD" source="#cube-uv" offset="1" set="0"/>"##,
+                "",
+            )
+            .replace("<p>0 0 1 1 2 2</p>", "<p>0 1 2</p>");
         let m = parse(s.as_bytes(), &side).unwrap();
         assert!(m.meshes[0].uvs.is_none());
         assert!(m.meshes[0].surface.normal_map.is_none());
@@ -1253,8 +1701,16 @@ mod tests {
         parse(textured(SAMPLER_141, images, "").as_bytes(), &side).unwrap();
         assert_eq!(*asked.borrow(), ["x.png"]);
         // The same picture inside the folder is found.
-        std::fs::write(dir.path().join("sub").join("x.png"), texture::tests::png_2x2()).unwrap();
-        assert!(super::super::load(&path, "dae").unwrap().meshes[0].texture.is_some());
+        std::fs::write(
+            dir.path().join("sub").join("x.png"),
+            texture::tests::png_2x2(),
+        )
+        .unwrap();
+        assert!(
+            super::super::load(&path, "dae").unwrap().meshes[0]
+                .texture
+                .is_some()
+        );
     }
 
     #[test]
@@ -1264,7 +1720,10 @@ mod tests {
         let node = r##"<instance_controller url="#skin"><bind_material><technique_common><instance_material symbol="m" target="#red-mat"/></technique_common></bind_material></instance_controller>"##;
         let m = read(&doc("", &triangles(), node, extra));
         assert_eq!(m.bounds(), Some(([-1.0, 2.0, -1.0], [1.0, 4.0, 1.0])));
-        assert_eq!(m.meshes[0].material.as_ref().unwrap().color, [1.0, 0.0, 0.0]);
+        assert_eq!(
+            m.meshes[0].material.as_ref().unwrap().color,
+            [1.0, 0.0, 0.0]
+        );
     }
 
     #[test]
@@ -1288,7 +1747,10 @@ mod tests {
         let prim = r##"<polylist material="m"><input semantic="VERTEX" source="#cube-vtx" offset="0"/><vcount>3 4000000000 3</vcount><p>0 1 2 0 2 3</p></polylist>"##;
         assert_eq!(read(&doc("", prim, BIND_RED, "")).triangle_count(), 1);
         // A huge accessor count and a zero stride do not stretch the source.
-        let s = doc("", &triangles(), BIND_RED, "").replace(r#"count="8" stride="3""#, r#"count="4000000000" stride="0""#);
+        let s = doc("", &triangles(), BIND_RED, "").replace(
+            r#"count="8" stride="3""#,
+            r#"count="4000000000" stride="0""#,
+        );
         assert!(parse(s.as_bytes(), &none).is_ok_and(|m| m.vertex_count() <= 24));
         // A huge offset is ignored.
         let prim = r##"<triangles material="m"><input semantic="VERTEX" source="#cube-vtx" offset="0"/><input semantic="NORMAL" source="#cube-nrm" offset="4000000000"/><p>0 1 2</p></triangles>"##;
@@ -1297,8 +1759,15 @@ mod tests {
 
     #[test]
     fn instance_cycles_end() {
-        let lib = format!(r##"<library_nodes><node id="a">{BIND_RED}<instance_node url="#b"/><instance_node url="#b"/></node><node id="b"><instance_node url="#a"/><instance_node url="#a"/></node></library_nodes>"##);
-        let m = read(&doc("", &triangles(), r##"<instance_node url="#a"/>"##, &lib));
+        let lib = format!(
+            r##"<library_nodes><node id="a">{BIND_RED}<instance_node url="#b"/><instance_node url="#b"/></node><node id="b"><instance_node url="#a"/><instance_node url="#a"/></node></library_nodes>"##
+        );
+        let m = read(&doc(
+            "",
+            &triangles(),
+            r##"<instance_node url="#a"/>"##,
+            &lib,
+        ));
         assert!(m.meshes.len() <= MAX_VISITS);
     }
 
@@ -1306,9 +1775,16 @@ mod tests {
     fn import_thumbnail_draws_the_red_cube() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("Cube.DAE");
-        std::fs::write(&path, doc("<up_axis>Z_UP</up_axis>", &polylist(), BIND_RED, "")).unwrap();
+        std::fs::write(
+            &path,
+            doc("<up_axis>Z_UP</up_axis>", &polylist(), BIND_RED, ""),
+        )
+        .unwrap();
         let img = super::super::raster::thumbnail(&path, "DAE").unwrap();
-        assert!(img.pixels().any(|p| p[3] == 255 && p[0] > 100 && p[1] < 40 && p[2] < 40));
+        assert!(
+            img.pixels()
+                .any(|p| p[3] == 255 && p[0] > 100 && p[1] < 40 && p[2] < 40)
+        );
     }
 
     #[test]

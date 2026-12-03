@@ -46,7 +46,14 @@ const ERROR: f32 = 6.0;
 
 impl Toast {
     pub fn new(msg: impl Into<String>, kind: Kind, life: Life) -> Self {
-        Toast { msg: msg.into(), at: Instant::now(), kind, life, undo: false, link: None }
+        Toast {
+            msg: msg.into(),
+            at: Instant::now(),
+            kind,
+            life,
+            undo: false,
+            link: None,
+        }
     }
 }
 

@@ -53,7 +53,9 @@ const LIMIT: f32 = 1.0e6;
 pub fn render(model: &Model, size: u32) -> RgbaImage {
     let size = size.max(1);
     let mut out = RgbaImage::new(size, size);
-    let Some((center, radius)) = model.bounding_sphere() else { return out };
+    let Some((center, radius)) = model.bounding_sphere() else {
+        return out;
+    };
     if !(radius.is_finite() && radius > 0.0) {
         return out;
     }
@@ -67,8 +69,20 @@ pub fn render(model: &Model, size: u32) -> RgbaImage {
     let proj = math::perspective(FOV_DEG.to_radians(), 1.0, near, far);
     let vp = math::mul(&proj, &view);
 
-    let mut target = Target { size: s, depth: vec![f32::INFINITY; (s * s) as usize], color: vec![[0; 4]; (s * s) as usize] };
-    draw_scene(&mut target, model.meshes.iter(), &[], &vp, near, dir, DEFAULT_COLOR);
+    let mut target = Target {
+        size: s,
+        depth: vec![f32::INFINITY; (s * s) as usize],
+        color: vec![[0; 4]; (s * s) as usize],
+    };
+    draw_scene(
+        &mut target,
+        model.meshes.iter(),
+        &[],
+        &vp,
+        near,
+        dir,
+        DEFAULT_COLOR,
+    );
     downsample(&target, &mut out);
     out
 }
@@ -81,14 +95,29 @@ pub fn render(model: &Model, size: u32) -> RgbaImage {
 ///
 /// The square rasterizer draws a square of the longer side with the
 /// picture's window scaled into its middle, which is then cut out.
-pub fn render_view<'a>(meshes: impl IntoIterator<Item = &'a Mesh>, w: u32, h: u32, vp: &math::M4, to_eye: V3, default_color: V3) -> RgbaImage {
+pub fn render_view<'a>(
+    meshes: impl IntoIterator<Item = &'a Mesh>,
+    w: u32,
+    h: u32,
+    vp: &math::M4,
+    to_eye: V3,
+    default_color: V3,
+) -> RgbaImage {
     render_view_lines(meshes, &[], w, h, vp, to_eye, default_color)
 }
 
 /// [`render_view`] with line segments drawn over the faces, each in its
 /// colour, about a pixel wide and hidden where a face is in front of them
 /// (the edges, grid and axes the viewer shows).
-pub fn render_view_lines<'a>(meshes: impl IntoIterator<Item = &'a Mesh>, lines: &[([V3; 2], V3)], w: u32, h: u32, vp: &math::M4, to_eye: V3, default_color: V3) -> RgbaImage {
+pub fn render_view_lines<'a>(
+    meshes: impl IntoIterator<Item = &'a Mesh>,
+    lines: &[([V3; 2], V3)],
+    w: u32,
+    h: u32,
+    vp: &math::M4,
+    to_eye: V3,
+    default_color: V3,
+) -> RgbaImage {
     let (w, h) = (w.max(1), h.max(1));
     let side = w.max(h);
     let (sx, sy) = (w as f32 / side as f32, h as f32 / side as f32);
@@ -98,7 +127,11 @@ pub fn render_view_lines<'a>(meshes: impl IntoIterator<Item = &'a Mesh>, lines: 
         col[1] *= sy;
     }
     let s = side * SS;
-    let mut target = Target { size: s, depth: vec![f32::INFINITY; (s * s) as usize], color: vec![[0; 4]; (s * s) as usize] };
+    let mut target = Target {
+        size: s,
+        depth: vec![f32::INFINITY; (s * s) as usize],
+        color: vec![[0; 4]; (s * s) as usize],
+    };
     // Clip w is the distance in front of the eye (1 for orthographic).
     draw_scene(&mut target, meshes, lines, &m, 1e-6, to_eye, default_color);
     let mut square = RgbaImage::new(side, side);
@@ -115,15 +148,27 @@ enum Faces {
 }
 
 /// Opaque meshes, then lines, then the see-through meshes.
-fn draw_scene<'a>(t: &mut Target, meshes: impl IntoIterator<Item = &'a Mesh>, lines: &[([V3; 2], V3)], vp: &math::M4, near: f32, to_eye: V3, default_color: V3) {
-    let (blended, opaque): (Vec<&Mesh>, Vec<&Mesh>) = meshes.into_iter().partition(|m| m.surface.blend);
+fn draw_scene<'a>(
+    t: &mut Target,
+    meshes: impl IntoIterator<Item = &'a Mesh>,
+    lines: &[([V3; 2], V3)],
+    vp: &math::M4,
+    near: f32,
+    to_eye: V3,
+    default_color: V3,
+) {
+    let (blended, opaque): (Vec<&Mesh>, Vec<&Mesh>) =
+        meshes.into_iter().partition(|m| m.surface.blend);
     for mesh in opaque {
         draw_mesh(t, mesh, vp, near, to_eye, default_color, Faces::All);
     }
     for (seg, color) in lines {
         draw_line(t, *seg, vp, near, *color);
     }
-    let centers: Vec<V3> = blended.iter().map(|m| geom::center(m).unwrap_or_default()).collect();
+    let centers: Vec<V3> = blended
+        .iter()
+        .map(|m| geom::center(m).unwrap_or_default())
+        .collect();
     for i in geom::back_to_front(&centers, vp) {
         draw_mesh(t, blended[i], vp, near, to_eye, default_color, Faces::Back);
         draw_mesh(t, blended[i], vp, near, to_eye, default_color, Faces::Front);
@@ -137,7 +182,9 @@ fn over(src: [u8; 4], dst: [u8; 4]) -> [u8; 4] {
     if a <= 0.0 {
         return [0; 4];
     }
-    let mix = |k: usize| ((f32::from(src[k]) * sa + f32::from(dst[k]) * da * (1.0 - sa)) / a).round() as u8;
+    let mix = |k: usize| {
+        ((f32::from(src[k]) * sa + f32::from(dst[k]) * da * (1.0 - sa)) / a).round() as u8
+    };
     [mix(0), mix(1), mix(2), (a * 255.0).round() as u8]
 }
 
@@ -153,7 +200,13 @@ fn draw_line(t: &mut Target, seg: [V3; 2], vp: &math::M4, near: f32, color: V3) 
     let ends = seg.map(|p| {
         let v = [p[0], p[1], p[2], 1.0];
         let c: [f32; 4] = std::array::from_fn(|r| (0..4).map(|k| vp[k][r] * v[k]).sum());
-        (c[3] >= near && c.iter().all(|x| x.is_finite())).then(|| [(c[0] / c[3] * 0.5 + 0.5) * size, (0.5 - c[1] / c[3] * 0.5) * size, c[2] / c[3]])
+        (c[3] >= near && c.iter().all(|x| x.is_finite())).then(|| {
+            [
+                (c[0] / c[3] * 0.5 + 0.5) * size,
+                (0.5 - c[1] / c[3] * 0.5) * size,
+                c[2] / c[3],
+            ]
+        })
     });
     let [Some(a), Some(b)] = ends else { return };
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -169,7 +222,11 @@ fn draw_line(t: &mut Target, seg: [V3; 2], vp: &math::M4, near: f32, color: V3) 
         let (x, y, z) = (a[0] + dx * f, a[1] + dy * f, a[2] + (b[2] - a[2]) * f);
         for k in 0..SS as i64 {
             let off = k - (SS as i64 - 1) / 2;
-            let (sx, sy) = if across_x { (x.floor() as i64 + off, y.floor() as i64) } else { (x.floor() as i64, y.floor() as i64 + off) };
+            let (sx, sy) = if across_x {
+                (x.floor() as i64 + off, y.floor() as i64)
+            } else {
+                (x.floor() as i64, y.floor() as i64 + off)
+            };
             if sx < 0 || sy < 0 || sx >= t.size as i64 || sy >= t.size as i64 {
                 continue;
             }
@@ -225,36 +282,72 @@ struct Maps<'a> {
 /// triangle `i` of `mesh`, whose interpolated normal is `n`.
 fn mapped_normal(maps: &Maps, mesh: &Mesh, i: [usize; 3], n: V3, uv: [f32; 2]) -> V3 {
     let edge = |a: usize, b: usize| math::sub(mesh.positions[b], mesh.positions[a]);
-    let st = |a: usize, b: usize| [maps.uvs[b][0] - maps.uvs[a][0], maps.uvs[b][1] - maps.uvs[a][1]];
-    let (q0, q1, st0, st1) = (edge(i[0], i[1]), edge(i[0], i[2]), st(i[0], i[1]), st(i[0], i[2]));
+    let st = |a: usize, b: usize| {
+        [
+            maps.uvs[b][0] - maps.uvs[a][0],
+            maps.uvs[b][1] - maps.uvs[a][1],
+        ]
+    };
+    let (q0, q1, st0, st1) = (
+        edge(i[0], i[1]),
+        edge(i[0], i[2]),
+        st(i[0], i[1]),
+        st(i[0], i[2]),
+    );
     if let Some(map) = maps.normal {
         geom::normal_mapped(n, q0, q1, st0, st1, map.sample_data(uv))
     } else if let Some(map) = maps.bump {
         // One pixel of the map either way along each axis.
-        let (du, dv) = (1.0 / map.image.width.max(1) as f32, 1.0 / map.image.height.max(1) as f32);
+        let (du, dv) = (
+            1.0 / map.image.width.max(1) as f32,
+            1.0 / map.image.height.max(1) as f32,
+        );
         let h = |u: f32, v: f32| map.sample_data([u, v])[0];
-        let dh = [(h(uv[0] + du, uv[1]) - h(uv[0] - du, uv[1])) / (2.0 * du), (h(uv[0], uv[1] + dv) - h(uv[0], uv[1] - dv)) / (2.0 * dv)];
+        let dh = [
+            (h(uv[0] + du, uv[1]) - h(uv[0] - du, uv[1])) / (2.0 * du),
+            (h(uv[0], uv[1] + dv) - h(uv[0], uv[1] - dv)) / (2.0 * dv),
+        ];
         geom::bumped(n, q0, q1, st0, st1, dh)
     } else {
         n
     }
 }
 
-fn draw_mesh(t: &mut Target, mesh: &Mesh, vp: &math::M4, near: f32, to_eye: V3, default_color: V3, faces: Faces) {
+fn draw_mesh(
+    t: &mut Target,
+    mesh: &Mesh,
+    vp: &math::M4,
+    near: f32,
+    to_eye: V3,
+    default_color: V3,
+    faces: Faces,
+) {
     let verts = project(mesh, vp, near, t.size as f32);
     let base = mesh.material.as_ref().map_or(default_color, |m| m.color);
     let colors = mesh.colors.as_deref();
     let normals = mesh.normals.as_deref();
     let textured = mesh.textured();
-    let maps = mesh.uvs.as_deref().map(|uvs| Maps { uvs, normal: mesh.surface.normal_map.as_ref(), bump: mesh.surface.bump_map.as_ref(), emissive: mesh.surface.emissive_map.as_ref() });
+    let maps = mesh.uvs.as_deref().map(|uvs| Maps {
+        uvs,
+        normal: mesh.surface.normal_map.as_ref(),
+        bump: mesh.surface.bump_map.as_ref(),
+        emissive: mesh.surface.emissive_map.as_ref(),
+    });
     let maps = maps.filter(|m| m.normal.is_some() || m.bump.is_some() || m.emissive.is_some());
     let emissive = mesh.surface.emissive;
     let (blend, opacity) = (mesh.surface.blend, mesh.opacity());
     let size = t.size as i64;
     for tri in mesh.indices.as_chunks::<3>().0 {
         let idx = tri.map(|i| i as usize);
-        let (Some(a), Some(b), Some(c)) = (verts[idx[0]], verts[idx[1]], verts[idx[2]]) else { continue };
-        let fx = |p: [f32; 4]| [(p[0] * FRAC as f32).round() as i64, (p[1] * FRAC as f32).round() as i64];
+        let (Some(a), Some(b), Some(c)) = (verts[idx[0]], verts[idx[1]], verts[idx[2]]) else {
+            continue;
+        };
+        let fx = |p: [f32; 4]| {
+            [
+                (p[0] * FRAC as f32).round() as i64,
+                (p[1] * FRAC as f32).round() as i64,
+            ]
+        };
         let (p0, mut p1, mut p2) = (fx(a), fx(b), fx(c));
         let (z0, mut z1, mut z2) = (a[2], b[2], c[2]);
         let (q0, mut q1, mut q2) = (a[3], b[3], c[3]);
@@ -302,7 +395,12 @@ fn draw_mesh(t: &mut Target, mesh: &Mesh, vp: &math::M4, near: f32, to_eye: V3, 
             (b[0] - a[0]) * (py0 - a[1]) - (b[1] - a[1]) * (px0 - a[0])
         });
         // Per-pixel attributes, or one colour for the whole face.
-        let per_pixel = colors.is_some() || normals.is_some() || textured.is_some() || maps.is_some() || blend || emissive != [0.0; 3];
+        let per_pixel = colors.is_some()
+            || normals.is_some()
+            || textured.is_some()
+            || maps.is_some()
+            || blend
+            || emissive != [0.0; 3];
         let flat = if per_pixel {
             [0; 4]
         } else {
@@ -316,7 +414,11 @@ fn draw_mesh(t: &mut Target, mesh: &Mesh, vp: &math::M4, near: f32, to_eye: V3, 
             for x in x0..=x1 {
                 let inside = (0..3).all(|i| e[i] > 0 || (e[i] == 0 && owns[i]));
                 if inside {
-                    let w = [e[0] as f32 * inv_area, e[1] as f32 * inv_area, e[2] as f32 * inv_area];
+                    let w = [
+                        e[0] as f32 * inv_area,
+                        e[1] as f32 * inv_area,
+                        e[2] as f32 * inv_area,
+                    ];
                     let z = w[0] * z0 + w[1] * z1 + w[2] * z2;
                     let k = line + x as usize;
                     if (0.0..=1.0).contains(&z) && z < t.depth[k] {
@@ -329,14 +431,26 @@ fn draw_mesh(t: &mut Target, mesh: &Mesh, vp: &math::M4, near: f32, to_eye: V3, 
                                 // The picture, times the vertex colours
                                 // and the tint, in linear light.
                                 Some((tex, uvs)) => {
-                                    let uv = perspective_uv(w, [q0, q1, q2], [uvs[i0], uvs[i1], uvs[i2]]);
+                                    let uv = perspective_uv(
+                                        w,
+                                        [q0, q1, q2],
+                                        [uvs[i0], uvs[i1], uvs[i2]],
+                                    );
                                     let texel = tex.sample(uv);
                                     let alpha = texel[3] * opacity;
                                     if tex.alpha_cutoff.is_some_and(|cut| alpha < cut) {
                                         None
                                     } else {
-                                        let tint = colors.map_or(tex.tint, |cs| texture::modulate(mix(&|i| cs[i]), [tex.tint[0], tex.tint[1], tex.tint[2], 1.0]));
-                                        Some((texture::modulate(tint, texel), if blend { alpha } else { 1.0 }))
+                                        let tint = colors.map_or(tex.tint, |cs| {
+                                            texture::modulate(
+                                                mix(&|i| cs[i]),
+                                                [tex.tint[0], tex.tint[1], tex.tint[2], 1.0],
+                                            )
+                                        });
+                                        Some((
+                                            texture::modulate(tint, texel),
+                                            if blend { alpha } else { 1.0 },
+                                        ))
                                     }
                                 }
                                 None => Some((colors.map_or(base, |cs| mix(&|i| cs[i])), opacity)),
@@ -344,11 +458,19 @@ fn draw_mesh(t: &mut Target, mesh: &Mesh, vp: &math::M4, near: f32, to_eye: V3, 
                             col.map(|(col, alpha)| {
                                 let mut n = match normals {
                                     Some(ns) => math::normalize(mix(&|i| ns[i])),
-                                    None => geom::face_normal(mesh.positions[i0], mesh.positions[i1], mesh.positions[i2]),
+                                    None => geom::face_normal(
+                                        mesh.positions[i0],
+                                        mesh.positions[i1],
+                                        mesh.positions[i2],
+                                    ),
                                 };
                                 let mut light = emissive;
                                 if let Some(m) = &maps {
-                                    let uv = perspective_uv(w, [q0, q1, q2], [m.uvs[i0], m.uvs[i1], m.uvs[i2]]);
+                                    let uv = perspective_uv(
+                                        w,
+                                        [q0, q1, q2],
+                                        [m.uvs[i0], m.uvs[i1], m.uvs[i2]],
+                                    );
                                     if m.normal.is_some() && !front {
                                         n = math::scale(n, -1.0);
                                     }
@@ -358,7 +480,8 @@ fn draw_mesh(t: &mut Target, mesh: &Mesh, vp: &math::M4, near: f32, to_eye: V3, 
                                         light = std::array::from_fn(|k| light[k] * px[k]);
                                     }
                                 }
-                                let mut px = pack(geom::add_light(geom::shade(col, n, to_eye), light));
+                                let mut px =
+                                    pack(geom::add_light(geom::shade(col, n, to_eye), light));
                                 px[3] = (alpha * 255.0).round() as u8;
                                 px
                             })
@@ -390,7 +513,9 @@ fn perspective_uv(w: [f32; 3], q: [f32; 3], uv: [[f32; 2]; 3]) -> [f32; 2] {
     if !(d.is_finite() && d != 0.0) {
         return uv[0];
     }
-    std::array::from_fn(|k| (w[0] * q[0] * uv[0][k] + w[1] * q[1] * uv[1][k] + w[2] * q[2] * uv[2][k]) / d)
+    std::array::from_fn(|k| {
+        (w[0] * q[0] * uv[0][k] + w[1] * q[1] * uv[1][k] + w[2] * q[2] * uv[2][k]) / d
+    })
 }
 
 /// Averages each `SS` x `SS` block with premultiplied alpha.
@@ -432,7 +557,12 @@ pub fn trim_and_pad(img: &RgbaImage, pad: u32) -> Option<RgbaImage> {
     }
     let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
     let mut out = RgbaImage::new(w + 2 * pad, h + 2 * pad);
-    image::imageops::replace(&mut out, &image::imageops::crop_imm(img, x0, y0, w, h).to_image(), i64::from(pad), i64::from(pad));
+    image::imageops::replace(
+        &mut out,
+        &image::imageops::crop_imm(img, x0, y0, w, h).to_image(),
+        i64::from(pad),
+        i64::from(pad),
+    );
     Some(out)
 }
 
@@ -452,7 +582,9 @@ mod tests {
     use std::collections::HashMap;
 
     fn cube_model() -> Model {
-        Model { meshes: vec![cube(false)] }
+        Model {
+            meshes: vec![cube(false)],
+        }
     }
 
     fn lum(p: &Rgba<u8>) -> u32 {
@@ -491,7 +623,11 @@ mod tests {
     #[test]
     fn material_colour_is_used() {
         let mut m = cube(false);
-        m.material = Some(Material { name: "red".into(), color: [1.0, 0.0, 0.0], opacity: 1.0 });
+        m.material = Some(Material {
+            name: "red".into(),
+            color: [1.0, 0.0, 0.0],
+            opacity: 1.0,
+        });
         let img = render(&Model { meshes: vec![m] }, 64);
         let p = img.get_pixel(32, 32);
         assert!(p[0] > 100 && p[1] == 0 && p[2] == 0, "{p:?}");
@@ -510,22 +646,41 @@ mod tests {
     /// `image`.
     fn textured_cube(image: texture::Image) -> Model {
         let mut m = cube(true);
-        let quad = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        let quad = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+        ];
         m.uvs = Some((0..36).map(|i| quad[i % 6]).collect());
         m.texture = Some(texture::Texture::new(std::sync::Arc::new(image)));
-        m.material = Some(Material { name: "grey".into(), color: [0.5; 3], opacity: 1.0 });
+        m.material = Some(Material {
+            name: "grey".into(),
+            color: [0.5; 3],
+            opacity: 1.0,
+        });
         Model { meshes: vec![m] }
     }
 
     fn solid(w: u32, h: u32, rgba: [u8; 4]) -> texture::Image {
-        texture::Image { name: "t".into(), width: w, height: h, rgba: rgba.repeat((w * h) as usize) }
+        texture::Image {
+            name: "t".into(),
+            width: w,
+            height: h,
+            rgba: rgba.repeat((w * h) as usize),
+        }
     }
 
     #[test]
     fn textured_cube_shows_the_texture_colour() {
         let img = render(&textured_cube(solid(4, 4, [0, 0, 255, 255])), 64);
         let p = img.get_pixel(32, 32);
-        assert!(p[2] > 100 && p[0] == 0 && p[1] == 0, "the picture replaces the grey material: {p:?}");
+        assert!(
+            p[2] > 100 && p[0] == 0 && p[1] == 0,
+            "the picture replaces the grey material: {p:?}"
+        );
         // Without coordinates the material colour is drawn.
         let mut m = textured_cube(solid(4, 4, [0, 0, 255, 255]));
         m.meshes[0].uvs = None;
@@ -539,12 +694,30 @@ mod tests {
         let mut px = Vec::new();
         for _y in 0..8 {
             for x in 0..8 {
-                px.extend_from_slice(&if x < 4 { [255, 0, 0, 255] } else { [0, 255, 0, 255] });
+                px.extend_from_slice(&if x < 4 {
+                    [255, 0, 0, 255]
+                } else {
+                    [0, 255, 0, 255]
+                });
             }
         }
-        let img = render(&textured_cube(texture::Image { name: "h".into(), width: 8, height: 8, rgba: px }), 128);
-        let red = img.pixels().filter(|p| p[3] == 255 && p[0] > 80 && p[1] < 20).count();
-        let green = img.pixels().filter(|p| p[3] == 255 && p[1] > 80 && p[0] < 20).count();
+        let img = render(
+            &textured_cube(texture::Image {
+                name: "h".into(),
+                width: 8,
+                height: 8,
+                rgba: px,
+            }),
+            128,
+        );
+        let red = img
+            .pixels()
+            .filter(|p| p[3] == 255 && p[0] > 80 && p[1] < 20)
+            .count();
+        let green = img
+            .pixels()
+            .filter(|p| p[3] == 255 && p[1] > 80 && p[0] < 20)
+            .count();
         assert!(red > 500 && green > 500, "{red} red, {green} green");
     }
 
@@ -552,7 +725,10 @@ mod tests {
     fn cutout_pixels_are_left_out() {
         let mut m = textured_cube(solid(2, 2, [255, 255, 255, 10]));
         m.meshes[0].texture.as_mut().unwrap().alpha_cutoff = Some(0.5);
-        assert!(render(&m, 32).pixels().all(|p| p[3] == 0), "everything below the cutoff");
+        assert!(
+            render(&m, 32).pixels().all(|p| p[3] == 0),
+            "everything below the cutoff"
+        );
         // Without a cutoff the picture is opaque.
         m.meshes[0].texture.as_mut().unwrap().alpha_cutoff = None;
         assert_eq!(render(&m, 32).get_pixel(16, 16)[3], 255);
@@ -562,17 +738,29 @@ mod tests {
     /// the light at the eye.
     fn facing_square() -> Mesh {
         Mesh {
-            positions: vec![[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0]],
+            positions: vec![
+                [-1.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+            ],
             indices: vec![0, 1, 2, 0, 2, 3],
             uvs: Some(vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
-            material: Some(Material { name: "m".into(), color: [0.5; 3], opacity: 1.0 }),
+            material: Some(Material {
+                name: "m".into(),
+                color: [0.5; 3],
+                opacity: 1.0,
+            }),
             ..Default::default()
         }
     }
 
     fn head_on(meshes: &[Mesh]) -> RgbaImage {
         let view = math::look_at([0.0, 0.0, 4.0], [0.0; 3], [0.0, 1.0, 0.0]);
-        let vp = math::mul(&math::perspective(FOV_DEG.to_radians(), 1.0, 0.1, 100.0), &view);
+        let vp = math::mul(
+            &math::perspective(FOV_DEG.to_radians(), 1.0, 0.1, 100.0),
+            &view,
+        );
         render_view(meshes, 32, 32, &vp, [0.0, 0.0, 1.0], [1.0; 3])
     }
 
@@ -581,16 +769,27 @@ mod tests {
         let plain = *head_on(&[facing_square()]).get_pixel(16, 16);
         let with = |rgb: [u8; 4]| {
             let mut m = facing_square();
-            m.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, rgb))));
+            m.surface.normal_map =
+                Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, rgb))));
             *head_on(&[m]).get_pixel(16, 16)
         };
-        assert!(with([128, 128, 255, 255])[0].abs_diff(plain[0]) <= 1, "flat");
+        assert!(
+            with([128, 128, 255, 255])[0].abs_diff(plain[0]) <= 1,
+            "flat"
+        );
         let tilted = with([255, 128, 128, 255]);
-        assert!(tilted[0] < plain[0] - 20, "turned away from the light: {tilted:?} against {plain:?}");
+        assert!(
+            tilted[0] < plain[0] - 20,
+            "turned away from the light: {tilted:?} against {plain:?}"
+        );
         // A back face takes the map too, without going black.
         let mut back = facing_square();
         back.indices = vec![0, 2, 1, 0, 3, 2];
-        back.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, [128, 128, 255, 255]))));
+        back.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(
+            2,
+            2,
+            [128, 128, 255, 255],
+        ))));
         assert!(head_on(&[back]).get_pixel(16, 16)[0].abs_diff(plain[0]) <= 1);
     }
 
@@ -598,14 +797,26 @@ mod tests {
     fn bump_maps_show_their_slopes_and_normal_maps_win() {
         // A ramp of height across the picture, steep enough to see.
         let px: Vec<u8> = (0..64).flat_map(|x| [(x * 4) as u8, 0, 0, 255]).collect();
-        let ramp = std::sync::Arc::new(texture::Image { name: "h".into(), width: 64, height: 1, rgba: px });
+        let ramp = std::sync::Arc::new(texture::Image {
+            name: "h".into(),
+            width: 64,
+            height: 1,
+            rgba: px,
+        });
         let plain = *head_on(&[facing_square()]).get_pixel(16, 16);
         let mut m = facing_square();
         m.surface.bump_map = Some(texture::Texture::new(ramp.clone()));
         let bumped = *head_on(std::slice::from_ref(&m)).get_pixel(16, 16);
         assert!(bumped[0] < plain[0] - 3, "{bumped:?} against {plain:?}");
-        m.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, [128, 128, 255, 255]))));
-        assert!(head_on(&[m]).get_pixel(16, 16)[0].abs_diff(plain[0]) <= 1, "the normal map is used instead");
+        m.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(
+            2,
+            2,
+            [128, 128, 255, 255],
+        ))));
+        assert!(
+            head_on(&[m]).get_pixel(16, 16)[0].abs_diff(plain[0]) <= 1,
+            "the normal map is used instead"
+        );
     }
 
     #[test]
@@ -617,7 +828,11 @@ mod tests {
         let lit = *head_on(std::slice::from_ref(&m)).get_pixel(16, 16);
         assert!(lit[0] == 255 && lit[1] == dark[1], "{lit:?}");
         // The map multiplies it, and a black factor shows none of the map.
-        m.surface.emissive_map = Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, [51, 255, 255, 255]))));
+        m.surface.emissive_map = Some(texture::Texture::new(std::sync::Arc::new(solid(
+            2,
+            2,
+            [51, 255, 255, 255],
+        ))));
         let lit = *head_on(std::slice::from_ref(&m)).get_pixel(16, 16);
         assert!(lit[0].abs_diff(dark[0] + 51) <= 1, "{lit:?} over {dark:?}");
         m.surface.emissive = [0.0; 3];
@@ -635,7 +850,11 @@ mod tests {
         };
         let far = behind(&far);
         let mut near = facing_square();
-        near.material = Some(Material { name: "g".into(), color: [0.0, 1.0, 0.0], opacity: 0.5 });
+        near.material = Some(Material {
+            name: "g".into(),
+            color: [0.0, 1.0, 0.0],
+            opacity: 0.5,
+        });
         // Without the flag the opacity is ignored, as in Eagle.
         let p = *head_on(&[near.clone(), far.clone()]).get_pixel(16, 16);
         assert!(p[1] > 100 && p[0] < 20 && p[3] == 255, "{p:?}");
@@ -650,7 +869,11 @@ mod tests {
         assert!(p[3].abs_diff(128) <= 1 && p[1] > 100, "{p:?}");
         // The picture's alpha counts too, and a cutoff still removes pixels.
         near.material.as_mut().unwrap().opacity = 1.0;
-        near.texture = Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, [0, 255, 0, 64]))));
+        near.texture = Some(texture::Texture::new(std::sync::Arc::new(solid(
+            2,
+            2,
+            [0, 255, 0, 64],
+        ))));
         assert!(head_on(std::slice::from_ref(&near)).get_pixel(16, 16)[3].abs_diff(64) <= 1);
         near.texture.as_mut().unwrap().alpha_cutoff = Some(0.5);
         assert_eq!(head_on(&[near]).get_pixel(16, 16)[3], 0);
@@ -661,7 +884,11 @@ mod tests {
     #[test]
     fn a_closed_see_through_box_shows_both_walls() {
         let mut m = cube(false);
-        m.material = Some(Material { name: "g".into(), color: [0.0, 1.0, 0.0], opacity: 0.5 });
+        m.material = Some(Material {
+            name: "g".into(),
+            color: [0.0, 1.0, 0.0],
+            opacity: 0.5,
+        });
         m.surface.blend = true;
         let p = *render(&Model { meshes: vec![m] }, 64).get_pixel(32, 32);
         assert!(p[3] > 180 && p[3] < 200, "two layers of a half: {p:?}");
@@ -672,7 +899,11 @@ mod tests {
         let mut m = facing_square();
         let plain = *head_on(std::slice::from_ref(&m)).get_pixel(16, 16);
         m.uvs = None;
-        m.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(2, 2, [255, 128, 128, 255]))));
+        m.surface.normal_map = Some(texture::Texture::new(std::sync::Arc::new(solid(
+            2,
+            2,
+            [255, 128, 128, 255],
+        ))));
         assert_eq!(*head_on(std::slice::from_ref(&m)).get_pixel(16, 16), plain);
         let mut sane = m.clone();
         sane.sanitize();
@@ -683,10 +914,21 @@ mod tests {
     fn coordinates_are_perspective_correct() {
         // Halfway across the screen between a near corner (w = 1) and a
         // far one (w = 3), the surface point is a quarter of the way.
-        let uv = perspective_uv([0.5, 0.5, 0.0], [1.0, 1.0 / 3.0, 1.0], [[0.0, 0.0], [1.0, 0.0], [9.0, 9.0]]);
+        let uv = perspective_uv(
+            [0.5, 0.5, 0.0],
+            [1.0, 1.0 / 3.0, 1.0],
+            [[0.0, 0.0], [1.0, 0.0], [9.0, 9.0]],
+        );
         assert!((uv[0] - 0.25).abs() < 1e-6 && uv[1] == 0.0, "{uv:?}");
         // Equal depths interpolate linearly.
-        assert_eq!(perspective_uv([0.25, 0.75, 0.0], [0.5; 3], [[0.0, 0.0], [1.0, 1.0], [0.0, 0.0]]), [0.75, 0.75]);
+        assert_eq!(
+            perspective_uv(
+                [0.25, 0.75, 0.0],
+                [0.5; 3],
+                [[0.0, 0.0], [1.0, 1.0], [0.0, 0.0]]
+            ),
+            [0.75, 0.75]
+        );
     }
 
     #[test]
@@ -694,13 +936,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let obj = "mtllib c.mtl\nusemtl t\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3 4/4\n";
         std::fs::write(dir.path().join("c.obj"), obj).unwrap();
-        std::fs::write(dir.path().join("c.mtl"), "newmtl t\nKd 1 1 1\nmap_Kd tex/c.png\n").unwrap();
+        std::fs::write(
+            dir.path().join("c.mtl"),
+            "newmtl t\nKd 1 1 1\nmap_Kd tex/c.png\n",
+        )
+        .unwrap();
         std::fs::create_dir(dir.path().join("tex")).unwrap();
-        std::fs::write(dir.path().join("tex/c.png"), texture::tests::png(4, 4, [255, 128, 0, 255])).unwrap();
+        std::fs::write(
+            dir.path().join("tex/c.png"),
+            texture::tests::png(4, 4, [255, 128, 0, 255]),
+        )
+        .unwrap();
         let img = thumbnail(&dir.path().join("c.obj"), "obj").unwrap();
         let (w, h) = img.dimensions();
         let p = img.get_pixel(w / 2, h / 2);
-        assert!(p[3] == 255 && p[0] > p[1] && p[1] > p[2] && p[2] < 20, "orange from the picture: {p:?}");
+        assert!(
+            p[3] == 255 && p[0] > p[1] && p[1] > p[2] && p[2] < 20,
+            "orange from the picture: {p:?}"
+        );
         // Without the picture, the white Kd.
         std::fs::remove_file(dir.path().join("tex/c.png")).unwrap();
         let img = thumbnail(&dir.path().join("c.obj"), "obj").unwrap();
@@ -728,8 +981,15 @@ mod tests {
         let mut holes = 0;
         for y in 1..127 {
             for x in 1..127 {
-                let full = |dx: i32, dy: i32| img.get_pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32)[3] == 255;
-                if img.get_pixel(x, y)[3] != 255 && full(-1, 0) && full(1, 0) && full(0, -1) && full(0, 1) {
+                let full = |dx: i32, dy: i32| {
+                    img.get_pixel((x as i32 + dx) as u32, (y as i32 + dy) as u32)[3] == 255
+                };
+                if img.get_pixel(x, y)[3] != 255
+                    && full(-1, 0)
+                    && full(1, 0)
+                    && full(0, -1)
+                    && full(0, 1)
+                {
                     holes += 1;
                 }
             }
@@ -784,7 +1044,10 @@ mod tests {
         assert_eq!(img.dimensions(), (80, 40));
         let mid = img.get_pixel(40, 20);
         assert_eq!(mid[3], 255);
-        assert!(mid[0] > mid[1].saturating_add(150) && mid[1] == mid[2], "the default colour is used: {mid:?}");
+        assert!(
+            mid[0] > mid[1].saturating_add(150) && mid[1] == mid[2],
+            "the default colour is used: {mid:?}"
+        );
         // Seen square-on, the cube is as tall as it is wide on the picture.
         let wide = (0..80).filter(|&x| img.get_pixel(x, 20)[3] > 128).count() as i32;
         let tall = (0..40).filter(|&y| img.get_pixel(40, y)[3] > 128).count() as i32;
@@ -800,14 +1063,41 @@ mod tests {
         let vp = math::mul(&proj, &view);
         let model = cube_model();
         // Green across the front face; blue across the middle, behind the cube.
-        let lines = [([[0.0, 0.5, 1.0], [1.0, 0.5, 1.0]], [0.0, 1.0, 0.0]), ([[-3.0, 0.3, -0.5], [4.0, 0.3, -0.5]], [0.0, 0.0, 1.0])];
-        let img = render_view_lines(&model.meshes, &lines, 80, 80, &vp, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let lines = [
+            ([[0.0, 0.5, 1.0], [1.0, 0.5, 1.0]], [0.0, 1.0, 0.0]),
+            ([[-3.0, 0.3, -0.5], [4.0, 0.3, -0.5]], [0.0, 0.0, 1.0]),
+        ];
+        let img = render_view_lines(
+            &model.meshes,
+            &lines,
+            80,
+            80,
+            &vp,
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+        );
         let mid = img.get_pixel(40, 40);
-        assert!(mid[1] > 100 && mid[0] < 100, "the front line shows on the face: {mid:?}");
-        let row = (0..80).find(|&y| img.get_pixel(2, y)[2] > 100).expect("the back line shows beside the cube");
+        assert!(
+            mid[1] > 100 && mid[0] < 100,
+            "the front line shows on the face: {mid:?}"
+        );
+        let row = (0..80)
+            .find(|&y| img.get_pixel(2, y)[2] > 100)
+            .expect("the back line shows beside the cube");
         assert!(img.get_pixel(40, row)[2] < 100, "and is hidden behind it");
         assert!(img.get_pixel(40, row)[0] > 100);
         // Without lines it is the plain view.
-        assert_eq!(render_view_lines(&model.meshes, &[], 80, 80, &vp, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), render_view(&model.meshes, 80, 80, &vp, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]));
+        assert_eq!(
+            render_view_lines(
+                &model.meshes,
+                &[],
+                80,
+                80,
+                &vp,
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0]
+            ),
+            render_view(&model.meshes, 80, 80, &vp, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0])
+        );
     }
 }

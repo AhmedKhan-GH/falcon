@@ -26,13 +26,22 @@ impl Secret {
     }
 
     fn with_salt(password: &str, salt: &str, hint: &str) -> Secret {
-        Secret { salt: salt.to_string(), hash: digest(salt, password), hint: hint.trim().to_string() }
+        Secret {
+            salt: salt.to_string(),
+            hash: digest(salt, password),
+            hint: hint.trim().to_string(),
+        }
     }
 
     pub fn matches(&self, password: &str) -> bool {
         let typed = digest(&self.salt, password);
         // Compare in constant time.
-        typed.len() == self.hash.len() && typed.bytes().zip(self.hash.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+        typed.len() == self.hash.len()
+            && typed
+                .bytes()
+                .zip(self.hash.bytes())
+                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                == 0
     }
 }
 
@@ -53,7 +62,9 @@ fn digest(salt: &str, password: &str) -> String {
 fn fresh_salt() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut h = blake3::Hasher::new();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     h.update(&now.as_nanos().to_le_bytes());
     h.update(&std::process::id().to_le_bytes());
     let mut s = std::collections::hash_map::RandomState::new().build_hasher();
@@ -90,7 +101,10 @@ pub struct Lock {
 impl Lock {
     /// Locked at launch whenever a password is set.
     pub fn at_launch(secret: Option<&Secret>) -> Lock {
-        Lock { locked: secret.is_some(), ..Default::default() }
+        Lock {
+            locked: secret.is_some(),
+            ..Default::default()
+        }
     }
 
     pub fn is_locked(&self) -> bool {
@@ -100,7 +114,10 @@ impl Lock {
     /// Lock Now: locks if a password is set. Returns whether it locked.
     pub fn lock(&mut self, secret: Option<&Secret>) -> bool {
         if secret.is_some() {
-            *self = Lock { locked: true, ..Default::default() };
+            *self = Lock {
+                locked: true,
+                ..Default::default()
+            };
         }
         self.locked
     }
@@ -141,12 +158,21 @@ mod tests {
         assert!(s.matches("hunter2"));
         assert!(!s.matches("hunter3") && !s.matches("") && !s.matches("Hunter2"));
         assert_eq!(s.hint, "a hint");
-        assert!(!s.hash.contains("hunter2"), "the password itself is not stored");
+        assert!(
+            !s.hash.contains("hunter2"),
+            "the password itself is not stored"
+        );
         let t = Secret::new("hunter2", "");
         assert_ne!(s.salt, t.salt, "each password gets its own salt");
         assert_ne!(s.hash, t.hash);
-        assert_eq!(Secret::with_salt("pw", "salt", ""), Secret::with_salt("pw", "salt", ""));
-        assert!(Secret::new("密码 café", "").matches("密码 café"), "any characters work");
+        assert_eq!(
+            Secret::with_salt("pw", "salt", ""),
+            Secret::with_salt("pw", "salt", "")
+        );
+        assert!(
+            Secret::new("密码 café", "").matches("密码 café"),
+            "any characters work"
+        );
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<Secret>(&json).unwrap(), s);
     }

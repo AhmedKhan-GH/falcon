@@ -3,7 +3,11 @@
 //! rounded to the nearest integer (halves away from zero).
 
 fn unit(rgb: [u8; 3]) -> (f64, f64, f64) {
-    (f64::from(rgb[0]) / 255.0, f64::from(rgb[1]) / 255.0, f64::from(rgb[2]) / 255.0)
+    (
+        f64::from(rgb[0]) / 255.0,
+        f64::from(rgb[1]) / 255.0,
+        f64::from(rgb[2]) / 255.0,
+    )
 }
 
 /// Hue in degrees, 0 for greys.
@@ -55,7 +59,12 @@ pub fn hsl(c: [u8; 3]) -> String {
     } else {
         delta / (2.0 - max - min)
     };
-    format!("hsl({}, {}%, {}%)", hue(c).round(), (s * 100.0).round(), (l * 100.0).round())
+    format!(
+        "hsl({}, {}%, {}%)",
+        hue(c).round(),
+        (s * 100.0).round(),
+        (l * 100.0).round()
+    )
 }
 
 /// `hsv(h, s%, v%)`.
@@ -64,7 +73,12 @@ pub fn hsv(c: [u8; 3]) -> String {
     let min = r.min(g).min(b);
     let max = r.max(g).max(b);
     let s = if max == 0.0 { 0.0 } else { (max - min) / max };
-    format!("hsv({}, {}%, {}%)", hue(c).round(), (s * 100.0).round(), (max * 100.0).round())
+    format!(
+        "hsv({}, {}%, {}%)",
+        hue(c).round(),
+        (s * 100.0).round(),
+        (max * 100.0).round()
+    )
 }
 
 /// `hwb(h, w%, b%)`.
@@ -72,14 +86,25 @@ pub fn hwb(c: [u8; 3]) -> String {
     let (r, g, b) = unit(c);
     let w = r.min(g).min(b);
     let bl = 1.0 - r.max(g).max(b);
-    format!("hwb({}, {}%, {}%)", hue(c).round(), (w * 100.0).round(), (bl * 100.0).round())
+    format!(
+        "hwb({}, {}%, {}%)",
+        hue(c).round(),
+        (w * 100.0).round(),
+        (bl * 100.0).round()
+    )
 }
 
 /// `cmyk(c%, m%, y%, k%)`.
 pub fn cmyk(c: [u8; 3]) -> String {
     let (r, g, b) = unit(c);
     let k = (1.0 - r).min(1.0 - g).min(1.0 - b);
-    let part = |v: f64| if k == 1.0 { 0.0 } else { (1.0 - v - k) / (1.0 - k) };
+    let part = |v: f64| {
+        if k == 1.0 {
+            0.0
+        } else {
+            (1.0 - v - k) / (1.0 - k)
+        }
+    };
     format!(
         "cmyk({}%, {}%, {}%, {}%)",
         (part(r) * 100.0).round(),

@@ -23,7 +23,10 @@ pub fn on_disk(file: &str) -> Cow<'_, str> {
     if !needs_change(file) {
         return Cow::Borrowed(file);
     }
-    let cleaned: String = file.chars().map(|c| if forbidden(c) { '_' } else { c }).collect();
+    let cleaned: String = file
+        .chars()
+        .map(|c| if forbidden(c) { '_' } else { c })
+        .collect();
     let cleaned = cleaned.trim_end_matches(['.', ' ']);
     let base = cleaned.split('.').next().unwrap_or(cleaned);
     Cow::Owned(match (cleaned.is_empty(), is_device(base)) {
@@ -40,7 +43,10 @@ fn forbidden(c: char) -> bool {
 
 #[cfg(windows)]
 fn needs_change(file: &str) -> bool {
-    file.is_empty() || file.ends_with(['.', ' ']) || file.chars().any(forbidden) || is_device(file.split('.').next().unwrap_or(file))
+    file.is_empty()
+        || file.ends_with(['.', ' '])
+        || file.chars().any(forbidden)
+        || is_device(file.split('.').next().unwrap_or(file))
 }
 
 /// Whether Windows reads `base`, with any extension, as a device.
@@ -49,10 +55,15 @@ pub(crate) fn is_device(base: &str) -> bool {
     let upper = base.trim_end_matches(' ').to_ascii_uppercase();
     match upper.as_str() {
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
-        _ => (upper.starts_with("COM") || upper.starts_with("LPT")) && {
-            let mut rest = base.trim_end_matches(' ')[3..].chars();
-            matches!((rest.next(), rest.next()), (Some('1'..='9' | '¹' | '²' | '³'), None))
-        },
+        _ => {
+            (upper.starts_with("COM") || upper.starts_with("LPT")) && {
+                let mut rest = base.trim_end_matches(' ')[3..].chars();
+                matches!(
+                    (rest.next(), rest.next()),
+                    (Some('1'..='9' | '¹' | '²' | '³'), None)
+                )
+            }
+        }
     }
 }
 
@@ -93,7 +104,16 @@ mod tests {
 
     #[test]
     fn what_windows_can_keep_is_left_alone() {
-        for name in ["a b.png", "été.jpeg", ".hidden", "CONSOLE.png", "COM10.txt", "COM.txt", "a.CON", "..png"] {
+        for name in [
+            "a b.png",
+            "été.jpeg",
+            ".hidden",
+            "CONSOLE.png",
+            "COM10.txt",
+            "COM.txt",
+            "a.CON",
+            "..png",
+        ] {
             assert_eq!(on_disk(name), name);
             assert!(matches!(on_disk(name), std::borrow::Cow::Borrowed(_)));
         }
@@ -122,9 +142,21 @@ mod tests {
         for name in ["a:b.png", r"..\up.png", "NUL.png", "what?.png", "dot. "] {
             std::fs::write(tmp.path().join(&*on_disk(name)), name).unwrap();
         }
-        let mut names: Vec<_> = std::fs::read_dir(tmp.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        let mut names: Vec<_> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
         names.sort();
-        assert_eq!(names, [".._up.png", "NUL_.png", "a_b.png", "dot", "what_.png"]);
-        assert_eq!(std::fs::read_dir(tmp.path().parent().unwrap()).unwrap().filter(|e| e.as_ref().unwrap().file_name() == "up.png").count(), 0);
+        assert_eq!(
+            names,
+            [".._up.png", "NUL_.png", "a_b.png", "dot", "what_.png"]
+        );
+        assert_eq!(
+            std::fs::read_dir(tmp.path().parent().unwrap())
+                .unwrap()
+                .filter(|e| e.as_ref().unwrap().file_name() == "up.png")
+                .count(),
+            0
+        );
     }
 }

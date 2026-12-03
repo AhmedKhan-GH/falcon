@@ -53,7 +53,9 @@ pub fn toggle_all<T: Node>(roots: &[T], open: Option<&str>, collapsed: &mut Hash
         }
     }
     let parent = open.and_then(|id| locate(roots, id)).and_then(|(p, _)| p);
-    let Some(reference) = parent.or(roots.first().map(Node::id)) else { return };
+    let Some(reference) = parent.or(roots.first().map(Node::id)) else {
+        return;
+    };
     let expand = collapsed.contains(reference);
     each(roots, &mut |id| {
         if expand {
@@ -93,7 +95,9 @@ pub fn toggle_with_children<T: Node>(roots: &[T], id: &str, collapsed: &mut Hash
 /// or the top) the state the node is not in now, as Eagle's same-level
 /// expand or collapse does.
 pub fn toggle_level<T: Node>(roots: &[T], id: &str, collapsed: &mut HashSet<String>) {
-    let Some((parent, _)) = locate(roots, id) else { return };
+    let Some((parent, _)) = locate(roots, id) else {
+        return;
+    };
     let level = match parent.and_then(|p| find(roots, p)) {
         Some(p) => p.kids(),
         None => roots,
@@ -106,13 +110,23 @@ pub fn toggle_level<T: Node>(roots: &[T], id: &str, collapsed: &mut HashSet<Stri
 
 /// Finds a node anywhere in the tree.
 pub fn find<'a, T: Node>(roots: &'a [T], id: &str) -> Option<&'a T> {
-    roots.iter().find_map(|n| if n.id() == id { Some(n) } else { find(n.kids(), id) })
+    roots.iter().find_map(|n| {
+        if n.id() == id {
+            Some(n)
+        } else {
+            find(n.kids(), id)
+        }
+    })
 }
 
 /// A node's parent id (`None` at the top level) and its index among its
 /// siblings.
 pub fn locate<'a, T: Node>(roots: &'a [T], id: &str) -> Option<(Option<&'a str>, usize)> {
-    fn go<'a, T: Node>(list: &'a [T], parent: Option<&'a str>, id: &str) -> Option<(Option<&'a str>, usize)> {
+    fn go<'a, T: Node>(
+        list: &'a [T],
+        parent: Option<&'a str>,
+        id: &str,
+    ) -> Option<(Option<&'a str>, usize)> {
         for (i, n) in list.iter().enumerate() {
             if n.id() == id {
                 return Some((parent, i));
@@ -151,7 +165,12 @@ pub fn path_to<T: Node>(roots: &[T], id: &str) -> Vec<String> {
 /// Every node with its depth, depth first, leaving out `exclude` and its
 /// subtree (a node can't become its own descendant's child).
 pub fn flatten<'a, T: Node>(roots: &'a [T], exclude: Option<&str>) -> Vec<(&'a T, usize)> {
-    fn go<'a, T: Node>(list: &'a [T], depth: usize, exclude: Option<&str>, out: &mut Vec<(&'a T, usize)>) {
+    fn go<'a, T: Node>(
+        list: &'a [T],
+        depth: usize,
+        exclude: Option<&str>,
+        out: &mut Vec<(&'a T, usize)>,
+    ) {
         for n in list {
             if Some(n.id()) == exclude {
                 continue;
@@ -183,7 +202,11 @@ pub const DROP_EDGE: f32 = 0.25;
 /// The zone of a row (`top`, `height`) the pointer at `y` is over. Rows
 /// that can't take children split in half.
 pub fn drop_zone(top: f32, height: f32, y: f32, can_nest: bool) -> DropZone {
-    let f = if height > 0.0 { (y - top) / height } else { 0.5 };
+    let f = if height > 0.0 {
+        (y - top) / height
+    } else {
+        0.5
+    };
     let edge = if can_nest { DROP_EDGE } else { 0.5 };
     if f < edge {
         DropZone::Before
@@ -199,7 +222,12 @@ pub fn drop_zone(top: f32, height: f32, y: f32, can_nest: bool) -> DropZone {
 /// `Library::reorder_folder` and `move_smart_folder` take; `usize::MAX`
 /// appends). `None` when the drop is refused (onto itself or into its own
 /// subtree) or changes nothing.
-pub fn tree_drop<T: Node>(roots: &[T], dragged: &str, target: &str, zone: DropZone) -> Option<(Option<String>, usize)> {
+pub fn tree_drop<T: Node>(
+    roots: &[T],
+    dragged: &str,
+    target: &str,
+    zone: DropZone,
+) -> Option<(Option<String>, usize)> {
     let node = find(roots, dragged)?;
     if within(node, target) {
         return None;
@@ -222,7 +250,9 @@ pub fn tree_drop<T: Node>(roots: &[T], dragged: &str, target: &str, zone: DropZo
 /// Whether a drop of `dragged` on `target` is refused: the target is one of
 /// them or lies inside one, as Eagle's `moveFoldersToFolder` refuses.
 pub fn drop_refused<T: Node>(roots: &[T], dragged: &[String], target: &str) -> bool {
-    dragged.iter().any(|d| find(roots, d).is_some_and(|n| within(n, target)))
+    dragged
+        .iter()
+        .any(|d| find(roots, d).is_some_and(|n| within(n, target)))
 }
 
 /// What dropping dragged folders on a row does.
@@ -236,7 +266,12 @@ pub enum FolderDrop {
 
 /// The move a drop of folders `dragged` on `target` asks for. `None` when it
 /// is refused or, for one folder, changes nothing.
-pub fn folder_drop<T: Node>(roots: &[T], dragged: &[String], target: &str, zone: DropZone) -> Option<FolderDrop> {
+pub fn folder_drop<T: Node>(
+    roots: &[T],
+    dragged: &[String],
+    target: &str,
+    zone: DropZone,
+) -> Option<FolderDrop> {
     if let [one] = dragged {
         let (parent, index) = tree_drop(roots, one, target, zone)?;
         return Some(FolderDrop::One(one.clone(), parent, index));
@@ -249,7 +284,11 @@ pub fn folder_drop<T: Node>(roots: &[T], dragged: &[String], target: &str, zone:
         DropZone::Into => FolderPlace::Into,
         DropZone::After => FolderPlace::Below,
     };
-    Some(FolderDrop::Many(dragged.to_vec(), target.to_string(), place))
+    Some(FolderDrop::Many(
+        dragged.to_vec(),
+        target.to_string(),
+        place,
+    ))
 }
 
 /// Eagle's Edit ▸ Move Folder commands.
@@ -314,8 +353,15 @@ pub fn touch_unlock(folder: &str, ok: bool, unlocked: &mut HashSet<String>) -> b
 
 /// The outermost still-locked folder on the way to `id` (itself
 /// included): the folder whose password must be typed to browse `id`.
-pub fn lock_gate<'a>(roots: &'a [Folder], id: &str, unlocked: &HashSet<String>) -> Option<&'a Folder> {
-    path_to(roots, id).iter().filter_map(|p| find(roots, p)).find(|f| is_shut(f, unlocked))
+pub fn lock_gate<'a>(
+    roots: &'a [Folder],
+    id: &str,
+    unlocked: &HashSet<String>,
+) -> Option<&'a Folder> {
+    path_to(roots, id)
+        .iter()
+        .filter_map(|p| find(roots, p))
+        .find(|f| is_shut(f, unlocked))
 }
 
 /// Whether an item is filed in any hidden folder.
@@ -328,16 +374,29 @@ pub fn without_hidden(order: Vec<usize>, items: &[Item], hidden: &HashSet<String
     if hidden.is_empty() {
         return order;
     }
-    order.into_iter().filter(|&i| !in_hidden(&items[i], hidden)).collect()
+    order
+        .into_iter()
+        .filter(|&i| !in_hidden(&items[i], hidden))
+        .collect()
 }
 
 /// Checks the password dialog. Creating needs the password twice;
 /// changing needs the old one (checked by `old_ok`) and the new one twice;
 /// removing needs the current one. Eagle's `btoa` can't store characters
 /// past U+00FF, so those are refused here too.
-pub fn check_password_form(create: bool, remove: bool, new: &str, again: &str, old_ok: impl FnOnce() -> bool) -> Result<(), &'static str> {
+pub fn check_password_form(
+    create: bool,
+    remove: bool,
+    new: &str,
+    again: &str,
+    old_ok: impl FnOnce() -> bool,
+) -> Result<(), &'static str> {
     if !create && !old_ok() {
-        return Err(if remove { tr("The password is wrong.") } else { tr("The old password is wrong.") });
+        return Err(if remove {
+            tr("The password is wrong.")
+        } else {
+            tr("The old password is wrong.")
+        });
     }
     if remove {
         return Ok(());
@@ -393,7 +452,9 @@ pub fn direction_labels(o: FolderOrder) -> [&'static str; 2] {
 /// A folder's or smart folder's stored sort, if it has one falcon knows.
 /// `sortIncrease` defaults to `true`, as Eagle sets it with the key.
 pub fn own_order(order_by: Option<&str>, increase: Option<bool>) -> Option<(FolderOrder, bool)> {
-    order_by.and_then(FolderOrder::parse).map(|o| (o, increase.unwrap_or(true)))
+    order_by
+        .and_then(FolderOrder::parse)
+        .map(|o| (o, increase.unwrap_or(true)))
 }
 
 /// The key `logic::visible` should sort by in a view with its own sort:
@@ -412,14 +473,21 @@ pub fn base_key(own: Option<(FolderOrder, bool)>, global: (OrderBy, bool)) -> (O
 /// `seed` (fixed for one visit). Manual sorts by each item's
 /// hand-arranged position in `folder` ([`search::sort_manual`]); outside a
 /// folder it keeps the incoming order.
-pub fn finish_order(order: &mut [usize], items: &[Item], own: Option<(FolderOrder, bool)>, folder: Option<&str>, seed: u64) {
+pub fn finish_order(
+    order: &mut [usize],
+    items: &[Item],
+    own: Option<(FolderOrder, bool)>,
+    folder: Option<&str>,
+    seed: u64,
+) {
     match own {
         Some((FolderOrder::Random, _)) => order.sort_by_key(|&i| shuffle_key(seed, &items[i].id)),
         Some((FolderOrder::Manual, inc)) => {
             let Some(folder) = folder else { return };
             let mut refs: Vec<&Item> = order.iter().map(|&i| &items[i]).collect();
             search::sort_manual(&mut refs, folder, inc);
-            let pos: std::collections::HashMap<&str, usize> = order.iter().map(|&i| (items[i].id.as_str(), i)).collect();
+            let pos: std::collections::HashMap<&str, usize> =
+                order.iter().map(|&i| (items[i].id.as_str(), i)).collect();
             for (slot, it) in order.iter_mut().zip(refs) {
                 *slot = pos[it.id.as_str()];
             }
@@ -433,7 +501,13 @@ pub fn finish_order(order: &mut [usize], items: &[Item], own: Option<(FolderOrde
 /// import time (its own, or the global one when it has none), and with no
 /// filter or search narrowing the view. Dropping switches the folder to
 /// Manual.
-pub fn manual_sortable(in_folder: bool, own: Option<(FolderOrder, bool)>, global: OrderBy, filtered: bool, searching: bool) -> bool {
+pub fn manual_sortable(
+    in_folder: bool,
+    own: Option<(FolderOrder, bool)>,
+    global: OrderBy,
+    filtered: bool,
+    searching: bool,
+) -> bool {
     let key_ok = match own {
         Some((FolderOrder::Manual | FolderOrder::By(OrderBy::Import), _)) => true,
         Some(_) => false,
@@ -446,9 +520,18 @@ pub fn manual_sortable(in_folder: bool, own: Option<(FolderOrder, bool)>, global
 /// when `moving` items are dropped before or `after` the shown item at
 /// `target` in `order`: the first item at the drop point that isn't
 /// moving, or `None` for the end.
-pub fn manual_before(order: &[String], moving: &[String], target: usize, after: bool) -> Option<String> {
+pub fn manual_before(
+    order: &[String],
+    moving: &[String],
+    target: usize,
+    after: bool,
+) -> Option<String> {
     let start = if after { target + 1 } else { target };
-    order.iter().skip(start).find(|id| !moving.contains(id)).cloned()
+    order
+        .iter()
+        .skip(start)
+        .find(|id| !moving.contains(id))
+        .cloned()
 }
 
 /// Whether moving `moving` (as one block, in their shown order) to just
@@ -456,9 +539,13 @@ pub fn manual_before(order: &[String], moving: &[String], target: usize, after: 
 pub fn manual_noop(order: &[String], moving: &[String], before: Option<&str>) -> bool {
     let block: Vec<&String> = order.iter().filter(|id| moving.contains(id)).collect();
     let mut out: Vec<&String> = order.iter().filter(|id| !moving.contains(id)).collect();
-    let at = before.and_then(|b| out.iter().position(|id| *id == b)).unwrap_or(out.len());
+    let at = before
+        .and_then(|b| out.iter().position(|id| *id == b))
+        .unwrap_or(out.len());
     out.splice(at..at, block);
-    out.iter().map(|s| s.as_str()).eq(order.iter().map(String::as_str))
+    out.iter()
+        .map(|s| s.as_str())
+        .eq(order.iter().map(String::as_str))
 }
 
 fn shuffle_key(seed: u64, id: &str) -> u64 {
@@ -484,10 +571,34 @@ pub fn smart_icon(sf: &SmartFolder) -> Option<&str> {
 /// The folder menu's Sort By entries, in Eagle's order: this level A to Z
 /// and Z to A, then every level A to Z and Z to A.
 pub const FOLDER_TITLE_SORTS: [(&str, SubfolderSort); 4] = [
-    (tr_key("Title, This Level (A→Z)"), SubfolderSort { descending: false, all_levels: false }),
-    (tr_key("Title, This Level (Z→A)"), SubfolderSort { descending: true, all_levels: false }),
-    (tr_key("Title, All Levels (A→Z)"), SubfolderSort { descending: false, all_levels: true }),
-    (tr_key("Title, All Levels (Z→A)"), SubfolderSort { descending: true, all_levels: true }),
+    (
+        tr_key("Title, This Level (A→Z)"),
+        SubfolderSort {
+            descending: false,
+            all_levels: false,
+        },
+    ),
+    (
+        tr_key("Title, This Level (Z→A)"),
+        SubfolderSort {
+            descending: true,
+            all_levels: false,
+        },
+    ),
+    (
+        tr_key("Title, All Levels (A→Z)"),
+        SubfolderSort {
+            descending: false,
+            all_levels: true,
+        },
+    ),
+    (
+        tr_key("Title, All Levels (Z→A)"),
+        SubfolderSort {
+            descending: true,
+            all_levels: true,
+        },
+    ),
 ];
 
 /// The list [`falcon_library::Library::sort_subfolders`] should sort for
@@ -517,7 +628,11 @@ pub struct TagSection {
 /// group order) and the tags in no group. `filter` (lowercase) keeps
 /// matching tags; a group whose name matches keeps all its members.
 /// Groups left empty by the filter are dropped, unless the filter is empty.
-pub fn tag_sections(counts: &[(String, usize)], groups: &[TagGroup], filter: &str) -> (Vec<TagSection>, Vec<(String, usize)>) {
+pub fn tag_sections(
+    counts: &[(String, usize)],
+    groups: &[TagGroup],
+    filter: &str,
+) -> (Vec<TagSection>, Vec<(String, usize)>) {
     let matches = |t: &str| filter.is_empty() || t.to_lowercase().contains(filter);
     let count = |t: &str| counts.iter().find(|(x, _)| x == t).map_or(0, |(_, n)| *n);
     let mut grouped = HashSet::new();
@@ -525,13 +640,28 @@ pub fn tag_sections(counts: &[(String, usize)], groups: &[TagGroup], filter: &st
     for g in groups {
         grouped.extend(g.tags.iter().cloned());
         let all = matches(&g.name);
-        let tags: Vec<(String, usize)> = g.tags.iter().filter(|t| all || matches(t)).map(|t| (t.clone(), count(t))).collect();
+        let tags: Vec<(String, usize)> = g
+            .tags
+            .iter()
+            .filter(|t| all || matches(t))
+            .map(|t| (t.clone(), count(t)))
+            .collect();
         if filter.is_empty() || !tags.is_empty() {
             let description = g.description.clone().unwrap_or_default();
-            out.push(TagSection { id: g.id.clone(), name: g.name.clone(), color: g.color.clone(), description, tags });
+            out.push(TagSection {
+                id: g.id.clone(),
+                name: g.name.clone(),
+                color: g.color.clone(),
+                description,
+                tags,
+            });
         }
     }
-    let rest = counts.iter().filter(|(t, _)| !grouped.contains(t) && matches(t)).cloned().collect();
+    let rest = counts
+        .iter()
+        .filter(|(t, _)| !grouped.contains(t) && matches(t))
+        .cloned()
+        .collect();
     (out, rest)
 }
 
@@ -550,7 +680,10 @@ pub fn group_drop(groups: &[TagGroup], dragged: &str, target: &str, after: bool)
 /// A tag group description as Eagle keeps it: one line (line breaks
 /// become spaces) without surrounding spaces.
 pub fn clean_description(text: &str) -> String {
-    text.replace("\r\n", " ").replace(['\r', '\n'], " ").trim().to_string()
+    text.replace("\r\n", " ")
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_string()
 }
 
 /// The group a tag is filed in, if any.
@@ -565,14 +698,22 @@ pub fn fresh_name<'a>(base: &str, taken: impl IntoIterator<Item = &'a str>) -> S
     if !taken.contains(base) {
         return base.to_string();
     }
-    (2..).map(|n| format!("{base} {n}")).find(|s| !taken.contains(s.as_str())).unwrap_or_default()
+    (2..)
+        .map(|n| format!("{base} {n}"))
+        .find(|s| !taken.contains(s.as_str()))
+        .unwrap_or_default()
 }
 
 /// Adds the tags typed into the auto-tag field to `tags`: the text is split
 /// at commas and line breaks, each part trimmed, and empty parts and tags
 /// already listed are skipped. Returns whether anything was added.
 pub fn add_typed_tags(tags: &mut Vec<String>, typed: &str) -> bool {
-    let parts: Vec<String> = typed.split([',', '\n', '\r']).map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect();
+    let parts: Vec<String> = typed
+        .split([',', '\n', '\r'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(String::from)
+        .collect();
     falcon_library::autotag::append_new(tags, &parts)
 }
 
@@ -583,12 +724,37 @@ mod tests {
 
     #[test]
     fn dropping_picked_folders_moves_them_together() {
-        let roots = vec![folder("a", vec![folder("a1", vec![folder("a1x", vec![])])]), folder("b", vec![]), folder("c", vec![])];
+        let roots = vec![
+            folder("a", vec![folder("a1", vec![folder("a1x", vec![])])]),
+            folder("b", vec![]),
+            folder("c", vec![]),
+        ];
         let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let picked = ids(&["a", "b"]);
-        assert_eq!(folder_drop(&roots, &picked, "c", DropZone::Into), Some(FolderDrop::Many(picked.clone(), "c".into(), FolderPlace::Into)));
-        assert_eq!(folder_drop(&roots, &picked, "c", DropZone::Before), Some(FolderDrop::Many(picked.clone(), "c".into(), FolderPlace::Above)));
-        assert_eq!(folder_drop(&roots, &picked, "c", DropZone::After), Some(FolderDrop::Many(picked.clone(), "c".into(), FolderPlace::Below)));
+        assert_eq!(
+            folder_drop(&roots, &picked, "c", DropZone::Into),
+            Some(FolderDrop::Many(
+                picked.clone(),
+                "c".into(),
+                FolderPlace::Into
+            ))
+        );
+        assert_eq!(
+            folder_drop(&roots, &picked, "c", DropZone::Before),
+            Some(FolderDrop::Many(
+                picked.clone(),
+                "c".into(),
+                FolderPlace::Above
+            ))
+        );
+        assert_eq!(
+            folder_drop(&roots, &picked, "c", DropZone::After),
+            Some(FolderDrop::Many(
+                picked.clone(),
+                "c".into(),
+                FolderPlace::Below
+            ))
+        );
         // Refused on a picked folder and anywhere inside one, in every zone.
         for zone in [DropZone::Before, DropZone::Into, DropZone::After] {
             for target in ["a", "b", "a1", "a1x"] {
@@ -598,9 +764,18 @@ mod tests {
         assert!(drop_refused(&roots, &picked, "a1x"));
         assert!(!drop_refused(&roots, &picked, "c"));
         // One folder keeps the exact index a single reorder gets.
-        assert_eq!(folder_drop(&roots, &ids(&["c"]), "a", DropZone::Before), Some(FolderDrop::One("c".into(), None, 0)));
-        assert_eq!(folder_drop(&roots, &ids(&["a"]), "a1x", DropZone::Into), None);
-        assert_eq!(folder_drop::<Folder>(&roots, &[], "c", DropZone::Into), None);
+        assert_eq!(
+            folder_drop(&roots, &ids(&["c"]), "a", DropZone::Before),
+            Some(FolderDrop::One("c".into(), None, 0))
+        );
+        assert_eq!(
+            folder_drop(&roots, &ids(&["a"]), "a1x", DropZone::Into),
+            None
+        );
+        assert_eq!(
+            folder_drop::<Folder>(&roots, &[], "c", DropZone::Into),
+            None
+        );
     }
 
     #[test]
@@ -614,7 +789,17 @@ mod tests {
 
     #[test]
     fn toggle_with_children_sets_the_node_and_its_direct_children() {
-        let tree = vec![folder("a", vec![folder("a1", vec![folder("a1x", vec![])]), folder("a2", vec![]), folder("a3", vec![folder("a3x", vec![])])]), folder("b", vec![folder("b1", vec![])])];
+        let tree = vec![
+            folder(
+                "a",
+                vec![
+                    folder("a1", vec![folder("a1x", vec![])]),
+                    folder("a2", vec![]),
+                    folder("a3", vec![folder("a3x", vec![])]),
+                ],
+            ),
+            folder("b", vec![folder("b1", vec![])]),
+        ];
         let mut collapsed = HashSet::new();
         // Open, so a and its children with kids close; a2 is a leaf and stays out.
         toggle_with_children(&tree, "a", &mut collapsed);
@@ -631,7 +816,18 @@ mod tests {
 
     #[test]
     fn toggle_level_sets_every_sibling() {
-        let tree = vec![folder("a", vec![folder("a1", vec![folder("a1x", vec![])]), folder("a2", vec![]), folder("a3", vec![folder("a3x", vec![])])]), folder("b", vec![folder("b1", vec![])]), folder("c", vec![])];
+        let tree = vec![
+            folder(
+                "a",
+                vec![
+                    folder("a1", vec![folder("a1x", vec![])]),
+                    folder("a2", vec![]),
+                    folder("a3", vec![folder("a3x", vec![])]),
+                ],
+            ),
+            folder("b", vec![folder("b1", vec![])]),
+            folder("c", vec![]),
+        ];
         let mut collapsed = HashSet::new();
         // Top level: a and b close, c is a leaf; deeper nodes stay open.
         toggle_level(&tree, "b", &mut collapsed);
@@ -648,7 +844,11 @@ mod tests {
 
     #[test]
     fn toggle_all_follows_the_reference_node() {
-        let tree = vec![folder("a", vec![folder("a1", vec![folder("a1x", vec![])])]), folder("b", vec![folder("b1", vec![])]), folder("c", vec![])];
+        let tree = vec![
+            folder("a", vec![folder("a1", vec![folder("a1x", vec![])])]),
+            folder("b", vec![folder("b1", vec![])]),
+            folder("c", vec![]),
+        ];
         let mut collapsed = HashSet::new();
         // Everything is open, so everything with children closes.
         toggle_all(&tree, None, &mut collapsed);
@@ -691,7 +891,17 @@ mod tests {
 
     /// A ─ B, C, D (B, C, D children of A), E at the top level.
     fn tree() -> Vec<Folder> {
-        vec![folder("A", vec![folder("B", vec![]), folder("C", vec![]), folder("D", vec![])]), folder("E", vec![])]
+        vec![
+            folder(
+                "A",
+                vec![
+                    folder("B", vec![]),
+                    folder("C", vec![]),
+                    folder("D", vec![]),
+                ],
+            ),
+            folder("E", vec![]),
+        ]
     }
 
     #[test]
@@ -720,9 +930,15 @@ mod tests {
         assert_eq!(path_to(&t, "D"), ["A", "D"]);
         assert!(path_to(&t, "Z").is_empty());
         assert!(within(&t[0], "C") && !within(&t[0], "E"));
-        let flat: Vec<(&str, usize)> = flatten(&t, None).iter().map(|(f, d)| (f.id.as_str(), *d)).collect();
+        let flat: Vec<(&str, usize)> = flatten(&t, None)
+            .iter()
+            .map(|(f, d)| (f.id.as_str(), *d))
+            .collect();
         assert_eq!(flat, [("A", 0), ("B", 1), ("C", 1), ("D", 1), ("E", 0)]);
-        let flat: Vec<&str> = flatten(&t, Some("A")).iter().map(|(f, _)| f.id.as_str()).collect();
+        let flat: Vec<&str> = flatten(&t, Some("A"))
+            .iter()
+            .map(|(f, _)| f.id.as_str())
+            .collect();
         assert_eq!(flat, ["E"]);
     }
 
@@ -742,7 +958,10 @@ mod tests {
         assert_eq!(tree_drop(&t, "C", "E", DropZone::After), to(None, 2));
         assert_eq!(tree_drop(&t, "C", "A", DropZone::Before), to(None, 0));
         // Into appends to the target's children.
-        assert_eq!(tree_drop(&t, "E", "B", DropZone::Into), to(Some("B"), usize::MAX));
+        assert_eq!(
+            tree_drop(&t, "E", "B", DropZone::Into),
+            to(Some("B"), usize::MAX)
+        );
     }
 
     #[test]
@@ -768,14 +987,28 @@ mod tests {
             sort_increase: None,
         };
         let t = vec![sf("S1", vec![sf("S2", vec![])]), sf("S3", vec![])];
-        assert_eq!(tree_drop(&t, "S3", "S1", DropZone::Into), Some((Some("S1".into()), usize::MAX)));
+        assert_eq!(
+            tree_drop(&t, "S3", "S1", DropZone::Into),
+            Some((Some("S1".into()), usize::MAX))
+        );
         assert_eq!(tree_drop(&t, "S2", "S3", DropZone::After), Some((None, 2)));
         assert_eq!(tree_drop(&t, "S1", "S2", DropZone::Into), None);
     }
 
     #[test]
     fn arrange_moves_among_siblings() {
-        let t = vec![folder("A", vec![]), folder("B", vec![folder("B1", vec![]), folder("B2", vec![]), folder("B3", vec![])]), folder("C", vec![])];
+        let t = vec![
+            folder("A", vec![]),
+            folder(
+                "B",
+                vec![
+                    folder("B1", vec![]),
+                    folder("B2", vec![]),
+                    folder("B3", vec![]),
+                ],
+            ),
+            folder("C", vec![]),
+        ];
         assert_eq!(arrange(&t, "B", Arrange::Up), Some((None, 0)));
         assert_eq!(arrange(&t, "B", Arrange::Down), Some((None, 2)));
         assert_eq!(arrange(&t, "A", Arrange::Up), None);
@@ -786,8 +1019,14 @@ mod tests {
         assert_eq!(arrange(&t, "C", Arrange::Bottom), None);
         // Subfolders stay inside their parent.
         assert_eq!(arrange(&t, "B2", Arrange::Up), Some((Some("B".into()), 0)));
-        assert_eq!(arrange(&t, "B2", Arrange::Down), Some((Some("B".into()), 2)));
-        assert_eq!(arrange(&t, "B1", Arrange::Bottom), Some((Some("B".into()), 2)));
+        assert_eq!(
+            arrange(&t, "B2", Arrange::Down),
+            Some((Some("B".into()), 2))
+        );
+        assert_eq!(
+            arrange(&t, "B1", Arrange::Bottom),
+            Some((Some("B".into()), 2))
+        );
         assert_eq!(arrange(&t, "B3", Arrange::Top), Some((Some("B".into()), 0)));
         assert_eq!(arrange(&t, "Z", Arrange::Up), None);
         let lone = vec![folder("A", vec![])];
@@ -798,16 +1037,28 @@ mod tests {
 
     #[test]
     fn locked_folders_hide_their_subtree_until_unlocked() {
-        let t = vec![locked(folder("A", vec![folder("B", vec![])])), folder("C", vec![locked(folder("D", vec![]))])];
+        let t = vec![
+            locked(folder("A", vec![folder("B", vec![])])),
+            folder("C", vec![locked(folder("D", vec![]))]),
+        ];
         let mut unlocked = HashSet::new();
         let hidden = hidden_folders(&t, &unlocked);
         let mut h: Vec<&str> = hidden.iter().map(String::as_str).collect();
         h.sort();
         assert_eq!(h, ["A", "B", "D"]);
-        assert_eq!(lock_gate(&t, "B", &unlocked).map(|f| f.id.as_str()), Some("A"));
+        assert_eq!(
+            lock_gate(&t, "B", &unlocked).map(|f| f.id.as_str()),
+            Some("A")
+        );
         assert_eq!(lock_gate(&t, "C", &unlocked), None);
 
-        let items = vec![item("1", &["A"], None), item("2", &["B"], None), item("3", &["C"], None), item("4", &["C", "D"], None), item("5", &[], None)];
+        let items = vec![
+            item("1", &["A"], None),
+            item("2", &["B"], None),
+            item("3", &["C"], None),
+            item("4", &["C", "D"], None),
+            item("5", &[], None),
+        ];
         let order: Vec<usize> = (0..items.len()).collect();
         // An item filed anywhere hidden is hidden, even if also filed elsewhere.
         assert_eq!(without_hidden(order.clone(), &items, &hidden), [2, 4]);
@@ -827,8 +1078,14 @@ mod tests {
         assert!(check_password_form(true, false, "", "", bad).is_err());
         assert!(check_password_form(true, false, "abc", "abd", bad).is_err());
         assert!(check_password_form(true, false, "密码", "密码", bad).is_err());
-        assert_eq!(check_password_form(true, false, "café", "café", bad), Ok(()));
-        assert!(check_password_form(false, false, "new", "new", bad).is_err(), "change needs the old password");
+        assert_eq!(
+            check_password_form(true, false, "café", "café", bad),
+            Ok(())
+        );
+        assert!(
+            check_password_form(false, false, "new", "new", bad).is_err(),
+            "change needs the old password"
+        );
         assert_eq!(check_password_form(false, false, "new", "new", ok), Ok(()));
         assert!(check_password_form(false, true, "", "", bad).is_err());
         assert_eq!(check_password_form(false, true, "", "", ok), Ok(()));
@@ -838,21 +1095,44 @@ mod tests {
     fn own_sort_overrides_the_global_one() {
         assert_eq!(own_order(None, Some(false)), None);
         assert_eq!(own_order(Some("BOGUS"), None), None);
-        assert_eq!(own_order(Some("NAME"), None), Some((FolderOrder::By(OrderBy::Name), true)));
+        assert_eq!(
+            own_order(Some("NAME"), None),
+            Some((FolderOrder::By(OrderBy::Name), true))
+        );
         let g = (OrderBy::Rating, false);
         assert_eq!(base_key(None, g), g);
-        assert_eq!(base_key(Some((FolderOrder::By(OrderBy::Name), false)), g), (OrderBy::Name, false));
-        assert_eq!(base_key(Some((FolderOrder::Random, false)), g), (OrderBy::Import, true));
-        assert_eq!(base_key(Some((FolderOrder::Manual, false)), g), (OrderBy::Import, true));
-        assert_eq!(direction_labels(FolderOrder::By(OrderBy::Btime))[0], "Newest First");
+        assert_eq!(
+            base_key(Some((FolderOrder::By(OrderBy::Name), false)), g),
+            (OrderBy::Name, false)
+        );
+        assert_eq!(
+            base_key(Some((FolderOrder::Random, false)), g),
+            (OrderBy::Import, true)
+        );
+        assert_eq!(
+            base_key(Some((FolderOrder::Manual, false)), g),
+            (OrderBy::Import, true)
+        );
+        assert_eq!(
+            direction_labels(FolderOrder::By(OrderBy::Btime))[0],
+            "Newest First"
+        );
         assert_eq!(direction_labels(FolderOrder::Duration)[0], "Ascending");
     }
 
     #[test]
     fn duration_and_random_finish_the_order() {
-        let items = vec![item("a", &[], Some(30.0)), item("b", &[], None), item("c", &[], Some(5.5)), item("d", &[], Some(12.0))];
+        let items = vec![
+            item("a", &[], Some(30.0)),
+            item("b", &[], None),
+            item("c", &[], Some(5.5)),
+            item("d", &[], Some(12.0)),
+        ];
         // Duration is the main sort's key (search::sort); finishing leaves it.
-        assert_eq!(base_key(Some((FolderOrder::Duration, false)), (OrderBy::Name, true)), (OrderBy::Duration, false));
+        assert_eq!(
+            base_key(Some((FolderOrder::Duration, false)), (OrderBy::Name, true)),
+            (OrderBy::Duration, false)
+        );
         let mut o = vec![0, 1, 2, 3];
         finish_order(&mut o, &items, Some((FolderOrder::Duration, true)), None, 0);
         assert_eq!(o, [0, 1, 2, 3]);
@@ -863,12 +1143,21 @@ mod tests {
         assert_eq!(r1, r2, "one seed gives one order");
         let mut m = vec![2, 0, 1];
         finish_order(&mut m, &items, Some((FolderOrder::Manual, true)), None, 1);
-        assert_eq!(m, [2, 0, 1], "manual outside a folder keeps the incoming order");
+        assert_eq!(
+            m,
+            [2, 0, 1],
+            "manual outside a folder keeps the incoming order"
+        );
     }
 
     #[test]
     fn manual_sorts_by_the_folders_order_map() {
-        let mut items = vec![item("a", &["f"], None), item("b", &["f"], None), item("c", &["f"], None), item("d", &["f"], None)];
+        let mut items = vec![
+            item("a", &["f"], None),
+            item("b", &["f"], None),
+            item("c", &["f"], None),
+            item("d", &["f"], None),
+        ];
         items[0].set_manual_order("f", "2");
         items[1].set_manual_order("f", "5");
         items[2].set_manual_order("g", "9");
@@ -876,46 +1165,111 @@ mod tests {
         // Larger values first; c has no entry for f and falls back to its
         // modificationTime (0), which sorts last.
         let mut m = vec![0, 1, 2, 3];
-        finish_order(&mut m, &items, Some((FolderOrder::Manual, true)), Some("f"), 0);
+        finish_order(
+            &mut m,
+            &items,
+            Some((FolderOrder::Manual, true)),
+            Some("f"),
+            0,
+        );
         assert_eq!(m, [1, 3, 0, 2]);
-        finish_order(&mut m, &items, Some((FolderOrder::Manual, false)), Some("f"), 0);
+        finish_order(
+            &mut m,
+            &items,
+            Some((FolderOrder::Manual, false)),
+            Some("f"),
+            0,
+        );
         assert_eq!(m, [2, 0, 3, 1]);
     }
 
     #[test]
     fn manual_drag_is_allowed_like_eagle() {
         let g = OrderBy::Name;
-        assert!(manual_sortable(true, Some((FolderOrder::Manual, false)), g, false, false));
-        assert!(manual_sortable(true, Some((FolderOrder::By(OrderBy::Import), true)), g, false, false));
+        assert!(manual_sortable(
+            true,
+            Some((FolderOrder::Manual, false)),
+            g,
+            false,
+            false
+        ));
+        assert!(manual_sortable(
+            true,
+            Some((FolderOrder::By(OrderBy::Import), true)),
+            g,
+            false,
+            false
+        ));
         assert!(manual_sortable(true, None, OrderBy::Import, false, false));
         assert!(!manual_sortable(true, None, g, false, false));
-        assert!(!manual_sortable(true, Some((FolderOrder::Random, true)), OrderBy::Import, false, false));
-        assert!(!manual_sortable(false, Some((FolderOrder::Manual, true)), g, false, false), "only inside a folder");
-        assert!(!manual_sortable(true, Some((FolderOrder::Manual, true)), g, true, false), "not while filtered");
-        assert!(!manual_sortable(true, Some((FolderOrder::Manual, true)), g, false, true), "not while searching");
+        assert!(!manual_sortable(
+            true,
+            Some((FolderOrder::Random, true)),
+            OrderBy::Import,
+            false,
+            false
+        ));
+        assert!(
+            !manual_sortable(false, Some((FolderOrder::Manual, true)), g, false, false),
+            "only inside a folder"
+        );
+        assert!(
+            !manual_sortable(true, Some((FolderOrder::Manual, true)), g, true, false),
+            "not while filtered"
+        );
+        assert!(
+            !manual_sortable(true, Some((FolderOrder::Manual, true)), g, false, true),
+            "not while searching"
+        );
     }
 
     #[test]
     fn manual_drop_targets() {
         let order: Vec<String> = ["a", "b", "c", "d", "e"].map(String::from).to_vec();
         let mv = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(manual_before(&order, &mv(&["a"]), 2, false).as_deref(), Some("c"));
-        assert_eq!(manual_before(&order, &mv(&["a"]), 2, true).as_deref(), Some("d"));
-        assert_eq!(manual_before(&order, &mv(&["d"]), 2, true).as_deref(), Some("e"), "skips moving items");
-        assert_eq!(manual_before(&order, &mv(&["a"]), 4, true), None, "after the last is the end");
+        assert_eq!(
+            manual_before(&order, &mv(&["a"]), 2, false).as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            manual_before(&order, &mv(&["a"]), 2, true).as_deref(),
+            Some("d")
+        );
+        assert_eq!(
+            manual_before(&order, &mv(&["d"]), 2, true).as_deref(),
+            Some("e"),
+            "skips moving items"
+        );
+        assert_eq!(
+            manual_before(&order, &mv(&["a"]), 4, true),
+            None,
+            "after the last is the end"
+        );
         assert_eq!(manual_before(&order, &mv(&["e"]), 3, true), None);
         assert!(manual_noop(&order, &mv(&["b"]), Some("c")));
         assert!(manual_noop(&order, &mv(&["e"]), None));
         assert!(manual_noop(&order, &mv(&["b", "c"]), Some("d")));
         assert!(!manual_noop(&order, &mv(&["b"]), Some("d")));
-        assert!(!manual_noop(&order, &mv(&["a", "c"]), Some("d")), "a gap closes up");
+        assert!(
+            !manual_noop(&order, &mv(&["a", "c"]), Some("d")),
+            "a gap closes up"
+        );
         assert!(!manual_noop(&order, &mv(&["a"]), None));
     }
 
     #[test]
     fn tag_groups_reorder_by_drop() {
-        let groups = vec![group("a", "A", &[]), group("b", "B", &[]), group("c", "C", &[]), group("d", "D", &[])];
-        assert_eq!(group_drop(&groups, "a", "c", false), Some(1), "a lands between b and c");
+        let groups = vec![
+            group("a", "A", &[]),
+            group("b", "B", &[]),
+            group("c", "C", &[]),
+            group("d", "D", &[]),
+        ];
+        assert_eq!(
+            group_drop(&groups, "a", "c", false),
+            Some(1),
+            "a lands between b and c"
+        );
         assert_eq!(group_drop(&groups, "a", "c", true), Some(2));
         assert_eq!(group_drop(&groups, "d", "a", false), Some(0));
         assert_eq!(group_drop(&groups, "c", "a", true), Some(1));
@@ -927,7 +1281,11 @@ mod tests {
         // Each index is what reorder_tag_group expects: remove, then insert.
         for (d, t, after) in [("a", "c", false), ("d", "b", true), ("b", "d", false)] {
             let at = group_drop(&groups, d, t, after).unwrap();
-            let mut ids: Vec<&str> = groups.iter().map(|g| g.id.as_str()).filter(|id| *id != d).collect();
+            let mut ids: Vec<&str> = groups
+                .iter()
+                .map(|g| g.id.as_str())
+                .filter(|id| *id != d)
+                .collect();
             ids.insert(at, d);
             let pos = |x: &str| ids.iter().position(|i| *i == x).unwrap();
             if after {
@@ -936,19 +1294,33 @@ mod tests {
                 assert_eq!(pos(d) + 1, pos(t), "{d} before {t}");
             }
         }
-        assert_eq!(clean_description("  Line one\nline two\r\nthree "), "Line one line two three");
+        assert_eq!(
+            clean_description("  Line one\nline two\r\nthree "),
+            "Line one line two three"
+        );
         assert_eq!(clean_description("\n"), "");
     }
 
     #[test]
     fn title_sorts_follow_eagles_menu() {
         let s = FOLDER_TITLE_SORTS.map(|(_, s)| (s.all_levels, s.descending));
-        assert_eq!(s, [(false, false), (false, true), (true, false), (true, true)]);
+        assert_eq!(
+            s,
+            [(false, false), (false, true), (true, false), (true, true)]
+        );
         let this = FOLDER_TITLE_SORTS[1].1;
         let all = FOLDER_TITLE_SORTS[2].1;
-        assert_eq!(title_sort_parent(Some("p"), this), Some("p"), "this level is the folder's siblings");
+        assert_eq!(
+            title_sort_parent(Some("p"), this),
+            Some("p"),
+            "this level is the folder's siblings"
+        );
         assert_eq!(title_sort_parent(None, this), None);
-        assert_eq!(title_sort_parent(Some("p"), all), None, "all levels start at the top");
+        assert_eq!(
+            title_sort_parent(Some("p"), all),
+            None,
+            "all levels start at the top"
+        );
     }
 
     #[test]
@@ -978,17 +1350,35 @@ mod tests {
 
     #[test]
     fn tag_sections_split_grouped_and_loose_tags() {
-        let counts = vec![("blue".to_string(), 2), ("cat".to_string(), 5), ("red".to_string(), 1), ("tree".to_string(), 3)];
-        let groups = vec![group("g1", "Colours", &["red", "blue", "green"]), group("g2", "Empty", &[])];
+        let counts = vec![
+            ("blue".to_string(), 2),
+            ("cat".to_string(), 5),
+            ("red".to_string(), 1),
+            ("tree".to_string(), 3),
+        ];
+        let groups = vec![
+            group("g1", "Colours", &["red", "blue", "green"]),
+            group("g2", "Empty", &[]),
+        ];
         let (secs, rest) = tag_sections(&counts, &groups, "");
         assert_eq!(secs.len(), 2);
-        assert_eq!(secs[0].tags, [("red".to_string(), 1), ("blue".to_string(), 2), ("green".to_string(), 0)]);
+        assert_eq!(
+            secs[0].tags,
+            [
+                ("red".to_string(), 1),
+                ("blue".to_string(), 2),
+                ("green".to_string(), 0)
+            ]
+        );
         assert!(secs[1].tags.is_empty());
         assert_eq!(rest, [("cat".to_string(), 5), ("tree".to_string(), 3)]);
 
         let (secs, rest) = tag_sections(&counts, &groups, "re");
         assert_eq!(secs.len(), 1);
-        assert_eq!(secs[0].tags, [("red".to_string(), 1), ("green".to_string(), 0)]);
+        assert_eq!(
+            secs[0].tags,
+            [("red".to_string(), 1), ("green".to_string(), 0)]
+        );
         assert_eq!(rest, [("tree".to_string(), 3)]);
         // A matching group name keeps every member.
         let (secs, _) = tag_sections(&counts, &groups, "colo");
@@ -1000,7 +1390,10 @@ mod tests {
     #[test]
     fn fresh_names_skip_taken_ones() {
         assert_eq!(fresh_name("New Group", []), "New Group");
-        assert_eq!(fresh_name("New Group", ["New Group", "New Group 2"]), "New Group 3");
+        assert_eq!(
+            fresh_name("New Group", ["New Group", "New Group 2"]),
+            "New Group 3"
+        );
     }
 
     #[test]

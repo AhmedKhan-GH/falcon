@@ -27,7 +27,12 @@ impl Builder {
     }
 
     fn into_mesh(self, name: String) -> Mesh {
-        Mesh { name, positions: self.positions, indices: self.indices, ..Mesh::default() }
+        Mesh {
+            name,
+            positions: self.positions,
+            indices: self.indices,
+            ..Mesh::default()
+        }
     }
 }
 
@@ -153,7 +158,12 @@ mod tests {
     }
 
     fn tetra() -> Vec<[V3; 3]> {
-        let (a, b, c, d) = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        let (a, b, c, d) = (
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        );
         vec![[a, c, b], [a, b, d], [b, c, d], [c, a, d]]
     }
 
@@ -163,7 +173,11 @@ mod tests {
         assert_eq!(m.meshes.len(), 1);
         assert_eq!(m.triangle_count(), 4);
         assert_eq!(m.vertex_count(), 4);
-        assert!(m.meshes[0].normals.is_none() && m.meshes[0].colors.is_none() && m.meshes[0].material.is_none());
+        assert!(
+            m.meshes[0].normals.is_none()
+                && m.meshes[0].colors.is_none()
+                && m.meshes[0].material.is_none()
+        );
     }
 
     #[test]
@@ -200,7 +214,11 @@ mod tests {
 
     #[test]
     fn ascii_two_solids() {
-        let tri = |n: &str| format!("solid {n}\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid {n}\n");
+        let tri = |n: &str| {
+            format!(
+                "solid {n}\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid {n}\n"
+            )
+        };
         let m = parse(format!("{}{}", tri("a"), tri("b")).as_bytes()).unwrap();
         assert_eq!(m.meshes.len(), 2);
         assert_eq!(m.meshes[0].name, "a");
